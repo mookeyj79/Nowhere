@@ -36,9 +36,9 @@ $_files = foreach ($_layer in $_layers) {
 foreach ($_file in ($_files | Sort-Object Name)) { . $_file.FullName }
 
 # --- Theme file -------------------------------------------------------------
-#  Optional, never shipped or seeded: a terminal theme's own colors for the shell
-#  (PSReadLine colors, tool variables, STARSHIP_CONFIG). Last, so its values win
-#  over conf.d.
+#  Optional: written by the theme script (theme/theme.ps1) or by hand, never
+#  shipped or seeded (PSReadLine colors, tool variables, STARSHIP_CONFIG). Last,
+#  so its values win over conf.d.
 $_themeFile = Join-Path $HOME '.config/nowhere/theme.ps1'
 if (Test-Path -LiteralPath $_themeFile) { . $_themeFile }
 

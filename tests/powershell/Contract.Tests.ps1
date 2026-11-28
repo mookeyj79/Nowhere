@@ -116,13 +116,16 @@ Describe 'missing tools' {
     }
 }
 
-# Nowhere names no theme and holds no color values: every color is one of the
-# terminal's sixteen, and a theme file (outside the repo) refines them.
+# Nowhere holds no color values: every color is one of the terminal's sixteen,
+# and the theme file (outside the repo, written by the theme script) refines
+# them. Only the theme manifest, shared/themes.json, names themes (ADR 0005).
 Describe 'theme agnostic' {
-    It 'names no theme and holds no color value under shared, zsh and powershell' {
-        $pattern = 'catppuccin|macchiato|#[0-9a-f]{6}\b|[34]8;[25];'
+    It 'holds no color value under shared, zsh and powershell, and names a theme only in shared/themes.json' {
+        $colors = '#[0-9a-f]{6}\b|[34]8;[25];'
+        $pattern = "catppuccin|macchiato|$colors"
+        $manifest = Join-Path $script:RepoRoot 'shared/themes.json'
         $bad = Get-ChildItem -Recurse -File -Path (@('shared', 'zsh', 'powershell') | ForEach-Object { Join-Path $script:RepoRoot $_ }) |
-            Select-String -Pattern $pattern |
+            ForEach-Object { Select-String -LiteralPath $_.FullName -Pattern $(if ($_.FullName -eq $manifest) { $colors } else { $pattern }) } |
             ForEach-Object { "$($_.Path.Substring($script:RepoRoot.Length + 1)):$($_.LineNumber): $($_.Line.Trim())" }
         $bad | Should -BeNullOrEmpty
     }

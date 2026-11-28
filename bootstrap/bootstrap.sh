@@ -10,7 +10,7 @@
 #       core always, dev on devbox)
 #    2. uv via Astral's official installer, only when not on PATH
 #    3. pins (lib/pins.sh --strict): pinned release binaries (starship,
-#       carapace, gitleaks, and on a devbox helm, terraform, tofu) into
+#       carapace, gitleaks, eza, hexyl, and on a devbox helm, terraform, tofu) into
 #       ~/.local/bin, sha256-checked; on a server, server-motd as a
 #       system-wide uv tool; zsh plugins at their pinned SHAs
 #    4. server only: server-motd config seeded (no overwrite, 600) and the
