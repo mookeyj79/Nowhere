@@ -1,0 +1,3 @@
+# fixture port
+--colors=path:fg:1,2,3
+--smart-case

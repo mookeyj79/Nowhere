@@ -1,6 +1,6 @@
 # =============================================================================
 #  40-profile.zsh
-#  Profile management: reload, edit, update, show aliases.
+#  Profile management: reload, edit, update, show aliases, theme.
 # =============================================================================
 
 reload() {
@@ -25,6 +25,18 @@ update() {
         $script "$@"
     else
         print -u2 "update: $script not found"
+        return 1
+    fi
+}
+
+#  theme is the theme script in the clone (shared name with PowerShell's
+#  `theme`). It runs only when called: bootstrap and update never do.
+theme() {
+    local script=$NowhereRepoDir/theme/theme.sh
+    if [[ -r $script ]]; then
+        bash $script "$@"
+    else
+        print -u2 "theme: $script not found"
         return 1
     fi
 }

@@ -1,0 +1,3 @@
+# fixture port
+filekinds:
+  directory: {foreground: "#0000ff"}

@@ -1,0 +1,11 @@
+set titlecolor bold,{{bg.nano}},{{c4.nano}}
+set promptcolor {{bg.nano}},{{c4.nano}}
+set minicolor {{bg.nano}},{{c4.nano}}
+set statuscolor bold,{{bg.nano}},{{c2.nano}}
+set errorcolor bold,{{bg.nano}},{{c1.nano}}
+set keycolor bold,{{c6.nano}}
+set functioncolor {{fg.nano}}
+set numbercolor {{c8.nano}}
+set selectedcolor {{bg.nano}},{{c4.nano}}
+set spotlightcolor {{bg.nano}},{{c3.nano}}
+set scrollercolor {{c8.nano}}

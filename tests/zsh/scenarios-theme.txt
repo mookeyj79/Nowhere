@@ -1,0 +1,15 @@
+# Scenarios for the theme script, theme/theme.sh and theme/theme.ps1 (same format as ../scenarios.txt).
+theme-apply|both|Theme.Tests: theme script / applies a theme from its ports|each tool takes the theme's port; Starship gains a palette; btop selected; marker; ends with the terminal link
+theme-fallback|both|Theme.Tests: theme script / fills the fallback from the terminal colors|no port: Nowhere's templates filled from the terminal colors; syntax colors follow tests/syntax-colors.txt
+theme-switch|both|Theme.Tests: theme script / switches|switching removes the previous theme's files
+theme-default|both|Theme.Tests: theme script / default undoes everything|default restores btop.conf, removes the nano block, the nvim file, the theme file and directory
+theme-default-btop-created|both|Theme.Tests: theme script / default removes a btop.conf it created|a btop.conf the script created goes with default
+theme-failed-download|both|Theme.Tests: theme script / a failed download changes nothing|a failed download leaves the old theme exactly as it was
+theme-bad-checksum|both|Theme.Tests: theme script / a checksum mismatch changes nothing|a tarball that does not match its sha256 is refused
+theme-foreign|both|Theme.Tests: theme script / refuses a foreign theme file|a theme file the script did not write is refused; --force backs it up first
+theme-editors-remembered|both|Theme.Tests: theme script / remembers --editors|--editors themes nvim and nano and is remembered until --no-editors
+theme-list|both|Theme.Tests: theme script / lists the themes|--list marks the applied theme
+theme-menu|both|Theme.Tests: theme script / offers a numbered menu without fzf|no fzf: a numbered menu, default included
+theme-preview|both|Theme.Tests: theme script / previews a theme|--preview shows the background, foreground and sixteen colors as swatches
+theme-manifest|both|Theme.Tests: themes manifest|shared/themes.json: the launch themes, every source pinned by commit and sha256
+theme-never-automatic|zsh|n/a (one grep covers both shells' bootstrap and update)|bootstrap and update never run the theme script

@@ -38,9 +38,9 @@ for _entry in ${(o)_entries}; do
 done
 
 # --- Theme file ---------------------------------------------------------------
-#  Optional, never shipped or seeded: a terminal theme's own colors for the shell
-#  (highlight styles, ghost text, tool variables, STARSHIP_CONFIG). Last, so its
-#  values win over conf.d.
+#  Optional: written by the theme script (theme/theme.sh) or by hand, never
+#  shipped or seeded (highlight styles, ghost text, tool variables,
+#  STARSHIP_CONFIG). Last, so its values win over conf.d.
 [[ -r $HOME/.config/nowhere/theme.zsh ]] && source $HOME/.config/nowhere/theme.zsh
 
 # --- The one hint --------------------------------------------------------------

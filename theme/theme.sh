@@ -1,0 +1,493 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  theme.sh  --  Nowhere's theme script for zsh (Linux). Counterpart of theme.ps1.
+#
+#  theme                     pick a theme: fzf with a preview of its colors, or a
+#                            numbered menu when fzf is missing
+#  theme <name>              apply a theme to the tools Nowhere installs
+#  theme --list              list the themes, the applied one marked *
+#  theme default             remove everything this script wrote
+#    --editors / --no-editors  theme nvim and nano too, or stop; remembered
+#    --force                   replace a theme file this script did not write,
+#                              after backing it up (theme.zsh.bak)
+#
+#  Themes and their pinned sources: shared/themes.json. Each source is a
+#  codeload tarball, checked against its sha256 in a temporary directory that
+#  is always deleted. A tool takes the theme's own port, else Nowhere's
+#  fallback (theme/fallback/) filled from the theme's terminal colors. The new
+#  theme is built in a staging directory and swapped in only when every
+#  download verified, so a failed or offline run changes nothing.
+#
+#  Writes ~/.config/nowhere/theme/ and the theme file ~/.config/nowhere/theme.zsh
+#  (sourced by profile.zsh). Outside ~/.config/nowhere it touches only btop
+#  (themes/nowhere.theme and the color_theme key of btop.conf), and with
+#  --editors nvim (plugin/nowhere-theme.lua) and nano (a marked block in
+#  ~/.nanorc); 'default' undoes each. Bootstrap and update never run it.
+#
+#  Internal: --preview <name> draws fzf's preview pane; NOWHERE_THEME_PREVIEW_DIR
+#  (set by the picker) keeps its downloads for the apply that follows.
+#  Tests only: NOWHERE_THEME_MANIFEST and NOWHERE_THEME_BASE_URL point it at
+#  fixture ports instead of shared/themes.json and codeload.github.com.
+# =============================================================================
+set -euo pipefail
+
+self=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
+repo=$(cd "$(dirname "$self")/.." && pwd)
+fallback=$repo/theme/fallback
+manifest=${NOWHERE_THEME_MANIFEST:-$repo/shared/themes.json}
+base_url=${NOWHERE_THEME_BASE_URL:-https://codeload.github.com}
+cfg=$HOME/.config/nowhere
+theme_dir=$cfg/theme
+theme_file=$cfg/theme.zsh
+xdg=${XDG_CONFIG_HOME:-$HOME/.config}
+btop_dir=$xdg/btop
+nvim_file=$xdg/nvim/plugin/nowhere-theme.lua
+nanorc=$HOME/.nanorc
+marker='# nowhere-theme:'
+nano_begin='# >>> nowhere theme >>>'
+nano_end='# <<< nowhere theme <<<'
+
+die() { echo "theme: $*" >&2; exit 1; }
+have() { command -v "$1" > /dev/null 2>&1; }
+command -v jq > /dev/null || die "needs jq; run bootstrap"
+[ -r "$manifest" ] || die "no theme manifest at $manifest"
+
+tmp=$(mktemp -d)
+src_root=$tmp/src
+stage=""
+trap 'rm -rf "$tmp"; [ -z "$stage" ] || rm -rf "$stage"' EXIT
+
+# --- Manifest and state -----------------------------------------------------------
+theme_names() { jq -r '.themes[].name' "$manifest"; }
+theme_json() { jq -c --arg n "$1" '.themes[] | select(.name == $n)' "$manifest"; }
+# The applied theme: the name in the theme file's marker, if this script wrote it.
+current_theme() {
+    local first=""
+    [ -f "$theme_file" ] || return 0
+    IFS= read -r first < "$theme_file" || true
+    case "$first" in "$marker "*) echo "${first#"$marker "}" ;; esac
+}
+ours() { [ -f "$theme_file" ] && [ -n "$(current_theme)" ]; }
+state_get() {
+    [ -f "$theme_dir/state" ] || return 0
+    sed -n "s/^$1=//p" "$theme_dir/state" | head -n 1
+}
+
+# --- Downloads ----------------------------------------------------------------------
+# fetch <source id>: the source's tarball, checked and unpacked; prints its directory.
+fetch() {
+    local id=$1 src repo commit want got out
+    out=$src_root/$id
+    if [ -d "$out" ]; then echo "$out"; return; fi
+    src=$(jq -c --arg i "$id" '.sources[$i] // empty' "$manifest")
+    [ -n "$src" ] || die "the manifest has no source $id"
+    repo=$(jq -r .repo <<< "$src"); commit=$(jq -r .commit <<< "$src"); want=$(jq -r .sha256 <<< "$src")
+    mkdir -p "$tmp/dl" "$out"
+    curl -fsSL --retry 2 -o "$tmp/dl/$id.tar.gz" "$base_url/$repo/tar.gz/$commit" 2> /dev/null ||
+        die "download failed: $repo at $commit; nothing changed"
+    got=$(sha256sum "$tmp/dl/$id.tar.gz" | cut -d' ' -f1)
+    [ "$got" = "$want" ] || die "checksum mismatch for $repo (expected $want, got $got); nothing changed"
+    tar -xzf "$tmp/dl/$id.tar.gz" -C "$out" --strip-components=1 || die "cannot unpack $repo; nothing changed"
+    echo "$out"
+}
+# port_file <theme json> <tool>: the path of the theme's port for a tool, or nothing.
+port_file() {
+    local spec dir path
+    spec=$(jq -c --arg t "$2" '.ports[$t] // empty' <<< "$1")
+    [ -n "$spec" ] || return 0
+    path=$(jq -r .path <<< "$spec")
+    case "/$path/" in */../*) die "port path leaves its source: $path" ;; esac
+    dir=$(fetch "$(jq -r .source <<< "$spec")")
+    [ -e "$dir/$path" ] || die "port $path is missing from its source; nothing changed"
+    echo "$dir/$path"
+}
+
+# --- Terminal colors ----------------------------------------------------------------
+# load_colors <theme json>: BG, FG and C[0..15] as #rrggbb, from the theme's terminal port.
+BG=""; FG=""; C=()
+load_colors() {
+    local t=$1 file format vals v i
+    file=$(fetch "$(jq -r .terminal.source <<< "$t")")/$(jq -r .terminal.path <<< "$t")
+    format=$(jq -r .terminal.format <<< "$t")
+    [ -f "$file" ] || die "terminal colors $(jq -r .terminal.path <<< "$t") are missing from their source"
+    case "$format" in
+        windows-terminal)
+            vals=$(grep -v '^[[:space:]]*#' "$file" | jq -r '(if .schemes then .schemes[0] else . end) |
+                [.background, .foreground, .black, .red, .green, .yellow, .blue, .purple, .cyan, .white,
+                 .brightBlack, .brightRed, .brightGreen, .brightYellow, .brightBlue, .brightPurple,
+                 .brightCyan, .brightWhite] | .[] // ""') || die "cannot read terminal colors"
+            ;;
+        mintty)
+            vals=""
+            for v in BackgroundColour ForegroundColour Black Red Green Yellow Blue Magenta Cyan White \
+                     BoldBlack BoldRed BoldGreen BoldYellow BoldBlue BoldMagenta BoldCyan BoldWhite; do
+                i=$(tr -d '\r' < "$file" | sed -n "s/^$v=\([0-9]*\),\([0-9]*\),\([0-9]*\)\$/\1 \2 \3/p" | head -n 1)
+                # shellcheck disable=SC2086  # three numbers
+                if [ -n "$i" ]; then vals+=$(printf '#%02x%02x%02x' $i)$'\n'; else vals+=$'\n'; fi
+            done
+            ;;
+        *) die "unknown terminal color format $format" ;;
+    esac
+    mapfile -t C <<< "$vals"
+    [ "${#C[@]}" -ge 18 ] || die "incomplete terminal colors"
+    for i in "${!C[@]}"; do
+        [ "$i" -lt 18 ] || break
+        C[i]=$(tr 'A-F' 'a-f' <<< "${C[i]}")
+        [[ ${C[i]} =~ ^#[0-9a-f]{6}$ ]] || die "terminal colors: not a #rrggbb color: [${C[i]}]"
+    done
+    BG=${C[0]}; FG=${C[1]}; C=("${C[@]:2:16}")
+}
+# The background's lightness picks nvim's 'background'.
+is_dark() {
+    local r=$((16#${BG:1:2})) g=$((16#${BG:3:2})) b=$((16#${BG:5:2}))
+    [ $((r * 299 + g * 587 + b * 114)) -lt 128000 ]
+}
+
+# fill <template>: the template with {{bg}}, {{fg}}, {{cN}} (and .hex .rgb .sgr .nano) filled.
+fill() {
+    local text m key form hex val r g b
+    text=$(cat "$1"; echo x); text=${text%x}
+    while [[ $text =~ \{\{(bg|fg|c[0-9]+)(\.(hex|rgb|sgr|nano))?\}\} ]]; do
+        m=${BASH_REMATCH[0]}; key=${BASH_REMATCH[1]}; form=${BASH_REMATCH[3]:-hex}
+        case "$key" in bg) hex=$BG ;; fg) hex=$FG ;; *) hex=${C[${key#c}]:-} ;; esac
+        [ -n "$hex" ] || die "template $1: no color for $m"
+        r=$((16#${hex:1:2})); g=$((16#${hex:3:2})); b=$((16#${hex:5:2}))
+        case "$form" in
+            hex) val=$hex ;;
+            rgb) val="$r,$g,$b" ;;
+            sgr) val="$r;$g;$b" ;;
+            nano) val=$(printf '#%x%x%x' $(((r + 8) / 17)) $(((g + 8) / 17)) $(((b + 8) / 17))) ;;
+        esac
+        text=${text//"$m"/$val}
+    done
+    printf '%s' "$text"
+}
+
+# --- Theme file lines ---------------------------------------------------------------
+# A value goes in single quotes; one holding the two characters \e goes in $'...'.
+quote() {
+    case "$1" in *"'"*) die "a value holds a quote: $1" ;; esac
+    case "$1" in *'\e'*) printf "\$'%s'" "$1" ;; *) printf "'%s'" "$1" ;; esac
+}
+env_line() { printf 'export %s=%s\n' "$1" "$(quote "$2")"; }
+# env_file <file>: an export line per NAME=value line.
+env_file() {
+    local key val
+    while IFS='=' read -r key val; do [ -z "$key" ] || env_line "$key" "$val"; done < "$1"
+}
+
+# --- Building a theme -------------------------------------------------------------------
+PORTED=(); FALLBACK=()
+# build <name> <editors 0|1> <dir>: every file of the theme in dir, plus dir/theme.zsh.
+build() {
+    local name=$1 editors=$2 dir=$3 t f opts key val
+    t=$(theme_json "$name")
+    load_colors "$t"
+    mkdir -p "$dir"
+    local tf=$dir/theme.zsh
+    {
+        echo "$marker $name"
+        echo "# Written by Nowhere's theme script (theme/theme.sh); 'theme default' removes it."
+    } > "$tf"
+
+    # Starship: a palette added to a copy of shared/starship.toml; the layout stays.
+    { echo "palette = 'nowhere'"; cat "$repo/shared/starship.toml"; fill "$fallback/starship.toml"; } > "$dir/starship.toml"
+    env_line STARSHIP_CONFIG "$theme_dir/starship.toml" >> "$tf"
+    FALLBACK+=(starship)
+
+    # fzf: the --color options of the port's shell file.
+    f=$(port_file "$t" fzf)
+    if [ -n "$f" ]; then
+        opts=$(grep -oE -- "--color=[^[:space:]\"'\\\\]+" "$f" | tr '\n' ' ') || true
+        opts=${opts% }
+        [ -n "$opts" ] || die "the fzf port has no --color options"
+        PORTED+=(fzf)
+    else
+        opts=$(fill "$fallback/fzf.txt" | tr -d '\n'); FALLBACK+=(fzf)
+    fi
+    env_line FZF_DEFAULT_OPTS "$opts" >> "$tf"
+
+    # bat: a .tmTheme named after the theme, in a cache of its own.
+    mkdir -p "$dir/bat/themes"
+    f=$(port_file "$t" bat)
+    if [ -n "$f" ]; then cp "$f" "$dir/bat/themes/$name.tmTheme"; PORTED+=(bat)
+    else fill "$fallback/bat.tmTheme" > "$dir/bat/themes/$name.tmTheme"; FALLBACK+=(bat); fi
+    local batbin=""
+    if have bat; then batbin=bat; elif have batcat; then batbin=batcat; fi
+    if [ -n "$batbin" ]; then
+        if "$batbin" cache --build --source "$dir/bat" --target "$dir/bat/cache" > /dev/null 2>&1; then
+            env_line BAT_THEME "$name" >> "$tf"
+            env_line BAT_CACHE_PATH "$theme_dir/bat/cache" >> "$tf"
+        else
+            echo "theme: bat could not build its theme cache, so bat keeps its own colors"
+        fi
+    fi
+
+    # eza: theme.yml in a config directory of its own.
+    mkdir -p "$dir/eza"
+    f=$(port_file "$t" eza)
+    if [ -n "$f" ]; then cp "$f" "$dir/eza/theme.yml"; PORTED+=(eza)
+    else fill "$fallback/eza.yml" > "$dir/eza/theme.yml"; FALLBACK+=(eza); fi
+    env_line EZA_CONFIG_DIR "$theme_dir/eza" >> "$tf"
+
+    # ripgrep: the --colors lines of the port's ripgreprc.
+    f=$(port_file "$t" ripgrep)
+    if [ -n "$f" ]; then
+        tr -d '\r' < "$f" | grep -E '^--colors=' > "$dir/ripgreprc" || die "the ripgrep port has no --colors lines"
+        PORTED+=(ripgrep)
+    else fill "$fallback/ripgreprc" > "$dir/ripgreprc"; FALLBACK+=(ripgrep); fi
+    env_line RIPGREP_CONFIG_PATH "$theme_dir/ripgreprc" >> "$tf"
+
+    # less: the port's --use-color options added to LESS, else LESS_TERMCAP_*.
+    f=$(port_file "$t" less)
+    if [ -n "$f" ]; then
+        opts=$(grep -oE -- "--use-color( -D[^[:space:]'\"]+)*" "$f" | head -n 1) || true
+        [ -n "$opts" ] || die "the less port has no --use-color options"
+        # shellcheck disable=SC2016  # $LESS is expanded by zsh, when the theme file is sourced
+        printf 'export LESS="${LESS:+$LESS }"%s\n' "$(quote "$opts")" >> "$tf"
+        PORTED+=(less)
+    else
+        fill "$fallback/less.env" > "$tmp/less.env"; env_file "$tmp/less.env" >> "$tf"
+        FALLBACK+=(less)
+    fi
+
+    # hexyl: the port's export HEXYL_COLOR_* lines, and nothing else from it.
+    f=$(port_file "$t" hexyl)
+    if [ -n "$f" ]; then
+        tr -d '\r' < "$f" | sed -n "s/^export \(HEXYL_COLOR_[A-Z_]*\)='\(#[0-9a-fA-F]\{6\}\)'\$/\1=\2/p" > "$tmp/hexyl.env"
+        [ -s "$tmp/hexyl.env" ] || die "the hexyl port has no HEXYL_COLOR_ lines"
+        PORTED+=(hexyl)
+    else
+        fill "$fallback/hexyl.env" > "$tmp/hexyl.env"; FALLBACK+=(hexyl)
+    fi
+    env_file "$tmp/hexyl.env" >> "$tf"
+
+    # zsh-syntax-highlighting and zsh-autosuggestions: always the fallback.
+    fill "$fallback/zsh-highlight.txt" > "$tmp/zsh-highlight.txt"
+    while IFS='=' read -r key val; do
+        [ -n "$key" ] || continue
+        if [ "$key" = ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE ]; then
+            printf 'typeset -g ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE=%s\n' "$(quote "$val")" >> "$tf"
+        else
+            printf 'ZSH_HIGHLIGHT_STYLES[%s]=%s\n' "$key" "$(quote "$val")" >> "$tf"
+        fi
+    done < "$tmp/zsh-highlight.txt"
+    FALLBACK+=(zsh-syntax-highlighting zsh-autosuggestions)
+
+    # btop: its theme file, put in place after the swap.
+    f=$(port_file "$t" btop)
+    if [ -n "$f" ]; then cp "$f" "$dir/btop.theme"; PORTED+=(btop)
+    else fill "$fallback/btop.theme" > "$dir/btop.theme"; FALLBACK+=(btop); fi
+
+    # Editors, only when asked for.
+    if [ "$editors" = 1 ]; then
+        mkdir -p "$dir/nvim"
+        f=$(port_file "$t" nvim)
+        if [ -n "$f" ]; then
+            local sub
+            for sub in colors lua autoload; do if [ -d "$f/$sub" ]; then cp -r "$f/$sub" "$dir/nvim/"; fi; done
+            jq -r '.ports.nvim.colorscheme' <<< "$t" > "$dir/nvim/colorscheme"
+            PORTED+=(nvim)
+        else
+            mkdir -p "$dir/nvim/colors"
+            fill "$fallback/nvim.lua" > "$dir/nvim/colors/nowhere.lua"
+            echo nowhere > "$dir/nvim/colorscheme"
+            FALLBACK+=(nvim)
+        fi
+        f=$(port_file "$t" nano)
+        if [ -n "$f" ]; then
+            tr -d '\r' < "$f" | grep -E '^set [a-z]+color ' > "$dir/nanorc" || die "the nano port has no set ...color lines"
+            PORTED+=(nano)
+        else fill "$fallback/nanorc" > "$dir/nanorc"; FALLBACK+=(nano); fi
+    fi
+
+    { echo "theme=$name"; echo "editors=$editors"; } > "$dir/state"
+    if is_dark; then echo dark > "$dir/background"; else echo light > "$dir/background"; fi
+}
+
+# --- Outside ~/.config/nowhere ----------------------------------------------------------
+# btop: themes/nowhere.theme and color_theme in btop.conf. The first time, the
+# old line (or that there was none, or no file) goes in the state.
+btop_apply() {
+    have btop || return 0
+    local conf=$btop_dir/btop.conf
+    mkdir -p "$btop_dir/themes"
+    cp "$theme_dir/btop.theme" "$btop_dir/themes/nowhere.theme"
+    if ! grep -q '^btop=' "$theme_dir/state"; then
+        if [ ! -f "$conf" ]; then echo "btop=created" >> "$theme_dir/state"
+        elif grep -q '^color_theme[[:space:]]*=' "$conf"; then
+            echo "btop=$(grep -m 1 '^color_theme[[:space:]]*=' "$conf")" >> "$theme_dir/state"
+        else echo "btop=none" >> "$theme_dir/state"; fi
+    fi
+    if [ -f "$conf" ] && grep -q '^color_theme[[:space:]]*=' "$conf"; then
+        sed -i 's/^color_theme[[:space:]]*=.*/color_theme = "nowhere"/' "$conf"
+    else
+        echo 'color_theme = "nowhere"' >> "$conf"
+    fi
+}
+btop_restore() { # <recorded line>
+    local was=$1 conf=$btop_dir/btop.conf
+    rm -f "$btop_dir/themes/nowhere.theme"
+    rmdir "$btop_dir/themes" 2> /dev/null || true
+    if [ -z "$was" ] || [ ! -f "$conf" ]; then return 0; fi
+    case "$was" in
+        created) rm -f "$conf" ;;
+        none) sed -i '/^color_theme = "nowhere"$/d' "$conf" ;;
+        *) awk -v line="$was" '/^color_theme[[:space:]]*=/ { print line; next } { print }' "$conf" > "$conf.nowhere" &&
+               cat "$conf.nowhere" > "$conf" && rm -f "$conf.nowhere" ;;
+    esac
+}
+nano_remove() {
+    [ -f "$nanorc" ] || return 0
+    awk -v b="$nano_begin" -v e="$nano_end" '$0 == b { skip = 1; next } $0 == e { skip = 0; next } !skip' "$nanorc" > "$nanorc.nowhere"
+    cat "$nanorc.nowhere" > "$nanorc"; rm -f "$nanorc.nowhere"
+    [ -s "$nanorc" ] || rm -f "$nanorc"
+}
+nvim_remove() {
+    if [ -f "$nvim_file" ] && grep -qF -- "-- nowhere-theme:" "$nvim_file"; then rm -f "$nvim_file"; fi
+}
+editors_apply() {
+    local name=$1
+    if have nvim; then
+        mkdir -p "$(dirname "$nvim_file")"
+        cat > "$nvim_file" << EOF
+-- nowhere-theme: $name
+-- Written by Nowhere's theme script; 'theme --no-editors' or 'theme default' removes it.
+vim.opt.runtimepath:prepend([[$theme_dir/nvim]])
+vim.o.background = '$(cat "$theme_dir/background")'
+pcall(vim.cmd.colorscheme, '$(cat "$theme_dir/nvim/colorscheme")')
+EOF
+    fi
+    if have nano; then
+        nano_remove
+        { echo "$nano_begin"; cat "$theme_dir/nanorc"; echo "$nano_end"; } >> "$nanorc"
+    fi
+}
+
+# --- Commands -------------------------------------------------------------------------------
+foreign() { [ -f "$theme_file" ] && ! ours; }
+refuse_foreign() { # <force 0|1>
+    if foreign && [ "$1" != 1 ]; then
+        die "$theme_file was not written by the theme script; run with --force to back it up as theme.zsh.bak and replace it"
+    fi
+}
+
+apply() { # <name> <editors 0|1> <force 0|1>
+    local name=$1 editors=$2 force=$3 t btop_was
+    t=$(theme_json "$name")
+    [ -n "$t" ] || die "no theme named $name; see theme --list"
+    refuse_foreign "$force"
+    btop_was=$(state_get btop)
+    mkdir -p "$cfg"
+    stage=$(mktemp -d "$cfg/.theme-staging.XXXXXX")
+    build "$name" "$editors" "$stage"
+    [ -z "$btop_was" ] || echo "btop=$btop_was" >> "$stage/state"
+
+    # Swap: every download verified, so from here the new theme replaces the old.
+    if foreign; then
+        cp "$theme_file" "$theme_file.bak"
+        echo "theme: backed up $theme_file as theme.zsh.bak"
+    fi
+    mv "$stage/theme.zsh" "$tmp/theme.zsh"
+    rm -rf "$theme_dir.old"
+    if [ -e "$theme_dir" ]; then mv "$theme_dir" "$theme_dir.old"; fi
+    mv "$stage" "$theme_dir"; stage=""
+    rm -rf "$theme_dir.old"
+    cat "$tmp/theme.zsh" > "$theme_file.new" && mv "$theme_file.new" "$theme_file"
+
+    btop_apply
+    if [ "$editors" = 1 ]; then editors_apply "$name"; else nvim_remove; nano_remove; fi
+
+    echo "theme: applied $name."
+    echo "  from its ports: ${PORTED[*]:-none}"
+    echo "  from Nowhere's fallback: ${FALLBACK[*]}"
+    echo "Open a new shell, or run reload, to see it."
+    echo "Terminal colors are not changed: match the terminal with $name's terminal port, $(jq -r .link <<< "$t")"
+}
+
+to_default() {
+    btop_restore "$(state_get btop)"
+    nvim_remove; nano_remove
+    rm -rf "$theme_dir"
+    if ours; then rm -f "$theme_file"
+    elif [ -f "$theme_file" ]; then echo "theme: left $theme_file alone: the theme script did not write it"; fi
+    echo "theme: back to the default colors. Open a new shell, or run reload, to see them."
+}
+
+list() {
+    local cur n
+    cur=$(current_theme)
+    while IFS= read -r n; do
+        if [ "$n" = "$cur" ]; then echo "* $n"; else echo "  $n"; fi
+    done < <(theme_names)
+}
+
+swatch() {
+    printf '\e[48;2;%d;%d;%dm    \e[0m' $((16#${1:1:2})) $((16#${1:3:2})) $((16#${1:5:2}))
+}
+# --preview <name>: the theme's sixteen colors and background as swatches (fzf's preview pane).
+preview() {
+    local name=$1 t i row
+    if [ "$name" = default ]; then echo "default: the terminal's own sixteen colors"; return; fi
+    t=$(theme_json "$name"); [ -n "$t" ] || return 0
+    [ -z "${NOWHERE_THEME_PREVIEW_DIR:-}" ] || src_root=$NOWHERE_THEME_PREVIEW_DIR
+    load_colors "$t"
+    echo "$name"; echo
+    printf '%s %s  background\n' "$(swatch "$BG")" "$BG"
+    printf '%s %s  foreground\n\n' "$(swatch "$FG")" "$FG"
+    for row in 0 8; do
+        for i in $(seq "$row" $((row + 7))); do printf '%s ' "$(swatch "${C[i]}")"; done; echo
+    done
+}
+
+pick() { # <editors> <force>
+    local cur names choice n i=0
+    cur=$(current_theme)
+    names=$(theme_names; echo default)
+    if have fzf && [ -t 0 ] && [ -t 1 ]; then
+        # the preview's downloads are kept for the apply
+        export NOWHERE_THEME_PREVIEW_DIR=$tmp/preview
+        src_root=$NOWHERE_THEME_PREVIEW_DIR
+        choice=$(while IFS= read -r n; do if [ "$n" = "$cur" ]; then echo "$n *"; else echo "$n"; fi; done <<< "$names" |
+            fzf --prompt='theme> ' --header='* applied' --preview="bash '$self' --preview {1}" --preview-window=right,50%) || exit 0
+        choice=${choice%% *}
+    else
+        while IFS= read -r n; do
+            i=$((i + 1))
+            if [ "$n" = "$cur" ]; then printf '%3d) %s *\n' "$i" "$n"; else printf '%3d) %s\n' "$i" "$n"; fi
+        done <<< "$names"
+        printf 'Theme number: '
+        n=""; IFS= read -r n || true
+        if ! [[ $n =~ ^[0-9]+$ ]] || [ "$n" -lt 1 ] || [ "$n" -gt "$i" ]; then echo; die "no theme chosen"; fi
+        echo
+        choice=$(sed -n "${n}p" <<< "$names")
+    fi
+    if [ "$choice" = default ]; then to_default; else apply "$choice" "$1" "$2"; fi
+}
+
+usage() { sed -n '4,12s/^#  \{0,1\}//p' "$self"; }
+
+main() {
+    local name="" editors="" force=0 a
+    while [ $# -gt 0 ]; do
+        a=$1; shift
+        case "$a" in
+            --list) list; return ;;
+            --preview) preview "${1:-}"; return ;;
+            --editors) editors=1 ;;
+            --no-editors) editors=0 ;;
+            --force) force=1 ;;
+            -h | --help) usage; return ;;
+            -*) die "unknown option $a; see theme --help" ;;
+            *) [ -z "$name" ] || die "one theme at a time"; name=$a ;;
+        esac
+    done
+    if [ "$name" = default ]; then to_default; return; fi
+    [ -n "$editors" ] || editors=$(state_get editors)
+    editors=${editors:-0}
+    # A flag alone re-applies the applied theme with it.
+    if [ -z "$name" ] && [ "$force$editors" != "0$(state_get editors)" ]; then name=$(current_theme); fi
+    if [ -z "$name" ]; then pick "$editors" "$force"; else apply "$name" "$editors" "$force"; fi
+}
+
+main "$@"

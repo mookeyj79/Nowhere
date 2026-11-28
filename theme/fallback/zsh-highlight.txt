@@ -1,0 +1,10 @@
+arg0=fg={{c4}}
+precommand=fg={{c4}},underline
+single-quoted-argument=fg={{c2}}
+double-quoted-argument=fg={{c2}}
+dollar-quoted-argument=fg={{c2}}
+comment=fg={{c8}}
+reserved-word=fg={{c5}}
+dollar-double-quoted-argument=fg={{c6}}
+unknown-token=fg={{c1}},bold
+ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE=fg={{c8}}

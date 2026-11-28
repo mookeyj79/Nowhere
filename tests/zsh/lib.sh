@@ -186,6 +186,7 @@ EOF
             printf '#!/bin/sh\necho %s %s\n' "$rname" "$rver" > "$BS_ROOT/arsrc/$rname/$m"
             chmod +x "$BS_ROOT/arsrc/$rname/$m"
             echo "$rfmt" > "$BS_ROOT/arsrc/$rname.format"
+            echo "$m" >> "$BS_ROOT/arsrc/$rname.members"
         done < <(bash "$REPO_ROOT/bootstrap/lib/plan.sh" devbox --arch "$rarch")
     done
     for m in "$BS_ROOT"/arsrc/*.format; do
@@ -197,8 +198,9 @@ for d, _, fs in os.walk("."):
     for f in fs:
         z.write(os.path.join(d, f), os.path.relpath(os.path.join(d, f), "."))' "$BS_BIN/rel/$rname")
         else
-            # members without a leading ./, like the real archives
-            (cd "$BS_ROOT/arsrc/$rname" && find . -type f -printf '%P\n' | tar -czf "$BS_BIN/rel/$rname" -T -)
+            # members named exactly as the plan names them, like the real archives
+            # (most have no leading ./; eza's does, and tar matches names as written)
+            (cd "$BS_ROOT/arsrc/$rname" && sort -u "../$rname.members" | tar -czf "$BS_BIN/rel/$rname" -T -)
         fi
         BS_FAKE_SHAS+=("$rname=$(sha256sum "$BS_BIN/rel/$rname" | cut -d' ' -f1)")
     done

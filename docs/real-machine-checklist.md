@@ -11,13 +11,24 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `~/.config/nowhere/local.ps1` or `local.zsh` exists, owner-only, and was not overwritten by the second bootstrap.
 - [ ] No `~/.config/nowhere/theme.ps1` or `theme.zsh` exists after bootstrap. Writing one that sets a single color (``Set-PSReadLineOption -Colors @{ Comment = "`e[33m" }``, or `ZSH_HIGHLIGHT_STYLES[comment]=fg=yellow`) and opening a new shell changes that color and nothing else; deleting it brings the old color back.
 - [ ] `git config core.hooksPath` prints `.githooks`. Staging a fake secret and committing is blocked by gitleaks.
-- [ ] Core commands exist: `reload`, `editp`, `aliases`, `update`, `goto`, `mkcd`, `gcl`, `workon`, `..` to `.....`. With eza: `ll`, `la`, `lt`. With git: `gst`, `gco`, `glog`.
+- [ ] Core commands exist: `reload`, `editp`, `aliases`, `update`, `theme`, `goto`, `mkcd`, `gcl`, `workon`, `..` to `.....`. With eza: `ll`, `la`, `lt`. With git: `gst`, `gco`, `glog`.
 - [ ] `echo $EDITOR` (`$env:EDITOR`) matches the role: `code --wait` on a DevBox, `nano` on a User machine or a Server.
 - [ ] Keybindings: Up/Down search history by prefix, Ctrl+R opens fzf history, Tab shows menu completion, autosuggestions appear in grey.
 - [ ] `z <dir>` (zoxide) jumps after visiting a directory twice.
 - [ ] `reload` re-sources the profile without errors.
 - [ ] `uv --version` works.
 - [ ] A local override value takes effect (for example `NowhereEditor='vim'` then `reload`).
+
+## Theme script (every role)
+
+- [ ] `theme` opens the fzf picker with color swatches in the preview; without fzf on PATH, a numbered menu.
+- [ ] `theme catppuccin-mocha` then a new shell: the prompt, command line, `ll`, `bat`, `rg`, `less` (a man page), `hexyl` and `fzf` (Ctrl+T) all take the theme, and the last line of the output links the terminal port. Setting the terminal to the same theme makes the prompt's segments match it.
+- [ ] fzf starts with the theme's options on this machine's fzf (Ubuntu 24.04 ships fzf 0.44 from apt, and Catppuccin's `selected-bg` and Tokyo Night's `:regular` may be newer than that: fzf refuses an option it does not know).
+- [ ] btop shows the theme. On Windows, btop4win's `btop.conf` and `themes\nowhere.theme` are next to its binary (check where winget put it); `theme default` restores the old `color_theme`.
+- [ ] `theme --editors tokyo-night`: nvim opens in Tokyo Night and nano's title and status bars change; `init.lua` and the rest of `.nanorc` are untouched. `theme --no-editors` undoes both.
+- [ ] `theme inglenook-night` downloads Inglenook's tarball (large) and applies its ports; `theme nord` applies Nord with the fallback for most tools.
+- [ ] Offline (network off), `theme nord` fails with "download failed ... nothing changed", and the shell looks the same after a new shell.
+- [ ] `theme default` and a new shell: the default colors are back, and `~/.config/nowhere/theme` and the theme file are gone.
 
 ## Windows DevBox
 
@@ -71,7 +82,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `/etc/update-motd.d/50-server-motd` exists, root-owned, mode 755, and runs the binary by absolute path. The binary is `/usr/local/bin/server-motd` and is root-owned (not under a user's home); the hook exits silently if it is removed.
 - [ ] A fresh SSH login (PAM session) shows the MOTD exactly once. The ZSH profile prints no second banner.
 - [ ] Non-interactive SSH commands (`ssh host true`) print nothing extra.
-- [ ] Debian 13+ or Ubuntu 24.04+: the apt installs (notably eza and hexyl) succeeded, and starship, carapace and gitleaks are in `~/.local/bin` from the pinned releases. A new shell prints no "run bootstrap" hint.
+- [ ] Debian 13+ or Ubuntu 24.04+: the apt installs succeeded, and starship, carapace, gitleaks, eza and hexyl are in `~/.local/bin` from the pinned releases (`eza --version` 0.23.5, `hexyl --version` 0.17.0). A new shell prints no "run bootstrap" hint.
 - [ ] `update` runs apt, the pins (release binaries, server-motd, plugins) and `uv self update`.
 
 ## Cross-role feel check

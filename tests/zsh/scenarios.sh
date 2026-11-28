@@ -228,14 +228,14 @@ scenario_boot_release_core() {
     new_bootstrap_sandbox
     run_bootstrap server; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
     local t ver
-    for t in starship carapace gitleaks; do
+    for t in starship carapace gitleaks eza hexyl; do
         ver=$(jq -r --arg n "$t" '.tools[] | select(.name == $n) | .release.version' "$BS_CLONE/shared/tools.json")
         [ -x "$BS_HOME/.local/bin/$t" ] || fail "$t not installed"
         assert_match "$("$BS_HOME/.local/bin/$t" --version)" "$t $ver"
     done
     assert_no_file "$BS_HOME/.local/bin/helm"
     run_bootstrap server; assert_eq "$BS_CODE" 0 "rerun failed: $BS_OUT"
-    for t in starship carapace gitleaks; do
+    for t in starship carapace gitleaks eza hexyl; do
         assert_eq "$(bs_log curl.log | grep -c "$t")" 1 "$t downloaded twice"
     done
 }

@@ -1,0 +1,1 @@
+--color=fg:{{fg}},bg:{{bg}},hl:{{c4}},fg+:{{bg}},bg+:{{c4}},hl+:{{c3}},gutter:{{bg}},info:{{c8}},prompt:{{c5}},pointer:{{c1}},marker:{{c2}},spinner:{{c6}},header:{{c3}},border:{{c8}},query:{{fg}},label:{{fg}}
