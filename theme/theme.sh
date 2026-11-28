@@ -164,16 +164,20 @@ fill() {
 }
 
 # --- Theme file lines ---------------------------------------------------------------
-# A value goes in single quotes; one holding the two characters \e goes in $'...'.
+# A value goes in single quotes. quote_esc (template values only, never a path)
+# puts one holding the two characters \e in $'...', so \e is the escape character.
 quote() {
     case "$1" in *"'"*) die "a value holds a quote: $1" ;; esac
-    case "$1" in *'\e'*) printf "\$'%s'" "$1" ;; *) printf "'%s'" "$1" ;; esac
+    printf "'%s'" "$1"
+}
+quote_esc() {
+    case "$1" in *'\e'*) quote "$1" > /dev/null; printf "\$'%s'" "$1" ;; *) quote "$1" ;; esac
 }
 env_line() { printf 'export %s=%s\n' "$1" "$(quote "$2")"; }
-# env_file <file>: an export line per NAME=value line.
+# env_file <file>: an export line per NAME=value line of a filled template.
 env_file() {
     local key val
-    while IFS='=' read -r key val; do [ -z "$key" ] || env_line "$key" "$val"; done < "$1"
+    while IFS='=' read -r key val; do [ -z "$key" ] || printf 'export %s=%s\n' "$key" "$(quote_esc "$val")"; done < "$1"
 }
 
 # --- Building a theme -------------------------------------------------------------------

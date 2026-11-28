@@ -174,13 +174,14 @@ function Get-Pairs([string]$Text) {
 }
 
 # --- Theme file lines ---------------------------------------------------------------
-# A value goes in single quotes; one holding the two characters \e has them
-# turned into the escape character when the theme file runs.
-function Format-Value([string]$Value) {
+# A value goes in single quotes. With -Escapes (template values only, never a
+# path: C:\...\theme\eza holds \e too), the two characters \e become the escape
+# character when the theme file runs.
+function Format-Value([string]$Value, [switch]$Escapes) {
     if ($Value.Contains("'")) { Stop-Theme "a value holds a quote: $Value" }
-    if ($Value.Contains('\e')) { "('$Value' -replace '\\e', [char]27)" } else { "'$Value'" }
+    if ($Escapes -and $Value.Contains('\e')) { "('$Value' -replace '\\e', [char]27)" } else { "'$Value'" }
 }
-function Format-Env([string]$Name, [string]$Value) { '$env:' + $Name + ' = ' + (Format-Value $Value) }
+function Format-Env([string]$Name, [string]$Value, [switch]$Escapes) { '$env:' + $Name + ' = ' + (Format-Value $Value -Escapes:$Escapes) }
 
 # --- Building a theme -------------------------------------------------------------------
 $script:Ported = [Collections.Generic.List[string]]::new()
@@ -248,7 +249,7 @@ function Build-Theme([string]$Name, [bool]$Editors, [string]$Dir) {
         $tf.Add('$env:LESS = (@($env:LESS, ' + (Format-Value $m.Value) + ') | Where-Object { $_ }) -join '' ''')
         $script:Ported.Add('less')
     } else {
-        foreach ($p in Get-Pairs (Format-Template 'less.env' $colors)) { $tf.Add((Format-Env $p[0] $p[1])) }
+        foreach ($p in Get-Pairs (Format-Template 'less.env' $colors)) { $tf.Add((Format-Env $p[0] $p[1] -Escapes)) }
         $script:Fell.Add('less')
     }
 
@@ -263,7 +264,7 @@ function Build-Theme([string]$Name, [bool]$Editors, [string]$Dir) {
 
     # PSReadLine: always the fallback.
     $tf.Add('Set-PSReadLineOption -Colors @{')
-    foreach ($p in Get-Pairs (Format-Template 'psreadline.txt' $colors)) { $tf.Add("    $($p[0]) = $(Format-Value $p[1])") }
+    foreach ($p in Get-Pairs (Format-Template 'psreadline.txt' $colors)) { $tf.Add("    $($p[0]) = $(Format-Value $p[1] -Escapes)") }
     $tf.Add('}')
     $script:Fell.Add('psreadline')
 

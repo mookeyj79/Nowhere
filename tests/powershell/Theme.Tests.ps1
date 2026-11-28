@@ -80,10 +80,11 @@ BeforeAll {
     function Get-ThemeFile($S) { Join-Path $S.Cfg 'theme.ps1' }
     function Get-FirstLine([string]$Path) { Get-Content -LiteralPath $Path -TotalCount 1 }
     function Read-Raw([string]$Path) { ([IO.File]::ReadAllText($Path) -replace "\r", '').TrimEnd([char]10) }
-    # Everything under HOME with its hash (but pwsh's own cache), to show a run changed nothing.
+    # Everything under HOME with its hash (but pwsh's own caches), to show a run changed nothing.
     function Get-Snapshot($S) {
-        $cache = Join-Path $S.Home '.cache'
-        Get-ChildItem -LiteralPath $S.Home -Recurse -File -Force | Where-Object { -not $_.FullName.StartsWith($cache) } | Sort-Object FullName |
+        $caches = (Join-Path $S.Home '.cache'), (Join-Path $S.Home 'AppData/Local/Microsoft')
+        Get-ChildItem -LiteralPath $S.Home -Recurse -File -Force |
+            Where-Object { $f = $_.FullName; -not ($caches | Where-Object { $f.StartsWith([IO.Path]::GetFullPath($_)) }) } | Sort-Object FullName |
             ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash)" }
     }
 }
