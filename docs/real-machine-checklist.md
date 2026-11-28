@@ -4,7 +4,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 
 ## Every role (do these first)
 
-- [ ] Clone the repo and run the role's bootstrap (`bootstrap.ps1` or `bootstrap.sh`, `devbox`, `user` or `server`). It finishes without errors.
+- [ ] Install with the one-liner (`install.sh` or `install.ps1`, see the README) on one fresh machine per OS; elsewhere, clone the repo and run the role's bootstrap (`bootstrap.ps1` or `bootstrap.sh`, `devbox`, `user` or `server`). It finishes without errors.
 - [ ] Run bootstrap a second time. It reports nothing to do and changes nothing.
 - [ ] Open a new shell. No errors, no warnings, at most the one "run bootstrap" hint (and none if everything is installed).
 - [ ] Prompt is the segmented Starship prompt, with icons rendering (font set in the terminal). Switching the terminal between a dark and a light color scheme recolors the prompt and the command line.
@@ -25,14 +25,15 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] Pinned modules from `powershell/modules.json` are installed (`Get-Module -ListAvailable`).
 - [ ] Dev layer: `topl` (with tofu), `tfp`, `kgp`, `dcup` exist only when their tools are installed.
 - [ ] `ansible-playbook --version` runs inside the WSL distro named in the override (default `debian`); a Windows path argument is translated.
-- [ ] `update` (as administrator) runs Windows Update, winget, `uv self update` plus pins (uv tools and modules), WSL and disk cleanup and reports each step.
+- [ ] `update` (as administrator) runs Windows Update, winget, Microsoft Store apps, `uv self update` plus pins (uv tools and modules), WSL and disk cleanup and reports each step.
+- [ ] After `update -Store`, the Microsoft Store's Library shows no pending updates, including apps winget doesn't list (WhatsApp, To Do, Photos).
 - [ ] No MOTD banner is shown.
 
 ## Windows User
 
 - [ ] `$PROFILE` stub sets `NOWHERE_ROLE = 'user'`; dev aliases (`topl`, `tfp`, `kgp`, `dcup`) and `ansible-playbook` are absent, even with their tools installed.
 - [ ] No dev tools were installed (kubectl, helm, docker, terraform, tofu, gh, VS Code) and no `server-motd` (`uv tool list`).
-- [ ] `update` (as administrator) runs Windows Update, winget, `uv self update` plus pins, and disk cleanup, but not WSL; `update -WSL` is opt-in.
+- [ ] `update` (as administrator) runs Windows Update, winget, Microsoft Store apps, `uv self update` plus pins, and disk cleanup, but not WSL; `update -WSL` is opt-in.
 - [ ] No MOTD banner is shown.
 
 ## Windows Server
