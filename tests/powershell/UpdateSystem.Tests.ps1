@@ -22,21 +22,40 @@ BeforeAll {
 
 Describe 'Resolve-UpdateSteps' {
     It 'a bare update on a devbox runs every step, in order' {
-        Resolve-UpdateSteps -Role devbox | Should -Be @('Windows', 'Winget', 'Tools', 'WSL', 'DiskCleanup')
+        Resolve-UpdateSteps -Role devbox | Should -Be @('Windows', 'Winget', 'Store', 'Tools', 'WSL', 'DiskCleanup')
     }
     It 'a bare update on a user machine runs every step but WSL' {
-        Resolve-UpdateSteps -Role user | Should -Be @('Windows', 'Winget', 'Tools', 'DiskCleanup')
+        Resolve-UpdateSteps -Role user | Should -Be @('Windows', 'Winget', 'Store', 'Tools', 'DiskCleanup')
     }
     It 'a bare update on a server runs Windows Update, winget and Tools' {
-        Resolve-UpdateSteps -Role server -HaveWinget $true | Should -Be @('Windows', 'Winget', 'Tools')
+        Resolve-UpdateSteps -Role server -HaveWinget $true -HaveStore $false | Should -Be @('Windows', 'Winget', 'Tools')
     }
     It 'a server without winget skips the winget step' {
-        Resolve-UpdateSteps -Role server -HaveWinget $false | Should -Be @('Windows', 'Tools')
+        Resolve-UpdateSteps -Role server -HaveWinget $false -HaveStore $false | Should -Be @('Windows', 'Tools')
+    }
+    It 'a bare update runs Store only when the Microsoft Store is installed' {
+        Resolve-UpdateSteps -Role devbox -HaveStore $false | Should -Be @('Windows', 'Winget', 'Tools', 'WSL', 'DiskCleanup')
+        Resolve-UpdateSteps -Role user -HaveStore $false | Should -Be @('Windows', 'Winget', 'Tools', 'DiskCleanup')
+        Resolve-UpdateSteps -Role server -HaveStore $true | Should -Be @('Windows', 'Winget', 'Store', 'Tools')
     }
     It 'explicit switches pick exactly those steps on any role' {
         Resolve-UpdateSteps -Role server -Requested 'WSL' | Should -Be @('WSL')
         Resolve-UpdateSteps -Role user -Requested 'WSL' | Should -Be @('WSL')
         Resolve-UpdateSteps -Role devbox -Requested 'Tools', 'Windows' | Should -Be @('Windows', 'Tools')
+        Resolve-UpdateSteps -Role server -Requested 'Store' -HaveStore $false | Should -Be @('Store')
+    }
+}
+
+Describe 'StoreUpdate.ps1' {
+    It 'parses as Windows PowerShell 5.1 script with no errors' {
+        $errors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $script:RepoRoot 'powershell/core/lib/StoreUpdate.ps1'), [ref]$null, [ref]$errors)
+        $errors | Should -BeNullOrEmpty
+    }
+    It 'uses no PowerShell 7-only operators' {
+        $text = Get-Content (Join-Path $script:RepoRoot 'powershell/core/lib/StoreUpdate.ps1') -Raw
+        $text | Should -Not -Match '\?\?|\?\.|\s&&\s|\s\|\|\s'
     }
 }
 

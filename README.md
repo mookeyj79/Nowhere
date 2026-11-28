@@ -44,7 +44,19 @@ The role is set by the stub (below). A missing or unknown role behaves as `serve
 
 ## Setup
 
-Clone the repo anywhere, then run the bootstrap for the machine's role. It is idempotent: re-running changes nothing that is already done.
+On a fresh machine, one line installs git (and PowerShell 7 on Windows) with apt or winget, clones the repo to `~/Nowhere` (set `NOWHERE_DIR` to put it elsewhere, or re-run to fast-forward it), and runs bootstrap for the role. On Linux it also makes zsh the login shell.
+
+```sh
+# Linux (Debian/Ubuntu)
+curl -fsSL https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.sh | bash -s -- devbox   # or: user, server
+```
+
+```powershell
+# Windows (Windows PowerShell 5.1 or PowerShell 7; needs winget)
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.ps1))) devbox   # or: user, server
+```
+
+To do it by hand, clone the repo anywhere, then run the bootstrap for the machine's role. It is idempotent: re-running changes nothing that is already done.
 
 ```powershell
 # Windows (PowerShell 7, from the clone)
@@ -71,8 +83,9 @@ Windows Server 2022 and older have no winget: bootstrap warns, skips only the co
 | Path | Contents |
 | --- | --- |
 | `shared/` | Shell-neutral files: `starship.toml` (the prompt, in the terminal's own colors), `tools.json` (tool manifest, `uvTools` pins), `core-tools.txt` (the tools whose absence gives the bootstrap hint), `server-motd/config.toml.example` |
-| `powershell/` | `profile.ps1` entry point, `core/` and `dev/` each with `conf.d/` (numbered files, merged in one filename order), `core/bin/` (`Update-System.ps1`, on PATH), `core/lib/` (`UpdateSystem.ps1`, the testable part of `update`), `modules.json` (pinned modules), `powershell.config.json`, `local.ps1.example` |
+| `powershell/` | `profile.ps1` entry point, `core/` and `dev/` each with `conf.d/` (numbered files, merged in one filename order), `core/bin/` (`Update-System.ps1`, on PATH), `core/lib/` (`UpdateSystem.ps1`, the testable part of `update`; `StoreUpdate.ps1`, the Store agent call, run in Windows PowerShell), `modules.json` (pinned modules), `powershell.config.json`, `local.ps1.example` |
 | `zsh/` | The same shape: `profile.zsh`, `core/` and `dev/` with `conf.d/`, `core/bin/` (`update`), `plugins.json` (plugins pinned by SHA, no plugin manager), `local.zsh.example` |
+| `install.sh`, `install.ps1` | The fresh-machine one-liners: git (and PowerShell 7) via apt or winget, the clone, then bootstrap |
 | `bootstrap/` | `bootstrap.ps1` (Windows), `bootstrap.sh` (Linux), and `lib/` with the install plan and pins for each OS |
 | `tests/` | Sandboxed suites for both shells, the shared parity list and the shared syntax colors (see Tests) |
 | `docs/` | Design decisions as ADRs (`adr/`), agent docs (`agents/`) and the [real-machine checklist](docs/real-machine-checklist.md) |
@@ -105,7 +118,7 @@ Both configs are seeded from `shared/server-motd/config.toml.example`, mode owne
 
 ## `update`
 
-The one maintenance name on every role. On Windows it runs `Update-System`, which needs an elevated session: Windows Update, winget, Tools (`uv self update`, then pins: uv tools and PowerShell modules), WSL, and disk cleanup. Switches (`-Windows`, `-Winget`, `-Tools`, `-WSL`, `-DiskCleanup`) pick individual steps. On a User machine a bare `update` runs every step but WSL. On a server it runs Windows Update, Tools, and winget where it exists. The steps a bare run skips stay available as explicit switches. `Update-PSProfile` runs only the pins and needs no elevation. On Linux it runs `zsh/core/bin/update`: apt, then pins (release binaries, uv tools, ZSH plugins), then `uv self update`. It is the only thing besides bootstrap that installs or upgrades, and it never moves anything past its pin.
+The one maintenance name on every role. On Windows it runs `Update-System`, which needs an elevated session: Windows Update, winget, Microsoft Store apps, Tools (`uv self update`, then pins: uv tools and PowerShell modules), WSL, and disk cleanup. The Store step runs winget's `msstore` source, then the Store's own update agent for the apps winget can't match. A bare run includes it only when the Microsoft Store is installed. Switches (`-Windows`, `-Winget`, `-Store`, `-Tools`, `-WSL`, `-DiskCleanup`) pick individual steps. On a User machine a bare `update` runs every step but WSL. On a server it runs Windows Update, Tools, and winget where it exists. The steps a bare run skips stay available as explicit switches. `Update-PSProfile` runs only the pins and needs no elevation. On Linux it runs `zsh/core/bin/update`: apt, then pins (release binaries, uv tools, ZSH plugins), then `uv self update`. It is the only thing besides bootstrap that installs or upgrades, and it never moves anything past its pin.
 
 ## Tests
 

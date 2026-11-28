@@ -2,6 +2,7 @@
 param(
     [switch]$Windows,
     [switch]$Winget,
+    [switch]$Store,
     [switch]$WSL,
     [switch]$DiskCleanup,
     [switch]$Tools
@@ -14,7 +15,18 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $Role = if ($global:NowhereRole) { $global:NowhereRole } elseif ($env:NOWHERE_ROLE -in 'devbox', 'user') { $env:NOWHERE_ROLE } else { 'server' }
 
 $requested = @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] })
-$steps = Resolve-UpdateSteps -Role $Role -Requested $requested -HaveWinget ([bool](Get-Command winget -ErrorAction SilentlyContinue))
+$haveWinget = [bool](Get-Command winget -ErrorAction SilentlyContinue)
+
+# The Microsoft Store app is missing on servers and LTSC editions. Get-AppxPackage
+# is asked through Windows PowerShell, where the Appx module loads natively.
+function Test-MicrosoftStore {
+    if (-not (Get-Command powershell.exe -ErrorAction SilentlyContinue)) { return $false }
+    & powershell.exe -NoProfile -NonInteractive -Command 'if (Get-AppxPackage -Name Microsoft.WindowsStore) { exit 0 } else { exit 1 }' 2>$null
+    $LASTEXITCODE -eq 0
+}
+$haveStore = Test-MicrosoftStore
+
+$steps = Resolve-UpdateSteps -Role $Role -Requested $requested -HaveWinget $haveWinget -HaveStore $haveStore
 
 # Self-updating apps winget should never touch. Pinned automatically if installed.
 # Override without editing: set WINGET_PIN_IDS to a comma-separated list of winget IDs.
@@ -83,19 +95,27 @@ if ('Winget' -in $steps) {
     Write-Host ""
 
     Update-WingetSource -Source winget
+    Write-Host -NoNewline "`n"
+}
 
-    if ((winget source list) -match 'msstore') {
-        Update-WingetSource -Source msstore
-
-        # winget's msstore source still misses some apps (WhatsApp, To Do, etc).
-        # This nudges the Store's own update agent to scan for those.
-        $scan = Get-CimInstance -Namespace 'root\cimv2\mdm\dmmap' `
-            -ClassName 'MDM_EnterpriseModernAppManagement_AppManagement01' |
-            Invoke-CimMethod -MethodName UpdateScanMethod
-        if ($scan.ReturnValue -ne 0) { Write-Warning "Store update scan returned $($scan.ReturnValue)" }
+if ('Store' -in $steps) {
+    Write-Host -ForegroundColor Green -NoNewline "[*]"
+    Write-Host " Updating Microsoft Store apps..."
+    if (-not $haveStore) {
+        Write-Host "  Microsoft Store is not installed, skipping"
     }
     else {
-        Write-Warning "msstore source unavailable - open Microsoft Store once, then re-run"
+        # winget's msstore source names each app it upgrades, but it only knows
+        # the apps it can match to a Store listing.
+        if ($haveWinget -and ((winget source list 2>$null) -match 'msstore')) {
+            Update-WingetSource -Source msstore
+        }
+        # The Store's own install agent finds the rest (WhatsApp, To Do, inbox
+        # apps): the same list as the Store's "Get updates" button. It is a
+        # WinRT API, so it runs in Windows PowerShell.
+        & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass `
+            -File (Join-Path $PSScriptRoot '../lib/StoreUpdate.ps1')
+        if ($LASTEXITCODE -eq 2) { Write-Warning "Store install agent unavailable; asked Windows to scan for Store updates instead" }
     }
     Write-Host -NoNewline "`n"
 }

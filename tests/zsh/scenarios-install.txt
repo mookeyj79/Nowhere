@@ -1,0 +1,4 @@
+# zsh-side scenarios for install.sh, the fresh-machine one-liner (same format as ../scenarios.txt).
+install-fresh|both|Install.Tests: install.ps1 / on a fresh machine|git comes from apt, Nowhere is cloned, bootstrap runs for the role, zsh becomes the login shell
+install-rerun|both|Install.Tests: install.ps1 / on a re-run|an existing clone is fast-forwarded; nothing is reinstalled
+install-reject|both|Install.Tests: install.ps1 / refuses|a bad role or a non-clone directory stops before anything is installed or cloned

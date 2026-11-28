@@ -4,13 +4,15 @@
 #  The decisions inside Update-System, kept apart from the admin-only script
 #  so they can be tested with fixture text instead of a real machine:
 #
-#    Resolve-UpdateSteps -Role -Requested -HaveWinget
-#      which steps a run performs, in order: Windows, Winget, Tools, WSL,
-#      DiskCleanup. Nothing requested means every step on a devbox; on a
+#    Resolve-UpdateSteps -Role -Requested -HaveWinget -HaveStore
+#      which steps a run performs, in order: Windows, Winget, Store, Tools,
+#      WSL, DiskCleanup. Nothing requested means every step on a devbox; on a
 #      user machine every step but WSL (a family computer has no distro to
 #      update; -WSL still runs it); on a server, Windows Update and Tools,
 #      plus Winget when winget exists (WSL is not a server feature and
-#      cleanmgr needs Desktop Experience).
+#      cleanmgr needs Desktop Experience). On every role a bare run has Store
+#      only when the Microsoft Store app is installed (servers and LTSC
+#      editions have none).
 #
 #    ConvertFrom-WingetUpgradeTable -Lines
 #      `winget upgrade` output (spinner redraws and all) to {Name, Id}, one
@@ -26,18 +28,20 @@
 #      the Tools step: uv self update, then the pins (bootstrap/lib/Sync-Pins.ps1).
 # =============================================================================
 
-$script:UpdateStepOrder = 'Windows', 'Winget', 'Tools', 'WSL', 'DiskCleanup'
+$script:UpdateStepOrder = 'Windows', 'Winget', 'Store', 'Tools', 'WSL', 'DiskCleanup'
 
 function Resolve-UpdateSteps {
     param(
         [ValidateSet('devbox', 'user', 'server')] [string]$Role = 'server',
         [AllowEmptyCollection()] [string[]]$Requested = @(),
-        [bool]$HaveWinget = $true
+        [bool]$HaveWinget = $true,
+        [bool]$HaveStore = $true
     )
-    $want = if ($Requested.Count) { $Requested }
-            elseif ($Role -eq 'server') { @('Windows', 'Tools') + @(if ($HaveWinget) { 'Winget' }) }
+    if ($Requested.Count) { return @($script:UpdateStepOrder | Where-Object { $_ -in $Requested }) }
+    $want = if ($Role -eq 'server') { @('Windows', 'Tools') + @(if ($HaveWinget) { 'Winget' }) }
             elseif ($Role -eq 'user') { @($script:UpdateStepOrder | Where-Object { $_ -ne 'WSL' }) }
             else { $script:UpdateStepOrder }
+    $want = @($want | Where-Object { $_ -ne 'Store' }) + @(if ($HaveStore) { 'Store' })
     @($script:UpdateStepOrder | Where-Object { $_ -in $want })
 }
 
