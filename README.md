@@ -20,12 +20,12 @@ My personal shell environment: one setup that feels the same on every machine I 
 
 The same commands in both shells, on every role:
 
-- **Prompt and tools:** a Starship prompt, zoxide, fzf, eza, bat, ripgrep, fd, carapace completions, and syntax highlighting with autosuggestions.
+- **Prompt and tools:** a Starship prompt, zoxide, fzf, eza, bat, ripgrep, fd, less, hexyl, btop, nvim, nano, carapace completions, and syntax highlighting with autosuggestions.
 - **Profile commands:** `reload`, `editp` (open the clone in `EDITOR`), `aliases [pattern]`, `update` and `theme` (see [Colors and themes](#colors-and-themes)).
 - **Navigation:** `goto <bookmark>` (`goto` alone lists them; add your own in the local override), `mkcd <dir>`, and `..` up to `.....`.
 - **Helpers:** `gcl` (git clone and cd), a curl-backed `wget` where the real one is missing, and git and eza aliases such as `gst`, `gco`, `glog`, `ll`, `la` and `lt`, each only when its tool is installed.
 - **Python virtualenvs (uv-backed):** `mkvirtualenv`, `workon`, `lsvirtualenv`, `rmvirtualenv`, `cdvirtualenv`, `seedvenv`, `pipinstall` and `activate` for project-local `.venv` folders.
-- **DevBox only:** kubectl, helm, docker compose and terraform/tofu aliases (`kgp`, `dcup`, `tfp`, `topl`, ...), each guarded by its tool. PowerShell also runs `ansible`, `ansible-playbook` and the other Ansible commands through WSL.
+- **DevBox only:** gh, plus kubectl, helm, docker compose and terraform/tofu aliases (`kgp`, `dcup`, `tfp`, `topl`, ...), each guarded by its tool. PowerShell also runs `ansible`, `ansible-playbook` and the other Ansible commands through WSL.
 
 ## Roles
 
@@ -93,7 +93,7 @@ Windows Server 2022 and older have no winget: bootstrap warns, skips only the co
 | `scripts/` | Wayfinder helpers for the issue map: `add-blocker.sh`, `frontier.sh`, `map-append.sh`, `resolve.sh` |
 | `.githooks/`, `.github/` | gitleaks pre-commit hook; CI (gitleaks, shellcheck, Pester, zsh harness) |
 
-conf.d numbering (same on both shells): `00` environment, `10` line editor, `20` completions, `30` aliases (one-liners only), `35` helpers (logic), `40` profile commands (`reload`, `editp`, `update`, `aliases`), `41` goto, `42` venv helpers, `50` init (zoxide, Starship), `60` MOTD (PowerShell server only), `90` syntax highlighting (ZSH). Dev layer files use the `01`, `31` and `36` slots, plus `43` (Ansible via WSL) on PowerShell.
+conf.d numbering (same on both shells): `00` environment, `10` line editor, `20` completions, `30` aliases (one-liners only), `35` helpers (logic), `40` profile commands (`reload`, `editp`, `update`, `aliases`, `theme`), `41` goto, `42` venv helpers, `50` init (zoxide, Starship), `60` MOTD (PowerShell server only), `90` syntax highlighting (ZSH). Dev layer files use the `01`, `31` and `36` slots, plus `43` (Ansible via WSL) on PowerShell.
 
 ## Stub and local override
 
