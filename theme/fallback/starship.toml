@@ -1,7 +1,9 @@
 
 # --- Theme palette: the theme's terminal colors under the names this file uses ---
+# Segment text (black in shared/starship.toml) takes the background: it contrasts
+# with the fills in light and dark themes alike. tests/starship-contrast.sh checks it.
 [palettes.nowhere]
-black  = '{{c0}}'
+black  = '{{bg}}'
 red    = '{{c1}}'
 green  = '{{c2}}'
 yellow = '{{c3}}'
