@@ -119,6 +119,9 @@ Describe 'theme script' {
         $toml = Get-Content (Join-Path $d 'starship.toml')
         $toml | Should -Contain "palette = 'nowhere'"
         $toml | Should -Contain "blue   = '#142434'"
+        # segment text is black or white, whichever contrasts more with its fill
+        $toml | Should -Contain "on_blue   = '#ffffff'"
+        $toml | Should -Contain 'style             = "bg:blue fg:on_blue"'
         @($toml -match '^\[').Count | Should -Be (@((Get-Content (Join-Path $script:RepoRoot 'shared/starship.toml')) -match '^\[').Count + 1)
         Read-Raw (Join-Path $s.BtopDir 'themes/nowhere.theme') | Should -Be (Read-Raw (Join-Path $script:Ports 'btop/dark.theme'))
         Read-Raw (Join-Path $s.BtopDir 'btop.conf') | Should -Be ('update_ms = 2000' + [char]10 + 'color_theme = "nowhere"')

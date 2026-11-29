@@ -1,7 +1,9 @@
 
 # --- Theme palette: the theme's terminal colors under the names this file uses ---
-# Segment text (black in shared/starship.toml) takes the background: it contrasts
-# with the fills in light and dark themes alike. tests/starship-contrast.sh checks it.
+# The theme script turns each segment's text (fg:black on bg:<fill> in
+# shared/starship.toml) into fg:on_<fill>: black or white, whichever contrasts
+# more with that fill (ADR 0006). black, the background, is for any text left
+# black. tests/starship-contrast.sh checks it.
 [palettes.nowhere]
 black  = '{{bg}}'
 red    = '{{c1}}'
@@ -11,3 +13,9 @@ blue   = '{{c4}}'
 purple = '{{c5}}'
 cyan   = '{{c6}}'
 white  = '{{c7}}'
+on_red    = '{{c1.on}}'
+on_green  = '{{c2.on}}'
+on_yellow = '{{c3.on}}'
+on_blue   = '{{c4.on}}'
+on_purple = '{{c5.on}}'
+on_cyan   = '{{c6.on}}'

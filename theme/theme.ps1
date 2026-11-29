@@ -152,10 +152,10 @@ function Get-Rgb([string]$Hex) { @([Convert]::ToInt32($Hex.Substring(1, 2), 16),
 # The background's lightness picks nvim's 'background'.
 function Test-Dark($Colors) { $r, $g, $b = Get-Rgb $Colors.bg; ($r * 299 + $g * 587 + $b * 114) -lt 128000 }
 
-# Format-Template <template> <colors>: {{bg}}, {{fg}}, {{cN}} (and .hex .rgb .sgr .nano) filled.
+# Format-Template <template> <colors>: {{bg}}, {{fg}}, {{cN}} (and .hex .rgb .sgr .nano .on) filled.
 function Format-Template([string]$Template, $Colors) {
     $text = Read-Text (Join-Path $Fallback $Template)
-    [regex]::Replace($text, '\{\{(bg|fg|c[0-9]+)(?:\.(hex|rgb|sgr|nano))?\}\}', {
+    [regex]::Replace($text, '\{\{(bg|fg|c[0-9]+)(?:\.(hex|rgb|sgr|nano|on))?\}\}', {
         param($m)
         $key = $m.Groups[1].Value
         $hex = switch ($key) { 'bg' { $Colors.bg } 'fg' { $Colors.fg } default { $i = [int]$key.Substring(1); if ($i -lt 16) { $Colors.c[$i] } } }
@@ -165,6 +165,12 @@ function Format-Template([string]$Template, $Colors) {
             'rgb'   { "$r,$g,$b" }
             'sgr'   { "$r;$g;$b" }
             'nano'  { '#{0:x}{1:x}{2:x}' -f [int][Math]::Floor(($r + 8) / 17), [int][Math]::Floor(($g + 8) / 17), [int][Math]::Floor(($b + 8) / 17) }
+            # black or white, whichever has the higher WCAG contrast with the color
+            'on'    {
+                $lin = foreach ($v in @($r, $g, $b)) { $v = $v / 255; if ($v -le 0.03928) { $v / 12.92 } else { [Math]::Pow(($v + 0.055) / 1.055, 2.4) } }
+                $l = 0.2126 * $lin[0] + 0.7152 * $lin[1] + 0.0722 * $lin[2]
+                if (($l + 0.05) / 0.05 -ge 1.05 / ($l + 0.05)) { '#000000' } else { '#ffffff' }
+            }
             default { $hex }
         }
     })
@@ -197,7 +203,9 @@ function Build-Theme([string]$Name, [bool]$Editors, [string]$Dir) {
     $tf.Add("# Written by Nowhere's theme script (theme/theme.ps1); 'theme default' removes it.")
 
     # Starship: a palette added to a copy of shared/starship.toml; the layout stays.
-    Write-Text (Join-Path $Dir 'starship.toml') ("palette = 'nowhere'" + $LF + (Read-Text (Join-Path $Repo 'shared/starship.toml')) + (Format-Template 'starship.toml' $colors))
+    # Segment text (fg:black on bg:<fill>) becomes fg:on_<fill>, black or white per fill.
+    $layout = (Read-Text (Join-Path $Repo 'shared/starship.toml')) -creplace 'fg:black bg:([a-z]+)', 'fg:on_$1 bg:$1' -creplace 'bg:([a-z]+) fg:black', 'bg:$1 fg:on_$1'
+    Write-Text (Join-Path $Dir 'starship.toml') ("palette = 'nowhere'" + $LF + $layout + (Format-Template 'starship.toml' $colors))
     $tf.Add((Format-Env STARSHIP_CONFIG (Join-Path $ThemeDir 'starship.toml')))
     $script:Fell.Add('starship')
 
