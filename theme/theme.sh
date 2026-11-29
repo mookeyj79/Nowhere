@@ -143,11 +143,11 @@ is_dark() {
     [ $((r * 299 + g * 587 + b * 114)) -lt 128000 ]
 }
 
-# fill <template>: the template with {{bg}}, {{fg}}, {{cN}} (and .hex .rgb .sgr .nano) filled.
+# fill <template>: the template with {{bg}}, {{fg}}, {{cN}} (and .hex .rgb .sgr .nano .on) filled.
 fill() {
     local text m key form hex val r g b
     text=$(cat "$1"; echo x); text=${text%x}
-    while [[ $text =~ \{\{(bg|fg|c[0-9]+)(\.(hex|rgb|sgr|nano))?\}\} ]]; do
+    while [[ $text =~ \{\{(bg|fg|c[0-9]+)(\.(hex|rgb|sgr|nano|on))?\}\} ]]; do
         m=${BASH_REMATCH[0]}; key=${BASH_REMATCH[1]}; form=${BASH_REMATCH[3]:-hex}
         case "$key" in bg) hex=$BG ;; fg) hex=$FG ;; *) hex=${C[${key#c}]:-} ;; esac
         [ -n "$hex" ] || die "template $1: no color for $m"
@@ -157,6 +157,11 @@ fill() {
             rgb) val="$r,$g,$b" ;;
             sgr) val="$r;$g;$b" ;;
             nano) val=$(printf '#%x%x%x' $(((r + 8) / 17)) $(((g + 8) / 17)) $(((b + 8) / 17))) ;;
+            # black or white, whichever has the higher WCAG contrast with the color
+            on) val=$(awk -v r="$r" -v g="$g" -v b="$b" '
+                function lin(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ^ 2.4 }
+                BEGIN { l = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+                    print ((l + 0.05) / 0.05 >= 1.05 / (l + 0.05)) ? "#000000" : "#ffffff" }') ;;
         esac
         text=${text//"$m"/$val}
     done
@@ -195,7 +200,10 @@ build() {
     } > "$tf"
 
     # Starship: a palette added to a copy of shared/starship.toml; the layout stays.
-    { echo "palette = 'nowhere'"; cat "$repo/shared/starship.toml"; fill "$fallback/starship.toml"; } > "$dir/starship.toml"
+    # Segment text (fg:black on bg:<fill>) becomes fg:on_<fill>, black or white per fill.
+    { echo "palette = 'nowhere'"
+      sed -E 's/fg:black bg:([a-z]+)/fg:on_\1 bg:\1/g; s/bg:([a-z]+) fg:black/bg:\1 fg:on_\1/g' "$repo/shared/starship.toml"
+      fill "$fallback/starship.toml"; } > "$dir/starship.toml"
     env_line STARSHIP_CONFIG "$theme_dir/starship.toml" >> "$tf"
     FALLBACK+=(starship)
 

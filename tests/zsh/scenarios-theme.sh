@@ -86,6 +86,9 @@ scenario_theme_apply() {
     # Starship keeps its layout and gains a palette of the terminal colors
     assert_line "$(cat "$d/starship.toml")" "palette = 'nowhere'"
     assert_line "$(cat "$d/starship.toml")" "blue   = '#142434'"
+    # segment text is black or white, whichever contrasts more with its fill
+    assert_line "$(cat "$d/starship.toml")" "on_blue   = '#ffffff'"
+    assert_line "$(cat "$d/starship.toml")" 'style             = "bg:blue fg:on_blue"'
     assert_eq "$(grep -c '^\[' "$d/starship.toml")" "$(($(grep -c '^\[' "$REPO_ROOT/shared/starship.toml") + 1))"
     # btop: the port as nowhere.theme, selected in btop.conf, nothing else changed
     assert_eq "$(cat "$TH_HOME/.config/btop/themes/nowhere.theme")" "$(cat "$TH_FX/btop/dark.theme")"
