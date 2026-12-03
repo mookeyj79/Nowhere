@@ -62,7 +62,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `~/.zshrc` stub sets `NOWHERE_ROLE=devbox`; `echo $SHELL` is zsh (run `chsh -s $(command -v zsh)` if not).
 - [ ] ZSH plugins exist at the pinned SHAs under `~/.local/share/nowhere/plugins` (autosuggestions, substring search, syntax highlighting).
 - [ ] Syntax highlighting uses the terminal's colors: commands blue, strings green, comments dim; typing an invalid command turns red.
-- [ ] Dev layer aliases (`topl`, `tfp`, `kgp`, `dcup`) exist only with their tools; helm, terraform and tofu came from the pinned releases (`~/.local/bin`); `code` is devbox-manual (install it by hand) and is skipped without errors until you do.
+- [ ] Dev layer aliases (`topl`, `tfp`, `kgp`, `dcup`) exist only with their tools; helm, terraform and tofu came from the pinned releases (`~/.local/bin`); kubectl, docker, gh and code came from the vendor repositories (`apt policy kubectl docker-ce-cli gh code` shows pkgs.k8s.io, download.docker.com, cli.github.com and packages.microsoft.com).
 - [ ] `bat`/`fd` work even though Debian names them `batcat`/`fdfind`.
 - [ ] `update` runs apt, brings release binaries and plugins to their pins, and runs `uv self update`; a failing step does not stop the others.
 - [ ] No MOTD banner from Nowhere is shown.
@@ -73,7 +73,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] No dev tools were installed (no helm, terraform or tofu in `~/.local/bin`) and no `server-motd`, `/etc/update-motd.d/50-server-motd` or `/etc/server-motd`.
 - [ ] `update` runs apt, brings release binaries and plugins to their pins, and runs `uv self update`.
 - [ ] No MOTD banner from Nowhere is shown.
-- [ ] On Linux Mint 22 (Ubuntu 24.04 based, not yet supported): bootstrap and `bash tests/zsh/run.sh` pass.
+- [ ] On Linux Mint 22 (Ubuntu 24.04 based): bootstrap devbox and `bash tests/zsh/run.sh` pass, and the docker repository is the ubuntu `noble` one.
 
 ## Linux Server
 
@@ -82,7 +82,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `/etc/update-motd.d/50-server-motd` exists, root-owned, mode 755, and runs the binary by absolute path. The binary is `/usr/local/bin/server-motd` and is root-owned (not under a user's home); the hook exits silently if it is removed.
 - [ ] A fresh SSH login (PAM session) shows the MOTD exactly once. The ZSH profile prints no second banner.
 - [ ] Non-interactive SSH commands (`ssh host true`) print nothing extra.
-- [ ] Debian 13+ or Ubuntu 24.04+: the apt installs succeeded, and starship, carapace, gitleaks, eza and hexyl are in `~/.local/bin` from the pinned releases (`eza --version` 0.23.5, `hexyl --version` 0.17.0). A new shell prints no "run bootstrap" hint.
+- [ ] Debian 13+, Ubuntu 24.04+ or Linux Mint 22+: the apt installs succeeded, and starship, carapace, gitleaks, eza and hexyl are in `~/.local/bin` from the pinned releases (`eza --version` 0.23.5, `hexyl --version` 0.17.0). A new shell prints no "run bootstrap" hint.
 - [ ] `update` runs apt, the pins (release binaries, server-motd, plugins) and `uv self update`.
 
 ## Cross-role feel check

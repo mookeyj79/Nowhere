@@ -2,7 +2,7 @@
 # =============================================================================
 #  install.sh <devbox|user|server>
 #
-#  The one-line install for a fresh Debian/Ubuntu machine:
+#  The one-line install for a fresh Debian, Ubuntu or Linux Mint machine:
 #
 #    curl -fsSL https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.sh | bash -s -- devbox
 #
@@ -29,7 +29,7 @@ DIR=${NOWHERE_DIR:-$HOME/Nowhere}
 step() { echo "==> $*"; }
 die() { echo "install: $*" >&2; exit 1; }
 
-command -v apt-get > /dev/null 2>&1 || die "apt-get not found: Nowhere supports Debian 13+ and Ubuntu 24.04+"
+command -v apt-get > /dev/null 2>&1 || die "apt-get not found: Nowhere supports Debian 13+, Ubuntu 24.04+ and Linux Mint 22+"
 SUDO=""
 [ "$(id -u)" -eq 0 ] || SUDO=sudo
 

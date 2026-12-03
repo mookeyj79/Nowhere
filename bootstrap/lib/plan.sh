@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  plan.sh <devbox|user|server> [--arch x64|arm64|-] [--tools FILE] [--plugins FILE]
+#  plan.sh <devbox|user|server> [--arch x64|arm64|-] [--distro debian|ubuntu|-]
+#          [--codename NAME] [--tools FILE] [--plugins FILE]
 #
 #  The Linux install plan: what shared/tools.json and zsh/plugins.json ask for
 #  on this role, one action per line, tab-separated. Reads files only and
@@ -8,6 +9,7 @@
 #  harness fakes read this instead of interpreting the manifests themselves.
 #
 #    apt       <package>
+#    aptrepo   <tool> <package> <key-url> <key-sha256> <uris> <suites> <components> <replaces>
 #    installer <tool> <installer>                 (uv: astral)
 #    release   <tool> <version> <url> <sha256> <archive> <member> <versionArgs>
 #    uvtool    <tool> <spec>                      (name==version or name @ source)
@@ -16,10 +18,16 @@
 #  Release fields are resolved for --arch (default: this machine). An arch the
 #  manifest has no binary or checksum for gives '-' for url and sha256. No
 #  field is ever empty, so a tab IFS reads every line field for field.
+#
+#  aptrepo fields are resolved for --distro and --codename (default: read from
+#  /etc/os-release, or NOWHERE_OS_RELEASE): Ubuntu and Mint publish as ubuntu
+#  and UBUNTU_CODENAME, Debian and LMDE as debian and DEBIAN_CODENAME or
+#  VERSION_CODENAME. An unknown distro gives '-' for key-url and uris.
+#  components and replaces (comma-separated) are '-' when there are none.
 # =============================================================================
 set -euo pipefail
 
-usage() { echo "usage: plan.sh <devbox|user|server> [--arch x64|arm64|-] [--tools FILE] [--plugins FILE]" >&2; exit 2; }
+usage() { echo "usage: plan.sh <devbox|user|server> [--arch x64|arm64|-] [--distro debian|ubuntu|-] [--codename NAME] [--tools FILE] [--plugins FILE]" >&2; exit 2; }
 [ $# -ge 1 ] || usage
 ROLE=$1; shift
 case "$ROLE" in devbox | user | server) ;; *) usage ;; esac
@@ -32,9 +40,26 @@ case "$(uname -m)" in
     aarch64 | arm64) ARCH=arm64 ;;
     *) ARCH=- ;;
 esac
+# The distro family and release the vendors' apt repositories publish for.
+DISTRO=- CODENAME=-
+OS_RELEASE=${NOWHERE_OS_RELEASE:-/etc/os-release}
+if [ -r "$OS_RELEASE" ]; then
+    # shellcheck disable=SC1090  # a key=value file, read in a subshell
+    read -r DISTRO CODENAME < <(
+        . "$OS_RELEASE"
+        if [ -n "${UBUNTU_CODENAME:-}" ]; then
+            echo "ubuntu $UBUNTU_CODENAME"
+        elif [ "${ID:-}" = debian ] || [[ " ${ID_LIKE:-} " == *" debian "* ]]; then
+            echo "debian ${DEBIAN_CODENAME:-${VERSION_CODENAME:--}}"
+        else
+            echo "- -"
+        fi)
+fi
 while [ $# -gt 0 ]; do
     case "$1" in
         --arch) ARCH=${2:?}; shift 2 ;;
+        --distro) DISTRO=${2:?}; shift 2 ;;
+        --codename) CODENAME=${2:?}; shift 2 ;;
         --tools) TOOLS=${2:?}; shift 2 ;;
         --plugins) PLUGINS=${2:?}; shift 2 ;;
         *) usage ;;
@@ -44,11 +69,21 @@ done
 DEV=false
 [ "$ROLE" = devbox ] && DEV=true
 
-# shellcheck disable=SC2016  # $dev, $arch, $role are jq variables
-jq -r --argjson dev "$DEV" --arg arch "$ARCH" --arg role "$ROLE" '
+# shellcheck disable=SC2016  # $dev, $arch, $role, $distro, $codename are jq variables
+jq -r --argjson dev "$DEV" --arg arch "$ARCH" --arg role "$ROLE" --arg distro "$DISTRO" --arg codename "$CODENAME" '
     def fill($v; $a): gsub("\\{version\\}"; $v) | gsub("\\{arch\\}"; $a);
+    def repofill($v): gsub("\\{version\\}"; $v) | gsub("\\{distro\\}"; $distro) | gsub("\\{codename\\}"; $codename);
+    def known: $distro != "-" and $codename != "-";
     (.tools[] | select(.layer == "core" or ($dev and .layer == "dev")) |
-        (.packages.apt // empty | ["apt", .]),
+        (select(.aptRepo | not) | .packages.apt // empty | ["apt", .]),
+        (select(.aptRepo and .packages.apt) | .aptRepo as $r | ($r.version // "-") as $v |
+            ["aptrepo", .name, .packages.apt,
+             (if known then ($r.signer.url | repofill($v)) else "-" end),
+             $r.signer.sha256,
+             (if known then ($r.uris | repofill($v)) else "-" end),
+             ($r.suites | repofill($v)),
+             ($r.components // "-"),
+             (($r.replaces // []) | if length == 0 then "-" else join(",") end)]),
         (select(.installer) | ["installer", .name, .installer]),
         (select(.release) | .name as $n | .release as $r | ($r.arch[$arch] // $arch) as $a |
             ($r.sha256[$arch] // "-") as $sum |

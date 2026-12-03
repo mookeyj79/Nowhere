@@ -80,3 +80,21 @@ scenario_plan_real_manifest() {
     done
     assert_line "$(plan server)" "$(jq -r '.uvTools[] | select(.name == "server-motd") | "uvtool\t\(.name)\t\(.name) @ \(.source)"' "$REPO_ROOT/shared/tools.json")"
 }
+scenario_plan_distro() {
+    local d; d=$(new_dir)
+    # distro_of <os-release lines>: the docker repository's URIs and suite the plan resolves
+    distro_of() {
+        printf '%b' "$1" > "$d/os-release"
+        NOWHERE_OS_RELEASE=$d/os-release plan devbox | awk -F'\t' '$1 == "aptrepo" && $2 == "docker" { print $6, $7 }'
+    }
+    local u=https://download.docker.com/linux
+    assert_eq "$(distro_of 'ID=debian\nVERSION_CODENAME=trixie\n')" "$u/debian trixie" 'Debian'
+    assert_eq "$(distro_of 'ID=ubuntu\nID_LIKE=debian\nVERSION_CODENAME=noble\nUBUNTU_CODENAME=noble\n')" "$u/ubuntu noble" 'Ubuntu'
+    assert_eq "$(distro_of 'ID=linuxmint\nID_LIKE="ubuntu debian"\nVERSION_CODENAME=wilma\nUBUNTU_CODENAME=noble\n')" "$u/ubuntu noble" 'Linux Mint'
+    assert_eq "$(distro_of 'ID=linuxmint\nID_LIKE=debian\nVERSION_CODENAME=faye\nDEBIAN_CODENAME=bookworm\n')" "$u/debian bookworm" 'LMDE'
+    assert_eq "$(distro_of 'ID=fedora\nVERSION_ID=41\n')" '- -' 'Fedora'
+    # kubectl's repository is one flat suite, the same on every distro
+    assert_line "$(NOWHERE_OS_RELEASE=$d/os-release plan devbox --distro ubuntu --codename noble)" \
+        "$(printf 'aptrepo\tkubectl\tkubectl\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key\t%s\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/\t/\t-\tkubernetes-client' \
+            "$(jq -r '.tools[] | select(.name == "kubectl") | .aptRepo.signer.sha256' "$REPO_ROOT/shared/tools.json")")"
+}
