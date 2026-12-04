@@ -216,7 +216,8 @@ Describe 'tool settings' {
     It 'a second run changes nothing' {
         $sb = New-BootstrapSandbox
         (Invoke-Configs $sb).ExitCode | Should -Be 0
-        $snap = { Get-ChildItem $sb.Home -Recurse -File | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" } }
+        # PowerShell keeps its own startup cache under LOCALAPPDATA, which the sandbox puts in its home
+        $snap = { Get-ChildItem $sb.Home -Recurse -File | Where-Object FullName -notmatch '[\\/]Microsoft[\\/]PowerShell[\\/]' | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" } }
         $before = & $snap
         $r = Invoke-Configs $sb
         $r.ExitCode | Should -Be 0
