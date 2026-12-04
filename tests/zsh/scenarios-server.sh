@@ -63,7 +63,7 @@ scenario_server_motd_hook_devbox() {
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
     assert_no_file "$BS_MOTD_DIR/50-server-motd"
     assert_no_file "$BS_MOTD_CONF/config.toml"
-    assert_eq "$(bs_log uv.log | grep -c 'tool install')" 0 'server-motd installed on devbox'
+    assert_no_match "$(bs_log uv.log)" 'tool install.*server-motd' 'server-motd installed on devbox'
 }
 scenario_server_no_dev() {
     new_bootstrap_sandbox

@@ -21,6 +21,6 @@ ADR 0002 kept Nowhere out of theming so each theme's repo could do it. In practi
 - A theme file the script did not write is never replaced without `--force`, which backs it up first.
 - An `update` that bumps a pin changes nothing until the user runs `theme <name>` again.
 - On Linux, hexyl and eza move to pinned release binaries, because the apt versions cannot be themed (hexyl 0.8, eza 0.18 on Ubuntu 24.04). fzf stays on apt and is themed through `FZF_DEFAULT_OPTS`.
-- `LS_COLORS` and the terminal stay out of scope.
+- `LS_COLORS` and the terminal stay out of scope. (git, gh, Docker, carapace and zsh's completion list were added by [ADR 0013](0013-the-theme-script-colors-every-tool-with-colors.md).)
 - Starship always takes the fallback palette, even where a theme has a Starship port: the prompt names the terminal's slots (`blue`, `cyan`), and a port's palette names its own colors, so using it would mean mapping one to the other by hand.
 - nano's colors go straight into the marked block in `.nanorc` rather than through an `include`: nano reads interface colors only from a nanorc, and an included file may hold only syntax definitions.

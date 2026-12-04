@@ -19,8 +19,10 @@
 #  download verified, so a failed or offline run changes nothing.
 #
 #  Writes ~/.config/nowhere/theme/ and the theme file ~/.config/nowhere/theme.zsh
-#  (sourced by profile.zsh). Outside ~/.config/nowhere it touches only btop
-#  (themes/nowhere.theme and the color_theme key of btop.conf), and with
+#  (sourced by profile.zsh). git reads theme/gitconfig through the include in
+#  shared/config/gitconfig. Outside ~/.config/nowhere it touches only btop
+#  (themes/nowhere.theme and the color_theme key of btop.conf), carapace
+#  (styles.json, only while it has none of its own), and with
 #  --editors nvim (plugin/nowhere-theme.lua) and nano (a marked block in
 #  ~/.nanorc); 'default' undoes each. Bootstrap and update never run it.
 #
@@ -43,6 +45,7 @@ xdg=${XDG_CONFIG_HOME:-$HOME/.config}
 btop_dir=$xdg/btop
 nvim_file=$xdg/nvim/plugin/nowhere-theme.lua
 nanorc=$HOME/.nanorc
+carapace_file=$xdg/carapace/styles.json
 marker='# nowhere-theme:'
 nano_begin='# >>> nowhere theme >>>'
 nano_end='# <<< nowhere theme <<<'
@@ -76,18 +79,23 @@ state_get() {
 # --- Downloads ----------------------------------------------------------------------
 # fetch <source id>: the source's tarball, checked and unpacked; prints its directory.
 fetch() {
-    local id=$1 src repo commit want got out
+    local id=$1 src repo commit want got out part
     out=$src_root/$id
     if [ -d "$out" ]; then echo "$out"; return; fi
     src=$(jq -c --arg i "$id" '.sources[$i] // empty' "$manifest")
     [ -n "$src" ] || die "the manifest has no source $id"
     repo=$(jq -r .repo <<< "$src"); commit=$(jq -r .commit <<< "$src"); want=$(jq -r .sha256 <<< "$src")
-    mkdir -p "$tmp/dl" "$out"
+    # Unpacked aside and renamed into place whole: fzf kills a preview when the
+    # selection moves, and a half-unpacked source must never look downloaded.
+    mkdir -p "$tmp/dl" "$src_root"
+    part=$(mktemp -d "$src_root/.part.XXXXXX")
     curl -fsSL --retry 2 -o "$tmp/dl/$id.tar.gz" "$base_url/$repo/tar.gz/$commit" 2> /dev/null ||
-        die "download failed: $repo at $commit; nothing changed"
+        { rm -rf "$part"; die "download failed: $repo at $commit; nothing changed"; }
     got=$(sha256sum "$tmp/dl/$id.tar.gz" | cut -d' ' -f1)
-    [ "$got" = "$want" ] || die "checksum mismatch for $repo (expected $want, got $got); nothing changed"
-    tar -xzf "$tmp/dl/$id.tar.gz" -C "$out" --strip-components=1 || die "cannot unpack $repo; nothing changed"
+    [ "$got" = "$want" ] || { rm -rf "$part"; die "checksum mismatch for $repo (expected $want, got $got); nothing changed"; }
+    tar -xzf "$tmp/dl/$id.tar.gz" -C "$part" --strip-components=1 || { rm -rf "$part"; die "cannot unpack $repo; nothing changed"; }
+    # Another preview may have put it in place first: then its copy stays.
+    mv -T "$part" "$out" 2> /dev/null || rm -rf "$part"
     echo "$out"
 }
 # port_file <theme json> <tool>: the path of the theme's port for a tool, or nothing.
@@ -276,6 +284,41 @@ build() {
     fi
     env_file "$tmp/hexyl.env" >> "$tf"
 
+    # git: [color] sections in theme/gitconfig, read through the [include] in
+    # shared/config/gitconfig, so the owner's own [color] settings still win.
+    f=$(port_file "$t" git)
+    if [ -n "$f" ]; then
+        tr -d '\r' < "$f" > "$dir/gitconfig"
+        grep -q '^\[color' "$dir/gitconfig" || die "the git port has no [color] sections"
+        PORTED+=(git)
+    else fill "$fallback/gitconfig" > "$dir/gitconfig"; FALLBACK+=(git); fi
+
+    # gh: the Markdown style of gh's pager, through GLAMOUR_STYLE.
+    f=$(port_file "$t" gh)
+    if [ -n "$f" ]; then
+        jq -e 'type == "object"' "$f" > /dev/null 2>&1 || die "the gh port is not a JSON style"
+        cp "$f" "$dir/gh-markdown.json"; PORTED+=(gh)
+    else fill "$fallback/gh-markdown.json" > "$dir/gh-markdown.json"; FALLBACK+=(gh); fi
+    env_line GLAMOUR_STYLE "$theme_dir/gh-markdown.json" >> "$tf"
+
+    # Docker: BuildKit's progress colors, the port's BUILDKIT_COLORS line.
+    f=$(port_file "$t" docker)
+    if [ -n "$f" ]; then
+        val=$(tr -d '\r' < "$f" | sed -n "s/^export BUILDKIT_COLORS='\([^']*\)'\$/\1/p" | head -n 1)
+        [ -n "$val" ] || die "the docker port has no BUILDKIT_COLORS line"
+        env_line BUILDKIT_COLORS "$val" >> "$tf"; PORTED+=(docker)
+    else
+        fill "$fallback/docker.env" > "$tmp/docker.env"; env_file "$tmp/docker.env" >> "$tf"
+        FALLBACK+=(docker)
+    fi
+
+    # carapace: its styles.json, put in place after the swap.
+    f=$(port_file "$t" carapace)
+    if [ -n "$f" ]; then
+        jq -e 'type == "object"' "$f" > /dev/null 2>&1 || die "the carapace port is not a JSON style file"
+        cp "$f" "$dir/carapace.json"; PORTED+=(carapace)
+    else fill "$fallback/carapace.json" > "$dir/carapace.json"; FALLBACK+=(carapace); fi
+
     # zsh-syntax-highlighting and zsh-autosuggestions: always the fallback.
     fill "$fallback/zsh-highlight.txt" > "$tmp/zsh-highlight.txt"
     while IFS='=' read -r key val; do
@@ -287,6 +330,13 @@ build() {
         fi
     done < "$tmp/zsh-highlight.txt"
     FALLBACK+=(zsh-syntax-highlighting zsh-autosuggestions)
+
+    # zsh's completion list: file kinds, as eza colors them. Not LS_COLORS, which
+    # eza would lay over the theme's own eza colors.
+    printf "zstyle ':completion:*' list-colors" >> "$tf"
+    while IFS= read -r val; do [ -z "$val" ] || printf ' %s' "$(quote "$val")" >> "$tf"; done < <(fill "$fallback/zsh-list-colors.txt")
+    echo >> "$tf"
+    FALLBACK+=(zsh-completion-list)
 
     # btop: its theme file, put in place after the swap.
     f=$(port_file "$t" btop)
@@ -351,6 +401,23 @@ btop_restore() { # <recorded line>
                cat "$conf.nowhere" > "$conf" && rm -f "$conf.nowhere" ;;
     esac
 }
+# carapace: styles.json in its config directory, only while carapace has none
+# of its own; the state remembers that the script created it.
+carapace_apply() {
+    have carapace || return 0
+    if [ -f "$carapace_file" ] && [ "$(state_get carapace)" != created ]; then
+        echo "theme: left $carapace_file alone: the theme script did not write it"
+        return 0
+    fi
+    mkdir -p "$(dirname "$carapace_file")"
+    cp "$theme_dir/carapace.json" "$carapace_file"
+    grep -q '^carapace=' "$theme_dir/state" || echo "carapace=created" >> "$theme_dir/state"
+}
+carapace_restore() { # <recorded state>
+    [ "$1" = created ] || return 0
+    rm -f "$carapace_file"
+    rmdir "$(dirname "$carapace_file")" 2> /dev/null || true
+}
 nano_remove() {
     [ -f "$nanorc" ] || return 0
     awk -v b="$nano_begin" -v e="$nano_end" '$0 == b { skip = 1; next } $0 == e { skip = 0; next } !skip' "$nanorc" > "$nanorc.nowhere"
@@ -387,15 +454,17 @@ refuse_foreign() { # <force 0|1>
 }
 
 apply() { # <name> <editors 0|1> <force 0|1>
-    local name=$1 editors=$2 force=$3 t btop_was
+    local name=$1 editors=$2 force=$3 t btop_was carapace_was
     t=$(theme_json "$name")
     [ -n "$t" ] || die "no theme named $name; see theme --list"
     refuse_foreign "$force"
     btop_was=$(state_get btop)
+    carapace_was=$(state_get carapace)
     mkdir -p "$cfg"
     stage=$(mktemp -d "$cfg/.theme-staging.XXXXXX")
     build "$name" "$editors" "$stage"
     [ -z "$btop_was" ] || echo "btop=$btop_was" >> "$stage/state"
+    [ -z "$carapace_was" ] || echo "carapace=$carapace_was" >> "$stage/state"
 
     # Swap: every download verified, so from here the new theme replaces the old.
     if foreign; then
@@ -410,6 +479,7 @@ apply() { # <name> <editors 0|1> <force 0|1>
     cat "$tmp/theme.zsh" > "$theme_file.new" && mv "$theme_file.new" "$theme_file"
 
     btop_apply
+    carapace_apply
     if [ "$editors" = 1 ]; then editors_apply "$name"; else nvim_remove; nano_remove; fi
 
     echo "theme: applied $name."
@@ -421,6 +491,7 @@ apply() { # <name> <editors 0|1> <force 0|1>
 
 to_default() {
     btop_restore "$(state_get btop)"
+    carapace_restore "$(state_get carapace)"
     nvim_remove; nano_remove
     rm -rf "$theme_dir"
     if ours; then rm -f "$theme_file"

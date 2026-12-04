@@ -52,11 +52,20 @@ for role in devbox server; do
     bash "$root/bootstrap/lib/plan.sh" "$role" --arch -
 done | awk -F'\t' '$1 == "uvtool" { print $2 "\t" $3 }' | sort -u > "$tmp/specs"
 [ -s "$tmp/specs" ] || { echo "no uvTools in the install plan" >&2; exit 1; }
+# plan.sh is the Linux plan: on Windows, leave out the tools 'platforms' keeps off it.
+if $windows; then
+    jq -r '.uvTools[] | select((.platforms // ["windows"]) | index("windows") | not) | .name' "$root/shared/tools.json" > "$tmp/off"
+    grep -vF -f "$tmp/off" "$tmp/specs" > "$tmp/specs.win" || true
+    mv "$tmp/specs.win" "$tmp/specs"
+fi
 
 while IFS="$(printf '\t')" read -r name spec; do
     echo "==> uv tool install $spec"
     uv tool install "$spec"
-    "$UV_TOOL_BIN_DIR/$name" --help > /dev/null
+    # its first command, which need not share its name (ansible-core: ansible)
+    exe=$(uv tool list | awk -v n="$name" '$1 == n { f = 1; next } f && /^- / { print $2; exit } f { exit }')
+    [ -n "$exe" ] || { echo "uv tool list shows no command for $name" >&2; exit 1; }
+    "$UV_TOOL_BIN_DIR/$exe" --help > /dev/null
     uv tool list --show-version-specifiers > "$tmp/listing"
     if ! pinned "$spec" "$tmp/listing"; then
         echo "pins does not recognise $spec as installed; uv tool list printed:" >&2

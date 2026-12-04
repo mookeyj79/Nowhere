@@ -7,7 +7,7 @@
 # theme_sandbox packs each fixture source as a codeload-style tarball under a
 # file:// base URL and writes the fixture manifest with their real sha256s.
 
-# theme_sandbox  sets TH_SB TH_HOME TH_BIN; btop, nvim and nano are shims that
+# theme_sandbox  sets TH_SB TH_HOME TH_BIN; btop, nvim, nano and carapace are shims that
 # only exist, bat logs its cache build and makes the target.
 theme_sandbox() {
     TH_SB=$(new_dir); TH_HOME=$TH_SB/home; TH_BIN=$TH_SB/bin
@@ -25,7 +25,7 @@ theme_sandbox() {
         jq --arg i "$id" --arg s "$(sha256sum "$tgz" | cut -d' ' -f1)" '.sources[$i].sha256 = $s' "$m" > "$m.new" && mv "$m.new" "$m"
     done
     local t
-    for t in btop nvim nano; do printf '#!/bin/sh\nexit 0\n' > "$TH_BIN/$t"; chmod +x "$TH_BIN/$t"; done
+    for t in btop nvim nano carapace; do printf '#!/bin/sh\nexit 0\n' > "$TH_BIN/$t"; chmod +x "$TH_BIN/$t"; done
     cat > "$TH_BIN/bat" << EOF
 #!/bin/sh
 echo "\$*" >> "$TH_SB/bat.log"
@@ -68,7 +68,8 @@ scenario_theme_apply() {
     assert_eq "$(head -n 1 "$TH_HOME/$TH_CFG/theme.zsh")" '# nowhere-theme: fixture-dark'
     theme_env 'print -r -- "fzf=$FZF_DEFAULT_OPTS"; print -r -- "bat=$BAT_THEME"; print -r -- "less=$LESS"
         print -r -- "hexyl=$HEXYL_COLOR_OFFSET $HEXYL_COLOR_NONASCII"; print -r -- "path=$PATH"
-        print -r -- "eza=$EZA_CONFIG_DIR"; print -r -- "rg=$RIPGREP_CONFIG_PATH"; print -r -- "starship=$STARSHIP_CONFIG"'
+        print -r -- "eza=$EZA_CONFIG_DIR"; print -r -- "rg=$RIPGREP_CONFIG_PATH"; print -r -- "starship=$STARSHIP_CONFIG"
+        print -r -- "glamour=$GLAMOUR_STYLE"; print -r -- "buildkit=$BUILDKIT_COLORS"'
     assert_empty "$ERR"
     # each tool takes the theme's own port
     assert_line "$OUT" 'fzf=--color=bg:#0a0a0a,fg:#f0f0f0 --color=hl:#ff0000'
@@ -79,6 +80,14 @@ scenario_theme_apply() {
     assert_line "$OUT" "eza=$d/eza"
     assert_line "$OUT" "rg=$d/ripgreprc"
     assert_line "$OUT" "starship=$d/starship.toml"
+    assert_line "$OUT" "glamour=$d/gh-markdown.json"
+    assert_eq "$(cat "$d/gh-markdown.json")" "$(cat "$TH_FX/gh/markdown.json")"
+    assert_line "$OUT" 'buildkit=run=green:error=red'
+    assert_eq "$(cat "$d/gitconfig")" "$(cat "$TH_FX/git/gitconfig")"
+    # git reads it through the include in Nowhere's gitconfig
+    assert_eq "$(HOME=$TH_HOME git config --file "$REPO_ROOT/shared/config/gitconfig" --includes --get color.diff.old)" '#aa0000'
+    # carapace had no styles.json, so it gets the port's
+    assert_eq "$(cat "$TH_HOME/.config/carapace/styles.json")" "$(cat "$TH_FX/carapace/styles.json")"
     assert_eq "$(cat "$d/eza/theme.yml")" "$(cat "$TH_FX/eza/dark.yml")"
     assert_eq "$(cat "$d/ripgreprc")" "$(cat "$REPO_ROOT/shared/config/ripgreprc")"$'\n''--colors=path:fg:1,2,3'
     assert_file "$d/bat/themes/fixture-dark.tmTheme"
@@ -108,7 +117,8 @@ scenario_theme_fallback() {
     # fixture-light's terminal colors: slot i is (16i, 100, 200), background 250,250,250
     theme_env 'print -r -- "fzf=$FZF_DEFAULT_OPTS"; print -r -- "hexyl=$HEXYL_COLOR_OFFSET"
         [[ $LESS_TERMCAP_md == $'"'"'\e[1;38;2;64;100;200m'"'"' ]] && print md-ok
-        print -r -- "ghost=$ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE"
+        print -r -- "ghost=$ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE"; print -r -- "buildkit=$BUILDKIT_COLORS"
+        zstyle -a ":completion:*" list-colors lc; print -r -- "list=${(j: :)lc}"
         for k in ${(k)ZSH_HIGHLIGHT_STYLES}; do print -r -- "style:$k=$ZSH_HIGHLIGHT_STYLES[$k]"; done'
     assert_empty "$ERR"
     assert_match "$OUT" '^fzf=--color=fg:#0a0a0a,bg:#fafafa,hl:#4064c8,'
@@ -117,6 +127,12 @@ scenario_theme_fallback() {
     assert_line "$(cat "$d/ripgreprc")" '--colors=path:fg:80,100,200'
     assert_match "$(cat "$d/eza/theme.yml")" 'directory: \{foreground: "#4064c8", is_bold: true\}'
     assert_line "$(cat "$d/starship.toml")" "blue   = '#4064c8'"
+    assert_line "$(cat "$d/gitconfig")" $'\told = "#1064c8"'
+    assert_match "$(cat "$d/gh-markdown.json")" '"color": "#0a0a0a"'
+    jq -e . "$d/gh-markdown.json" > /dev/null || fail "the gh fallback is not JSON"
+    assert_line "$OUT" 'buildkit=run=32,100,200:cancel=48,100,200:warning=48,100,200:error=16,100,200'
+    assert_eq "$(jq -r .carapace.Value "$TH_HOME/.config/carapace/styles.json")" '#0a0a0a'
+    assert_match "$OUT" '^list=no=38;2;10;10;10 .*di=1;38;2;64;100;200 '
     # every token both shells color takes the slot tests/syntax-colors.txt names
     local token color pk zk key slot hex base c
     while IFS='|' read -r token color pk zk; do
@@ -160,6 +176,7 @@ scenario_theme_default() {
     assert_no_file "$TH_HOME/.config/nvim/plugin/nowhere-theme.lua"
     assert_no_file "$TH_HOME/$TH_CFG/theme.zsh"
     assert_no_file "$TH_HOME/$TH_CFG/theme"
+    assert_no_file "$TH_HOME/.config/carapace"
 }
 
 scenario_theme_default_btop_created() {
@@ -168,6 +185,17 @@ scenario_theme_default_btop_created() {
     assert_eq "$(cat "$TH_HOME/.config/btop/btop.conf")" 'color_theme = "nowhere"'
     theme_run default; assert_eq "$TH_CODE" 0 "default failed: $TH_OUT"
     assert_no_file "$TH_HOME/.config/btop/btop.conf"
+}
+
+scenario_theme_carapace_own() {
+    theme_sandbox
+    mkdir -p "$TH_HOME/.config/carapace"
+    printf '{"carapace": {"Value": "mine"}}\n' > "$TH_HOME/.config/carapace/styles.json"
+    theme_run fixture-dark; assert_eq "$TH_CODE" 0 "apply failed: $TH_OUT"
+    assert_match "$TH_OUT" 'left .*/carapace/styles.json alone'
+    assert_eq "$(cat "$TH_HOME/.config/carapace/styles.json")" '{"carapace": {"Value": "mine"}}'
+    theme_run default; assert_eq "$TH_CODE" 0 "default failed: $TH_OUT"
+    assert_eq "$(cat "$TH_HOME/.config/carapace/styles.json")" '{"carapace": {"Value": "mine"}}'
 }
 
 scenario_theme_failed_download() {
@@ -263,7 +291,7 @@ scenario_theme_manifest() {
     assert_empty "$bad" 'sources not pinned by commit and sha256'
     bad=$(jq -r '.sources as $s | .themes[] | select(([.terminal.source] + [.ports[].source]) | any(. as $x | $s | has($x) | not)) | .name' "$m")
     assert_empty "$bad" 'themes naming an unknown source'
-    bad=$(jq -r '.themes[] | select((.terminal.format | IN("windows-terminal", "mintty") | not) or (.link | test("^https://") | not) or (.ports | keys | any(IN("fzf", "bat", "eza", "btop", "less", "hexyl", "ripgrep", "nano", "nvim") | not)) or (.ports.nvim and (.ports.nvim.colorscheme | not))) | .name' "$m")
+    bad=$(jq -r '.themes[] | select((.terminal.format | IN("windows-terminal", "mintty") | not) or (.link | test("^https://") | not) or (.ports | keys | any(IN("fzf", "bat", "eza", "btop", "less", "hexyl", "ripgrep", "nano", "nvim", "git", "gh", "docker", "carapace") | not)) or (.ports.nvim and (.ports.nvim.colorscheme | not))) | .name' "$m")
     assert_empty "$bad" 'themes with an unknown format, link or port'
 }
 

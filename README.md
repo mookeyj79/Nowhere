@@ -25,7 +25,7 @@ The same commands in both shells, on every role:
 - **Navigation:** `goto <bookmark>` (`goto` alone lists them; add your own in the local override), `mkcd <dir>`, and `..` up to `.....`.
 - **Helpers:** `gcl` (git clone and cd), a curl-backed `wget` where the real one is missing, and git and eza aliases such as `gst`, `gco`, `glog`, `ll`, `la` and `lt`, each only when its tool is installed.
 - **Python virtualenvs (uv-backed):** `mkvirtualenv`, `workon`, `lsvirtualenv`, `rmvirtualenv`, `cdvirtualenv`, `seedvenv`, `pipinstall` and `activate` for project-local `.venv` folders.
-- **DevBox only:** gh, plus kubectl, helm, docker compose and OpenTofu aliases (`kgp`, `dcup`, `topl`, ...), each guarded by its tool. PowerShell also runs `ansible`, `ansible-playbook` and the other Ansible commands through WSL.
+- **DevBox only:** gh, PowerShell 7 on Linux, plus kubectl, helm, docker compose and OpenTofu aliases (`kgp`, `dcup`, `topl`, ...), each guarded by its tool. A Linux DevBox gets Ansible (`ansible-core`, a pinned uv tool); PowerShell runs `ansible`, `ansible-playbook` and the other Ansible commands through WSL, so bootstrap the WSL distro as a Linux DevBox too.
 
 ## Roles
 
@@ -68,7 +68,7 @@ pwsh -File bootstrap/bootstrap.ps1 devbox     # or: user, server
 bash bootstrap/bootstrap.sh devbox            # or: user, server
 ```
 
-Bootstrap installs tools from `shared/tools.json` (winget on Windows, apt plus checksum-pinned release binaries on Linux: starship, carapace, gitleaks, eza and hexyl, and on a devbox helm and tofu; core always, dev tools on a devbox). On a Linux DevBox, kubectl, docker, gh and (on a machine with a desktop) code come from their vendors' apt repositories (Kubernetes, Docker, GitHub, Microsoft), which bootstrap adds under `/etc/apt/sources.list.d/nowhere-<tool>.sources` with a checksum-pinned signing key, so `update` keeps them current. If the distro's own package of the tool is already installed (`kubernetes-client`, `docker.io`, `docker-cli`), bootstrap keeps it and says so; remove it and re-run bootstrap to switch. If you already added one of those repositories yourself, bootstrap uses yours. It installs `uv` with Astral's official installer if absent, then uv's Python 3.14 as the default `python` and `python3` (`~/.local/bin`; `update` keeps it on the newest patch), installs pinned PowerShell modules or ZSH plugins, writes the **stub** and the tool settings (see Tool settings), seeds the **local override**, points `core.hooksPath` at `.githooks` (the gitleaks pre-commit hook), and on a server installs `server-motd`. The header of each bootstrap script lists its exact steps. Open a new shell afterwards.
+Bootstrap installs tools from `shared/tools.json` (winget on Windows, apt plus checksum-pinned release binaries on Linux: starship, carapace, gitleaks, eza and hexyl, and on a devbox helm and tofu; core always, dev tools on a devbox). On a Linux DevBox, kubectl, docker, gh, PowerShell 7 (`pwsh`; Microsoft publishes none for Ubuntu on arm64, so it is skipped there) and (on a machine with a desktop) code come from their vendors' apt repositories (Kubernetes, Docker, GitHub, Microsoft), which bootstrap adds under `/etc/apt/sources.list.d/nowhere-<tool>.sources` with a checksum-pinned signing key, so `update` keeps them current. If the distro's own package of the tool is already installed (`kubernetes-client`, `docker.io`, `docker-cli`), bootstrap keeps it and says so; remove it and re-run bootstrap to switch. If you already added one of those repositories yourself, bootstrap uses yours. It installs `uv` with Astral's official installer if absent, then uv's Python 3.14 as the default `python` and `python3` (`~/.local/bin`; `update` keeps it on the newest patch), installs pinned PowerShell modules or ZSH plugins, writes the **stub** and the tool settings (see Tool settings), seeds the **local override**, points `core.hooksPath` at `.githooks` (the gitleaks pre-commit hook), and on a server installs `server-motd`. The header of each bootstrap script lists its exact steps. Open a new shell afterwards.
 
 Bootstrap stops at the first install that fails; `update` reports each failure and carries on.
 
@@ -112,8 +112,8 @@ Nowhere's settings for the tools it installs live in `shared/config/`. Each tool
 | screen (Linux) | like tmux: Ctrl+b prefix, a status bar, `\|`/`%` and `-`/`"` split and open a shell, `hjkl` and `o` move between panes, `x` closes one, `z` keeps only this one, `,` renames, `&` kills, `r` reloads | `~/.screenrc` sources `shared/config/screenrc` |
 | btop | updates every 500 ms | `update_ms` in `btop.conf` |
 | tofu (DevBox) | one shared provider cache | `TF_PLUGIN_CACHE_DIR` |
-| VS Code (DevBox) | the extensions in `vscode-extensions.txt` | installed by bootstrap when missing |
-| The terminal (DevBox and User, with a desktop) | FiraCode Nerd Font, installed for your user (pinned in `tools.json`) | set by bootstrap in Windows Terminal, GNOME Terminal, Xfce Terminal and VS Code's terminal while they are on their default font; a font you chose stays |
+| VS Code (DevBox) | the extensions in `vscode-extensions.txt` (a second word limits one to `windows` or `linux`) and the settings in `vscode-settings.json`: FiraCode Nerd Font with ligatures in the editor and terminal, linked tag editing, bracket-pair guides | extensions installed when missing; each setting added only while `settings.json` lacks it, so a value you set stays |
+| The terminal (DevBox and User, with a desktop) | FiraCode Nerd Font, installed for your user (pinned in `tools.json`) | set by bootstrap in Windows Terminal, GNOME Terminal and Xfce Terminal while they are on their default font (VS Code's come with its settings); a font you chose stays |
 
 Bootstrap writes the include, the nano block, the stubs and btop's interval, and never replaces a file it did not write: if you already have an `init.lua`, `init.vim` or `.screenrc`, it prints the line to add instead. Re-run bootstrap after a change to `shared/config/nanorc`. Everything else is read live. VS Code is installed on a Linux DevBox only when the machine has a desktop.
 
@@ -141,7 +141,7 @@ To color the tools Nowhere installs with a theme, run the theme script, `theme` 
 
 Themes: `inglenook-day`, `inglenook-night`, `catppuccin-latte`, `catppuccin-frappe`, `catppuccin-macchiato`, `catppuccin-mocha`, `nord`, `tokyo-night`, `tokyo-night-storm`, `tokyo-night-moon` and `tokyo-night-day`. Open a new shell or run `reload` afterwards. The script never touches the terminal, so its last line links the theme's terminal port; set the terminal to the same theme by hand.
 
-Each tool takes the theme's own port where the theme has one, and otherwise Nowhere's fallback for that tool (`theme/fallback/`), filled from the theme's published terminal colors: no color is picked by hand, except that Starship's segment text is black or white, whichever reads better on each segment (ADR 0006). A tool's bundled copy of a theme (bat's, btop's, Starship's presets) is never used. Starship, PSReadLine and the zsh plugins always take the fallback: Starship keeps its layout and gains a palette of the theme's colors, and both shells keep coloring each token kind with the slot `tests/syntax-colors.txt` names.
+Each tool takes the theme's own port where the theme has one, and otherwise Nowhere's fallback for that tool (`theme/fallback/`), filled from the theme's published terminal colors: no color is picked by hand, except that Starship's segment text is black or white, whichever reads better on each segment (ADR 0006). A tool's bundled copy of a theme (bat's, btop's, Starship's presets) is never used. Starship, PSReadLine, the zsh plugins and zsh's completion list always take the fallback: Starship keeps its layout and gains a palette of the theme's colors, and both shells keep coloring each token kind with the slot `tests/syntax-colors.txt` names.
 
 | Tool | How the theme reaches it |
 | --- | --- |
@@ -153,11 +153,16 @@ Each tool takes the theme's own port where the theme has one, and otherwise Nowh
 | ripgrep | `RIPGREP_CONFIG_PATH` (the `--colors` lines) |
 | less | the port's `--use-color` options added to `LESS`, else `LESS_TERMCAP_*` |
 | hexyl | `HEXYL_COLOR_*` |
+| git | `theme/gitconfig`, read through the `[include]` in `shared/config/gitconfig`; your own `[color]` settings in `~/.gitconfig` still win |
+| gh | `GLAMOUR_STYLE` (the Markdown style of its pager) |
+| Docker | `BUILDKIT_COLORS` (the progress output of `docker build`) |
+| carapace | its `styles.json` (`~/.config/carapace`, `%APPDATA%\carapace` on Windows), only while it has none of its own; removed by `default` |
+| zsh's completion list | `zstyle ':completion:*' list-colors` |
 | btop | `nowhere.theme` in btop's themes directory and `color_theme` in `btop.conf` (`~/.config/btop` on Linux; next to the btop4win binary on Windows). The old value is restored by `default`, and a `btop.conf` the script created is removed. |
 | nvim (`--editors`) | the script's own `plugin/nowhere-theme.lua` (`%LOCALAPPDATA%\nvim` on Windows); `init.lua` is untouched |
 | nano (`--editors`) | the color lines inside a `# >>> nowhere theme >>>` block in `~/.nanorc`, replaced each run; nothing outside the block is touched. (nano reads interface colors only from a nanorc, never from an included file.) |
 
-The terminal, `LS_COLORS`, gh and git are out of scope.
+The terminal, `LS_COLORS` (eza would lay it over its own theme), screen (it takes only the terminal's color names) and VS Code (its themes are extensions) are out of scope (ADR 0013).
 
 Where the colors come from: `shared/themes.json` pins each theme's sources by repo, full commit SHA and the sha256 of its codeload tarball. The script downloads them into a temporary directory that is always deleted, builds the theme in a staging directory, and swaps it in only when every download verified, so a failed or offline run changes nothing. Nothing upstream is committed here. Inglenook's ports come from its built `Ports/<app>/dist/day|night` at a pinned commit, like any other upstream; its tarball is large (about 180 MB), so the first Inglenook run takes a while. A new theme is one entry in the manifest.
 

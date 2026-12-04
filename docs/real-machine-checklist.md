@@ -22,7 +22,8 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 ## Theme script (every role)
 
 - [ ] `theme` opens the fzf picker with color swatches in the preview; without fzf on PATH, a numbered menu.
-- [ ] `theme catppuccin-mocha` then a new shell: the prompt, command line, `ll`, `bat`, `rg`, `less` (a man page), `hexyl` and `fzf` (Ctrl+T) all take the theme, and the last line of the output links the terminal port. Setting the terminal to the same theme makes the prompt's segments match it.
+- [ ] `theme`, then scroll quickly through the picker and pick `inglenook-night`: it applies (no "missing from their source").
+- [ ] `theme catppuccin-mocha` then a new shell: the prompt, command line, `ll`, `bat`, `rg`, `less` (a man page), `hexyl` and `fzf` (Ctrl+T) all take the theme, as do `git diff`, `git log --oneline --decorate`, `gh repo view` (its README), tab completion's descriptions (carapace) and, on a devbox, `docker build` output; the last line of the output links the terminal port. Setting the terminal to the same theme makes the prompt's segments match it.
 - [ ] fzf starts with the theme's options on this machine's fzf (Ubuntu 24.04 ships fzf 0.44 from apt, and Catppuccin's `selected-bg` and Tokyo Night's `:regular` may be newer than that: fzf refuses an option it does not know).
 - [ ] btop shows the theme. On Windows, btop4win's `btop.conf` and `themes\nowhere.theme` are next to its binary (check where winget put it); `theme default` restores the old `color_theme`.
 - [ ] `theme --editors tokyo-night`: nvim opens in Tokyo Night and nano's title and status bars change; `init.lua` and the rest of `.nanorc` are untouched. `theme --no-editors` undoes both.
@@ -97,8 +98,9 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] btop refreshes twice a second.
 - [ ] Esc Esc puts `sudo` in front of the line (or the last command); Ctrl+x Ctrl+e opens the line in the editor.
 - [ ] `copypath` puts the current directory on the clipboard, locally and over SSH.
-- [ ] DevBox and User with a desktop: FiraCode Nerd Font is installed (Windows: Settings > Fonts; Linux: `fc-list | grep FiraCode`), and Windows Terminal, GNOME Terminal or Xfce Terminal and VS Code's terminal use it after a restart, with the prompt's icons drawn. A terminal whose font you had set keeps it. Servers get no font.
-- [ ] Linux DevBox without a desktop: VS Code is not installed. With one, it is, along with the extensions in `shared/config/vscode-extensions.txt`.
+- [ ] DevBox and User with a desktop: FiraCode Nerd Font is installed (Windows: Settings > Fonts; Linux: `fc-list | grep FiraCode`), and Windows Terminal, GNOME Terminal or Xfce Terminal and VS Code's editor and terminal use it after a restart (VS Code shows ligatures, such as `=>` drawn as one glyph), with the prompt's icons drawn. A terminal whose font you had set keeps it. Servers get no font.
+- [ ] Linux DevBox without a desktop: VS Code is not installed. With one, it is, along with the extensions in `shared/config/vscode-extensions.txt` (WSL on Windows only) and the settings in `shared/config/vscode-settings.json`; renaming an HTML opening tag renames its closing tag.
+- [ ] Linux DevBox (and the WSL distro of a Windows DevBox): `ansible --version` shows the ansible-core pin from `tools.json`, and `pwsh --version` prints PowerShell 7 (on x64, and arm64 Debian; Ubuntu arm64 has none).
 
 ## Cross-role feel check
 

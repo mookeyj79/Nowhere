@@ -91,7 +91,8 @@ jq -r --argjson dev "$DEV" --argjson gui "$GUI" --arg arch "$ARCH" --arg role "$
     def known: $distro != "-" and $codename != "-";
     (.tools[] | select(.layer == "core" or ($dev and .layer == "dev")) | select($gui or (.gui | not)) |
         (select(.aptRepo | not) | .packages.apt // empty | ["apt", .]),
-        (select(.aptRepo and .packages.apt) | .aptRepo as $r | ($r.version // "-") as $v |
+        (select(.aptRepo and .packages.apt) | select((.aptRepo.noArch[$distro] // []) | index($arch) | not) |
+            .aptRepo as $r | ($r.version // "-") as $v |
             ["aptrepo", .name, .packages.apt,
              (if known then ($r.signer.url | repofill($v)) else "-" end),
              $r.signer.sha256,
@@ -109,7 +110,7 @@ jq -r --argjson dev "$DEV" --argjson gui "$GUI" --arg arch "$ARCH" --arg role "$
              (($r.member // $n) | fill($r.version; $a)),
              ($r.versionArgs // "version")])),
     (.python // empty | ["python", .]),
-    (.uvTools[]? | select(.roles | index($role)) |
+    (.uvTools[]? | select(.roles | index($role)) | select((.platforms // ["linux"]) | index("linux")) |
         ["uvtool", .name, (if .source then "\(.name) @ \(.source)" else "\(.name)==\(.version)" end)])
     | @tsv' "$TOOLS"
 

@@ -20,7 +20,10 @@
 #    btop    update_ms = 500 in ~/.config/btop/btop.conf, when the file is
 #            missing or still has btop's default (2000)
 #    code    on a devbox, the extensions in shared/config/vscode-extensions.txt
-#            that are not installed yet (a failure warns and goes on)
+#            that are not installed yet (a failure warns and goes on), and the
+#            settings in shared/config/vscode-settings.json that settings.json
+#            does not have yet (a settings file with comments is left alone,
+#            with a note naming the missing keys)
 #
 #  A stub or block that is already right is left as it is, so a re-run prints
 #  nothing. An existing init.lua or .screenrc that is not Nowhere's stub is
@@ -112,12 +115,32 @@ fi
 # --- VS Code extensions (devbox) ----------------------------------------------------------
 if [ "$ROLE" = devbox ] && command -v code > /dev/null 2>&1; then
     have=$(code --list-extensions 2> /dev/null | tr '[:upper:]' '[:lower:]') || have=""
-    while read -r ext; do
-        ext=${ext%%#*}; ext=${ext//[[:space:]]/}
-        [ -n "$ext" ] || continue
+    while read -r ext only _; do
+        case "$ext" in '#'* | '') continue ;; esac
+        [ -z "$only" ] || [ "$only" = linux ] || continue
         grep -qxF -- "${ext,,}" <<< "$have" && continue
         step "installing the VS Code extension $ext"
         code --install-extension "$ext" > /dev/null 2>&1 || note "could not install the VS Code extension $ext"
     done < "$CFG/vscode-extensions.txt"
+
+    # Settings: each key added only while settings.json does not have it.
+    settings=$XDG/Code/User/settings.json
+    want=$(jq -c 'with_entries(select(.key | startswith("$") | not))' "$CFG/vscode-settings.json")
+    if [ ! -s "$settings" ]; then
+        mkdir -p "$(dirname "$settings")"
+        jq . <<< "$want" > "$settings"
+        step "wrote Nowhere's VS Code settings ($settings)"
+    elif current=$(jq -c . "$settings" 2> /dev/null); then
+        missing=$(jq -c --argjson c "$current" 'with_entries(select(.key as $k | $c | has($k) | not))' <<< "$want")
+        if [ "$missing" != '{}' ]; then
+            jq --argjson m "$missing" '. + $m' <<< "$current" > "$settings.nowhere" && mv "$settings.nowhere" "$settings"
+            step "added $(jq -r 'keys_unsorted | join(", ")' <<< "$missing") to VS Code's settings"
+        fi
+    else
+        missing=""
+        while read -r key; do grep -qF "\"$key\"" "$settings" || missing+="${missing:+, }$key"; done < <(jq -r 'keys_unsorted[]' <<< "$want")
+        [ -z "$missing" ] ||
+            note "$settings has comments or is not plain JSON, so it was left alone; add from $CFG/vscode-settings.json by hand: $missing"
+    fi
 fi
 exit 0
