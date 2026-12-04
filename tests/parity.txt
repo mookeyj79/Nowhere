@@ -54,13 +54,10 @@ role-topl-unset|both|unset|tofu|-|cmd|topl|absent
 role-topl-devbox|both|devbox|tofu|-|cmd|topl|present
 role-topl-devbox-notool|both|devbox|-|-|cmd|topl|absent
 role-gst-devbox|both|devbox|git|-|cmd|gst|present
-role-tfp-devbox|both|devbox|terraform|-|cmd|tfp|present
-role-tfp-server|both|server|terraform|-|cmd|tfp|absent
 role-kgp-devbox|both|devbox|kubectl|-|cmd|kgp|present
 role-dcup-devbox|both|devbox|docker|-|cmd|dcup|present
 role-dcup-server|both|server|docker|-|cmd|dcup|absent
 role-kgp-server|both|server|kubectl|-|cmd|kgp|absent
-role-tfp-devbox-notool|both|devbox|-|-|cmd|tfp|absent
 role-kgp-devbox-notool|both|devbox|-|-|cmd|kgp|absent
 role-dcup-devbox-notool|both|devbox|-|-|cmd|dcup|absent
 # The PowerShell dev layer adds Ansible via WSL (no zsh counterpart)

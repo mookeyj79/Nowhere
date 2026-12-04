@@ -6,3 +6,4 @@ completions-regen-newer|zsh|20-completions.ps1: cache invalidation|a binary newe
 completions-carapace|zsh|20-completions.ps1: tier 1|carapace is cached and loads before the native completers
 completions-aws|zsh|20-completions.ps1: tier 3 (aws)|aws gets bashcompinit plus aws_completer only when aws_completer exists
 completions-missing-silent|zsh|n/a|no completion tools: no errors, no cache files, compinit still works
+completions-carapace-defers|zsh|n/a (PowerShell has no completers of its own to keep)|zsh keeps its own completer (git) where it has one; Carapace gets only the commands zsh has none for

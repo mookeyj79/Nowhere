@@ -1,6 +1,6 @@
 # =============================================================================
 #  31-dev-aliases.ps1  (dev layer: devbox only)
-#  kubectl, helm, docker, terraform/tofu one-liners, each guarded by tool
+#  kubectl, helm, docker, tofu one-liners, each guarded by tool
 #  presence. Logic (kns) lives in 36-dev-helpers.
 # =============================================================================
 
@@ -38,15 +38,7 @@ if (Test-NowhereTool docker) {
     function dps  { docker ps @args }
 }
 
-# --- Terraform / OpenTofu ---------------------------------------------------
-if (Test-NowhereTool terraform) {
-    function tf  { terraform @args }
-    function tfi { terraform init @args }
-    function tfp { terraform plan @args }
-    function tfa { terraform apply @args }
-    function tfd { terraform destroy @args }
-    function tff { terraform fmt -recursive @args }
-}
+# --- OpenTofu ---------------------------------------------------
 if (Test-NowhereTool tofu) {
     function to   { tofu @args }
     function toi  { tofu init @args }

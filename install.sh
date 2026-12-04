@@ -7,11 +7,12 @@
 #    curl -fsSL https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.sh | bash -s -- devbox
 #
 #    1. git (and ca-certificates) via apt, only when git is missing
-#    2. the clone at NOWHERE_DIR (default ~/Nowhere): cloned when absent,
-#       fast-forwarded when it is already a clone
+#    2. the clone at NOWHERE_DIR (default ~/.nowhere): cloned when absent,
+#       fast-forwarded when it is already a clone. A clone at the old
+#       default, ~/Nowhere, is moved there first (bootstrap then points the
+#       stub at the new place)
 #    3. bootstrap/bootstrap.sh <role> from that clone: the apt packages, pins,
-#       stub and local override
-#    4. zsh as the login shell, when it is not already
+#       stub, local override and zsh as the login shell
 #
 #  Safe to re-run. NOWHERE_REPO points it at another remote (the tests use a
 #  local one).
@@ -24,7 +25,7 @@ ROLE=$1
 case "$ROLE" in devbox | user | server) ;; *) usage ;; esac
 
 REPO=${NOWHERE_REPO:-https://github.com/mookeyj79/Nowhere.git}
-DIR=${NOWHERE_DIR:-$HOME/Nowhere}
+DIR=${NOWHERE_DIR:-$HOME/.nowhere}
 
 step() { echo "==> $*"; }
 die() { echo "install: $*" >&2; exit 1; }
@@ -41,6 +42,10 @@ if ! command -v git > /dev/null 2>&1; then
 fi
 
 # --- 2. clone -----------------------------------------------------------------------
+if [ -z "${NOWHERE_DIR:-}" ] && [ ! -e "$DIR" ] && [ -d "$HOME/Nowhere/.git" ]; then
+    step "moving the clone from ~/Nowhere to $DIR"
+    mv "$HOME/Nowhere" "$DIR" || die "could not move ~/Nowhere to $DIR"
+fi
 if [ -d "$DIR/.git" ]; then
     step "updating $DIR"
     git -C "$DIR" pull --ff-only || die "could not fast-forward $DIR; sort it out by hand, then re-run"
@@ -53,13 +58,5 @@ fi
 
 # --- 3. bootstrap -------------------------------------------------------------------
 bash "$DIR/bootstrap/bootstrap.sh" "$ROLE" || die "bootstrap failed; fix the error above and re-run"
-
-# --- 4. login shell -----------------------------------------------------------------
-ZSH_PATH=$(command -v zsh || true)
-LOGIN_SHELL=$(getent passwd "$(id -un)" | cut -d: -f7 || true)
-if [ -n "$ZSH_PATH" ] && [ "$LOGIN_SHELL" != "$ZSH_PATH" ]; then
-    step "setting the login shell to $ZSH_PATH"
-    $SUDO chsh -s "$ZSH_PATH" "$(id -un)" || echo "install: could not change the login shell; run chsh -s $ZSH_PATH" >&2
-fi
 
 step "Nowhere installed ($ROLE) in $DIR; open a new terminal"

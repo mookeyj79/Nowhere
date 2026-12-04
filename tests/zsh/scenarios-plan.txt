@@ -5,3 +5,4 @@ plan-uvtools|zsh|Plan.Tests: Get-NowherePlan / uv tool specs|uv tools filtered b
 plan-plugins|zsh|n/a (pinned modules instead)|one plugin line per pinned plugin
 plan-real-manifest|zsh|n/a|the shipped manifests plan on every role with no empty field
 plan-distro|zsh|n/a (vendor apt repositories are Linux only)|aptrepo lines resolve the distro family and codename from os-release: Debian, Ubuntu, Mint, LMDE; '-' otherwise
+plan-python|zsh|Plan.Tests: Get-NowherePlan / plans the default Python|one python line with the pinned minor version, on every role

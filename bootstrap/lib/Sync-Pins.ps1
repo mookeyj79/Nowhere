@@ -2,6 +2,8 @@
 #  Sync-Pins.ps1 -Role <devbox|user|server> [-RepoRoot <clone>] [-Strict]
 #
 #  Brings a Windows machine to the pins in its plan (Plan.ps1):
+#    python   uv's Python at the pinned minor version, as the default python
+#             (python.exe in ~/.local/bin)
 #    uvtool   uv tools at their pinned spec (server-motd on a server)
 #    module   PowerShell modules at exactly their pinned version
 #  Anything already at its pin is left alone, so it is safe to run any number
@@ -28,6 +30,21 @@ function Fail([string]$Message) {
 }
 
 $plan = @(Get-NowherePlan -Role $Role -RepoRoot $RepoRoot)
+
+# --default is still a uv preview feature, so it is opted into by name.
+foreach ($p in @($plan | Where-Object Kind -eq 'python')) {
+    if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
+        if ($Strict) { Fail "uv not found; cannot install Python $($p.Version)" }
+        else { Write-Host "uv not found, skipping Python $($p.Version) (run bootstrap)" }
+        continue
+    }
+    $python = Join-Path $HOME '.local/bin/python.exe'
+    $have = if (Test-Path -LiteralPath $python) { "$(& $python --version 2>$null)" } else { '' }
+    if ($have -eq "Python $($p.Version)" -or $have.StartsWith("Python $($p.Version).")) { continue }
+    Write-Host "==> installing Python $($p.Version) (uv, default python)"
+    & uv python install $p.Version --default --preview-features python-install-default
+    if ($LASTEXITCODE -ne 0) { Fail "uv python install $($p.Version) failed (exit $LASTEXITCODE)" }
+}
 
 foreach ($t in @($plan | Where-Object Kind -eq 'uvtool')) {
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {

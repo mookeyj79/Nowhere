@@ -243,11 +243,11 @@ scenario_boot_release_dev() {
     new_bootstrap_sandbox
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
     local t
-    for t in helm terraform tofu; do
+    for t in helm tofu; do
         [ -x "$BS_HOME/.local/bin/$t" ] || fail "$t not installed"
         assert_match "$("$BS_HOME/.local/bin/$t" version)" "^$t "
     done
-    assert_match "$(bs_log curl.log)" 'terraform_.*_linux_.*\.zip'
+    [ ! -e "$BS_HOME/.local/bin/terraform" ] || fail 'terraform installed (OpenTofu only)'
 }
 scenario_boot_linux_routes() {
     local m=$REPO_ROOT/shared/tools.json miss
@@ -263,4 +263,22 @@ scenario_boot_linux_routes() {
     # every vendor repository pins its key and names a package
     miss=$(jq -r '.tools[] | select(.aptRepo) | select((.aptRepo.signer.sha256 | test("^[0-9a-f]{64}$") | not) or (.packages.apt | not) or (.aptRepo.uris | not) or (.aptRepo.suites | not)) | .name' "$m")
     assert_empty "$miss" 'apt repositories incomplete'
+}
+scenario_boot_login_shell() {
+    new_bootstrap_sandbox
+    run_bootstrap user; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    local zsh; zsh=$(PATH="$BS_BIN:$(host_bin)" command -v zsh)
+    assert_eq "$(bs_log chsh.log)" "chsh -s $zsh $(id -un)" 'login shell set to zsh'
+    run_bootstrap user; assert_eq "$BS_CODE" 0 "second bootstrap failed: $BS_OUT"
+    assert_eq "$(bs_log chsh.log | wc -l)" 1 'login shell changed again'
+}
+scenario_boot_python() {
+    local want; want=$(jq -r .python "$REPO_ROOT/shared/tools.json")
+    assert_match "$want" '^[0-9]+\.[0-9]+$'
+    new_bootstrap_sandbox
+    run_bootstrap server; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    assert_line "$(bs_log uv.log)" "uv python install $want --default --preview-features python-install-default"
+    assert_match "$("$BS_HOME/.local/bin/python3" --version)" "^Python $want\."
+    run_bootstrap server; assert_eq "$BS_CODE" 0 "second bootstrap failed: $BS_OUT"
+    assert_eq "$(bs_log uv.log | grep -c 'python install')" 1 'Python reinstalled at its pin'
 }

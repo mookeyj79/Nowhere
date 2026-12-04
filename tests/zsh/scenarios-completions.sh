@@ -10,7 +10,8 @@ cs_shim() {
     local path=$1 t=$2 log=$3/gen.log
     case $t in
         aws | aws_completer) printf '#!/bin/sh\n:\n' > "$path" ;;
-        carapace) printf '#!/bin/sh\necho "carapace $*" >> "%s"\necho "ORDER=\\"\\${ORDER}carapace,\\""\n' "$log" > "$path" ;;
+        # like the real one: registers itself for commands zsh has (git) and has not
+        carapace) printf '#!/bin/sh\necho "carapace $*" >> "%s"\necho "ORDER=\\"\\${ORDER}carapace,\\""\necho "_carapace_completer() { :; }; compdef _carapace_completer git nowhere-carapace-only"\n' "$log" > "$path" ;;
         *) printf '#!/bin/sh\necho "%s $*" >> "%s"\necho "LOADED_%s=1; ORDER=\\"\\${ORDER}%s,\\""\n' "$t" "$log" "$t" "$t" > "$path" ;;
     esac
 }
@@ -96,4 +97,10 @@ scenario_completions_missing_silent() {
     assert_empty "$ERR"; assert_eq "$CODE" 0; assert_line "$OUT" compdef=1
     assert_no_file "$CS_SB/$CS_CACHE/kubectl-completion.zsh"
     assert_no_file "$CS_SB/$CS_CACHE/carapace-init.zsh"
+}
+scenario_completions_carapace_defers() {
+    CS_TOOLS="carapace"
+    csession 'echo "git=${_comps[git]} only=${_comps[nowhere-carapace-only]}"'
+    assert_empty "$ERR"
+    assert_line "$OUT" 'git=_git only=_carapace_completer'
 }

@@ -48,7 +48,7 @@ Describe 'tool install' {
         $installed = Read-Log $sb 'installed.txt'
         $installed | Should -Contain 'Starship.Starship'
         $installed | Should -Not -Contain 'Kubernetes.kubectl'
-        Read-Log $sb 'uv.log' | Should -BeNullOrEmpty
+        @(Read-Log $sb 'uv.log' | Where-Object { $_ -like 'tool install*' }) | Should -BeNullOrEmpty
         Test-Path $sb.MotdConfig | Should -BeFalse
     }
 }
@@ -82,6 +82,15 @@ Describe 'uv' {
         $sb = New-BootstrapSandbox -WithUv
         (Invoke-Bootstrap $sb).ExitCode | Should -Be 0
         Read-Log $sb 'irm.log' | Should -BeNullOrEmpty
+    }
+    It 'installs the pinned Python as the default python, on every role' {
+        $want = (Get-Content (Join-Path $script:RepoRoot 'shared/tools.json') -Raw | ConvertFrom-Json).python
+        $want | Should -Match '^\d+\.\d+$'
+        foreach ($role in 'devbox', 'user', 'server') {
+            $sb = New-BootstrapSandbox -WithUv
+            (Invoke-Bootstrap $sb -Role $role).ExitCode | Should -Be 0
+            Read-Log $sb 'uv.log' | Should -Contain "python install $want --default --preview-features python-install-default"
+        }
     }
     It 'finds no uv outside the fake bin' {
         $sb = New-BootstrapSandbox

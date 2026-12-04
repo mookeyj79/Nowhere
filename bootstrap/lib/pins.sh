@@ -4,6 +4,8 @@
 #
 #  Brings a Linux machine to the pins in its plan (plan.sh):
 #    release   binaries at their pinned version and sha256, into ~/.local/bin
+#    python    uv's Python at the pinned minor version, as the default python
+#              and python3 (links in ~/.local/bin)
 #    uvtool    uv tools at their pinned spec, machine-wide
 #    plugin    zsh plugins at their pinned SHA, in ~/.local/share/nowhere/plugins
 #  Anything already at its pin is left alone, so it is safe to run any number
@@ -87,6 +89,22 @@ pin_uvtool() {
     uv_system_tool install "$spec" || fail "uv tool install $name failed"
 }
 
+# --- Python -----------------------------------------------------------------------
+# uv's managed Python, linked as python, python3 and python<minor> in ~/.local/bin.
+# Skipped when python3 there already is that minor version; update moves it to
+# the newest patch (uv python upgrade). --default is still a uv preview feature,
+# so it is opted into by name instead of printing a warning.
+pin_python() {
+    local version=$1
+    if ! command -v uv > /dev/null 2>&1; then
+        if $STRICT; then fail "uv not found; cannot install Python $version"; else echo "uv not found, skipping Python $version (run bootstrap)"; fi
+        return
+    fi
+    case "$("$BIN_DIR/python3" --version 2> /dev/null)" in "Python $version" | "Python $version".*) return 0 ;; esac
+    step "installing Python $version (uv, default python and python3)"
+    uv python install "$version" --default --preview-features python-install-default || fail "uv python install $version failed"
+}
+
 # --- zsh plugins ----------------------------------------------------------------
 pin_plugin() {
     local name=$1 repo=$2 sha=$3 dir=$PLUGIN_DIR/$1
@@ -109,6 +127,7 @@ command -v git > /dev/null 2>&1 || HAVE_GIT=false
 while IFS=$'\t' read -r kind a b c d e f g; do
     case "$kind" in
         release) pin_release "$a" "$b" "$c" "$d" "$e" "$f" "$g" ;;
+        python) pin_python "$a" ;;
         uvtool) pin_uvtool "$a" "$b" ;;
         plugin)
             if $HAVE_GIT; then pin_plugin "$a" "$b" "$c"; else fail "git not found, skipping plugin $a"; fi ;;

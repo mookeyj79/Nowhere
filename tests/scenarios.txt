@@ -25,6 +25,8 @@ boot-tools-server|both|Bootstrap.Tests: tool install / server|server installs co
 boot-tools-user|both|Bootstrap.Tests: tool install / user|user installs core only, and no server-motd, hook or config
 boot-uv|both|Bootstrap.Tests: uv / runs the official installer when uv is absent|uv installer runs once when uv is absent
 boot-uv-present|both|Bootstrap.Tests: uv / does nothing when uv is already on PATH|no uv install when present
+boot-python|both|Bootstrap.Tests: uv / installs the pinned Python|uv installs the pinned Python minor as the default python on every role, once
+boot-login-shell|zsh|n/a (Windows has no login shell)|bootstrap makes zsh the login shell, once
 boot-uv-sandboxed|both|Bootstrap.Tests: uv / finds no uv outside the fake bin|a host uv (e.g. /usr/bin/uv) is hidden from the sandbox PATH
 boot-stub|both|Bootstrap.Tests: stub / writes a stub|stub sets the role and sources the clone profile
 boot-stub-backup|both|Bootstrap.Tests: stub / backs up a different existing stub|existing profile is backed up, not overwritten
@@ -35,8 +37,8 @@ boot-idempotent|both|Bootstrap.Tests: idempotence|second run changes nothing
 boot-gitleaks-release|zsh|n/a (winget carries gitleaks)|pinned gitleaks release binary installed once
 boot-gitleaks-badsum|zsh|n/a|checksum mismatch aborts and installs nothing
 boot-release-core|zsh|n/a (winget carries them)|starship, carapace, gitleaks, eza and hexyl come from pinned releases, each downloaded once
-boot-release-dev|zsh|n/a (winget carries them)|devbox adds helm, terraform (zip) and tofu from pinned releases; server does not
-boot-linux-routes|zsh|n/a|every core tool has an apt, release or installer route on Linux; code is documented devbox-manual
+boot-release-dev|zsh|n/a (winget carries them)|devbox adds helm and tofu from pinned releases; server does not
+boot-linux-routes|zsh|n/a|every core and dev tool has an apt, release or installer route on Linux; every vendor repository is pinned
 boot-plugins-pinned|zsh|n/a (pinned modules instead)|plugins cloned at pinned SHAs; drift corrected
 core-eza-aliases|zsh|n/a (parity list: guard-eza-*)|ls ll la lt llt exist only with eza
 core-git-aliases|zsh|30-aliases.ps1: git aliases|every g* alias present with the PowerShell flags

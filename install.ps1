@@ -7,8 +7,10 @@
 #    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.ps1))) devbox
 #
 #    1. PowerShell 7 and Git via winget, each only when missing
-#    2. the clone at NOWHERE_DIR (default ~\Nowhere): cloned when absent,
-#       fast-forwarded when it is already a clone
+#    2. the clone at NOWHERE_DIR (default ~\.nowhere): cloned when absent,
+#       fast-forwarded when it is already a clone. A clone at the old
+#       default, ~\Nowhere, is moved there first (bootstrap then points the
+#       stub at the new place)
 #    3. bootstrap/bootstrap.ps1 <role> from that clone, run in PowerShell 7:
 #       the winget tools, pins, stub and local override
 #
@@ -28,7 +30,7 @@ if (-not $Role) { $Role = Read-Host 'Role (devbox, user or server)' }
 if ($Role -notin 'devbox', 'user', 'server') { throw "usage: install.ps1 <devbox|user|server> (got '$Role')" }
 
 $repo = if ($env:NOWHERE_REPO) { $env:NOWHERE_REPO } else { 'https://github.com/mookeyj79/Nowhere.git' }
-$dir = if ($env:NOWHERE_DIR) { $env:NOWHERE_DIR } else { Join-Path $HOME 'Nowhere' }
+$dir = if ($env:NOWHERE_DIR) { $env:NOWHERE_DIR } else { Join-Path $HOME '.nowhere' }
 
 # --- 1. PowerShell 7 and Git -----------------------------------------------------
 $need = @()
@@ -52,6 +54,11 @@ if ($need.Count) {
 }
 
 # --- 2. Clone ----------------------------------------------------------------------
+$oldDir = Join-Path $HOME 'Nowhere'
+if (-not $env:NOWHERE_DIR -and -not (Test-Path -LiteralPath $dir) -and (Test-Path -LiteralPath (Join-Path $oldDir '.git'))) {
+    Step "moving the clone from $oldDir to $dir"
+    Move-Item -LiteralPath $oldDir -Destination $dir
+}
 if (Test-Path -LiteralPath (Join-Path $dir '.git')) {
     Step "updating $dir"
     & git -C $dir pull --ff-only

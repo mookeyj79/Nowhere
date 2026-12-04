@@ -4,8 +4,8 @@
 # Dev tools are shims that echo their name and argv, so an alias or function can
 # be run and its expansion observed.
 
-ALL_DEV_SHIMS="kubectl helm docker terraform tofu"
-DEV_ALIASES="k kgp kgs kgd kgn kga kd kl kex kctx h dc dcup dcdn dcl dcr dcps dcb dcpl dce dps tf tfi tfp tfa tfd tff to toi topl toa"
+ALL_DEV_SHIMS="kubectl helm docker tofu"
+DEV_ALIASES="k kgp kgs kgd kgn kga kd kl kex kctx h dc dcup dcdn dcl dcr dcps dcb dcpl dce dps to toi topl toa"
 
 scenario_dev_aliases_all() {
     local probe='for a in '"$DEV_ALIASES"'; do echo "$a=${+aliases[$a]}"; done'
@@ -20,23 +20,22 @@ scenario_dev_aliases_all() {
 }
 scenario_dev_aliases_run() {
     reset_session; SESSION_TOOLS="$ALL_DEV_SHIMS"
-    session devbox 'eval "topl -x"; eval kgp; eval tfp; eval dcup; eval dps; eval "h ls"'
+    session devbox 'eval "topl -x"; eval kgp; eval dcup; eval dps; eval "h ls"'
     assert_empty "$ERR"
     assert_line "$OUT" 'tofu plan -x'
     assert_line "$OUT" 'kubectl get pods'
-    assert_line "$OUT" 'terraform plan'
     assert_line "$OUT" 'docker compose up -d'
     assert_line "$OUT" 'docker ps'
     assert_line "$OUT" 'helm ls'
 }
 scenario_dev_tool_gating() {
-    local probe='echo "k=${+aliases[k]} h=${+aliases[h]} dc=${+aliases[dc]} tf=${+aliases[tf]} to=${+aliases[to]} kns=${+functions[kns]}"'
+    local probe='echo "k=${+aliases[k]} h=${+aliases[h]} dc=${+aliases[dc]} to=${+aliases[to]} kns=${+functions[kns]}"'
     reset_session; SESSION_TOOLS="tofu"
     session devbox "$probe"
-    assert_empty "$ERR"; assert_line "$OUT" 'k=0 h=0 dc=0 tf=0 to=1 kns=0'
+    assert_empty "$ERR"; assert_line "$OUT" 'k=0 h=0 dc=0 to=1 kns=0'
     reset_session; SESSION_TOOLS="kubectl helm"
     session devbox "$probe"
-    assert_empty "$ERR"; assert_line "$OUT" 'k=1 h=1 dc=0 tf=0 to=0 kns=1'
+    assert_empty "$ERR"; assert_line "$OUT" 'k=1 h=1 dc=0 to=0 kns=1'
 }
 scenario_dev_kns() {
     reset_session; SESSION_TOOLS="kubectl"

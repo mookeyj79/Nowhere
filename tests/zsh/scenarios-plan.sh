@@ -23,6 +23,7 @@ plan_fixture() {
                    "member": "fancy-{arch}/fancy", "versionArgs": "version --short",
                    "sha256": { "x64": "ccc" } } }
   ],
+  "python": "3.12",
   "uvTools": [
     { "name": "bysource",  "source": "git+https://x/y@0123", "roles": ["server"] },
     { "name": "byversion", "version": "0.9.1", "roles": ["server", "devbox"] }
@@ -97,4 +98,10 @@ scenario_plan_distro() {
     assert_line "$(NOWHERE_OS_RELEASE=$d/os-release plan devbox --distro ubuntu --codename noble)" \
         "$(printf 'aptrepo\tkubectl\tkubectl\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key\t%s\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/\t/\t-\tkubernetes-client' \
             "$(jq -r '.tools[] | select(.name == "kubectl") | .aptRepo.signer.sha256' "$REPO_ROOT/shared/tools.json")")"
+}
+scenario_plan_python() {
+    local d role; d=$(plan_fixture)
+    for role in devbox user server; do
+        assert_line "$(plan "$role" --tools "$d/tools.json" --plugins "$d/plugins.json")" "$(printf 'python\t3.12')"
+    done
 }

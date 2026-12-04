@@ -78,7 +78,7 @@ Describe 'install.ps1' {
         $log = @(Read-InLog $sb 'winget.log')
         ($log -match 'Microsoft\.PowerShell').Count | Should -Be 0 -Because 'pwsh is already on PATH'
         ($log -match 'Git\.Git').Count | Should -Be 1
-        Test-Path (Join-Path $sb.Home 'Nowhere/.git') | Should -BeTrue
+        Test-Path (Join-Path $sb.Home '.nowhere/.git') | Should -BeTrue
         Read-InLog $sb 'bootstrap.log' | Should -Be @('bootstrap devbox')
     }
     It 'on a re-run fast-forwards the clone and installs nothing' {
@@ -90,7 +90,7 @@ Describe 'install.ps1' {
         & $script:RealGit -C $sb.Remote -c user.name=t -c user.email=t@t commit -q -m next
         $r = Invoke-Install $sb user
         $r.ExitCode | Should -Be 0 -Because $r.Output
-        (& $script:RealGit -C (Join-Path $sb.Home 'Nowhere') rev-parse HEAD) | Should -Be (& $script:RealGit -C $sb.Remote rev-parse HEAD)
+        (& $script:RealGit -C (Join-Path $sb.Home '.nowhere') rev-parse HEAD) | Should -Be (& $script:RealGit -C $sb.Remote rev-parse HEAD)
         Read-InLog $sb 'winget.log' | Should -BeNullOrEmpty
         (Read-InLog $sb 'bootstrap.log').Count | Should -Be 2
     }
@@ -98,12 +98,21 @@ Describe 'install.ps1' {
         $sb = New-InstallSandbox
         (Invoke-Install $sb laptop).ExitCode | Should -Not -Be 0
         Read-InLog $sb 'winget.log' | Should -BeNullOrEmpty
-        Test-Path (Join-Path $sb.Home 'Nowhere') | Should -BeFalse
-        New-Item -ItemType Directory (Join-Path $sb.Home 'Nowhere') | Out-Null
-        Set-Content (Join-Path $sb.Home 'Nowhere/notes.txt') 'x'
+        Test-Path (Join-Path $sb.Home '.nowhere') | Should -BeFalse
+        New-Item -ItemType Directory (Join-Path $sb.Home '.nowhere') | Out-Null
+        Set-Content (Join-Path $sb.Home '.nowhere/notes.txt') 'x'
         $r = Invoke-Install $sb server
         $r.ExitCode | Should -Not -Be 0
         $r.Output | Should -Match 'is not a git clone'
         Read-InLog $sb 'bootstrap.log' | Should -BeNullOrEmpty
+    }
+    It 'moves a clone at the old default, ~/Nowhere, to ~/.nowhere' {
+        $sb = New-InstallSandbox
+        & $script:RealGit clone -q $sb.Remote (Join-Path $sb.Home 'Nowhere')
+        $r = Invoke-Install $sb devbox
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        Test-Path (Join-Path $sb.Home 'Nowhere') | Should -BeFalse
+        Test-Path (Join-Path $sb.Home '.nowhere/.git') | Should -BeTrue
+        Read-InLog $sb 'bootstrap.log' | Should -Be @('bootstrap devbox')
     }
 }
