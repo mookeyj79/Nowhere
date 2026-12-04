@@ -44,7 +44,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 ## Windows User
 
 - [ ] `$PROFILE` stub sets `NOWHERE_ROLE = 'user'`; dev aliases (`topl`, `kgp`, `dcup`) and `ansible-playbook` are absent, even with their tools installed.
-- [ ] No dev tools were installed (kubectl, helm, docker, tofu, gh, VS Code) and no `server-motd` (`uv tool list`).
+- [ ] No dev tools were installed (kubectl, helm, docker, tofu, sops, age, gh, VS Code) and no `server-motd` (`uv tool list`).
 - [ ] `update` (as administrator) runs Windows Update, winget, Microsoft Store apps, `uv self update` plus pins, and disk cleanup, but not WSL; `update -WSL` is opt-in.
 - [ ] No MOTD banner is shown.
 
@@ -63,7 +63,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `~/.zshrc` stub sets `NOWHERE_ROLE=devbox`; `echo $SHELL` is zsh (run `chsh -s $(command -v zsh)` if not).
 - [ ] ZSH plugins exist at the pinned SHAs under `~/.local/share/nowhere/plugins` (autosuggestions, substring search, syntax highlighting).
 - [ ] Syntax highlighting uses the terminal's colors: commands blue, strings green, comments dim; typing an invalid command turns red.
-- [ ] Dev layer aliases (`topl`, `kgp`, `dcup`) exist only with their tools; helm and tofu came from the pinned releases (`~/.local/bin`); kubectl, docker, gh and code came from the vendor repositories (`apt policy kubectl docker-ce-cli gh code` shows pkgs.k8s.io, download.docker.com, cli.github.com and packages.microsoft.com).
+- [ ] Dev layer aliases (`topl`, `kgp`, `dcup`) exist only with their tools; helm, tofu, sops, age and age-keygen came from the pinned releases (`~/.local/bin`); kubectl, docker, gh and code came from the vendor repositories (`apt policy kubectl docker-ce-cli gh code` shows pkgs.k8s.io, download.docker.com, cli.github.com and packages.microsoft.com).
 - [ ] `bat`/`fd` work even though Debian names them `batcat`/`fdfind`.
 - [ ] `update` runs apt, Flatpak and Snap (where installed), brings release binaries and plugins to their pins, runs `uv self update`, then cleans the disk (autoremove, apt cache, unused Flatpak runtimes, disabled snap revisions, uv cache); a failing step does not stop the others.
 - [ ] No MOTD banner from Nowhere is shown.
@@ -71,7 +71,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 ## Linux User
 
 - [ ] `~/.zshrc` stub sets `NOWHERE_ROLE=user`; `echo $SHELL` is zsh; dev aliases are absent.
-- [ ] No dev tools were installed (no helm or tofu in `~/.local/bin`) and no `server-motd`, `/etc/update-motd.d/50-server-motd` or `/etc/server-motd`.
+- [ ] No dev tools were installed (no helm, tofu, sops or age in `~/.local/bin`) and no `server-motd`, `/etc/update-motd.d/50-server-motd` or `/etc/server-motd`.
 - [ ] `update` runs apt, brings release binaries and plugins to their pins, and runs `uv self update`.
 - [ ] No MOTD banner from Nowhere is shown.
 - [ ] On Linux Mint 22 (Ubuntu 24.04 based): bootstrap devbox and `bash tests/zsh/run.sh` pass, and the docker repository is the ubuntu `noble` one.

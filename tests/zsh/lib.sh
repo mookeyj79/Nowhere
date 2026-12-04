@@ -215,24 +215,32 @@ EOF
     BS_UVTOOL_DIR=$BS_ROOT/opt-uv-tools; BS_UVTOOL_BIN=$BS_ROOT/usr-local-bin
     chmod +x "$BS_BIN/dpkg" "$BS_BIN/apt-get" "$BS_BIN/sudo" "$BS_BIN/curl" "$BS_BIN/uv.fake"
 
-    # A fake release archive per planned release tool, in its planned archive
-    # format, holding the member path the plan resolves for each arch, which
-    # prints "<name> <pinned version>" for any arguments.
-    local kind rname rver rurl rsum rfmt m rarch
+    # A fake release archive per planned release download, in its planned
+    # archive format, holding the member path the plan resolves for each arch,
+    # which prints "<name> <pinned version>" for any arguments. Tools that share
+    # a download URL (age and age-keygen) share one archive, named for the first
+    # of them, whose name is in the URL for the fake curl to match.
+    local kind rname rver rurl rsum rfmt m rarch rgroup
+    local -A rgroup_of_url=() rgroup_of=()
     mkdir -p "$BS_BIN/rel" "$BS_ROOT/arsrc"
     for rarch in x64 arm64; do
         while IFS=$'\t' read -r kind rname rver rurl rsum rfmt m _; do
             [ "$kind" = release ] || continue
-            mkdir -p "$BS_ROOT/arsrc/$rname/$(dirname "$m")"
-            printf '#!/bin/sh\necho %s %s\n' "$rname" "$rver" > "$BS_ROOT/arsrc/$rname/$m"
-            chmod +x "$BS_ROOT/arsrc/$rname/$m"
-            echo "$rfmt" > "$BS_ROOT/arsrc/$rname.format"
-            echo "$m" >> "$BS_ROOT/arsrc/$rname.members"
+            rgroup=${rgroup_of_url[$rurl]:-$rname}
+            rgroup_of_url[$rurl]=$rgroup; rgroup_of[$rname]=$rgroup
+            mkdir -p "$BS_ROOT/arsrc/$rgroup/$(dirname "$m")"
+            printf '#!/bin/sh\necho %s %s\n' "$rname" "$rver" > "$BS_ROOT/arsrc/$rgroup/$m"
+            chmod +x "$BS_ROOT/arsrc/$rgroup/$m"
+            echo "$rfmt" > "$BS_ROOT/arsrc/$rgroup.format"
+            echo "$m" >> "$BS_ROOT/arsrc/$rgroup.members"
         done < <(bash "$REPO_ROOT/bootstrap/lib/plan.sh" devbox --arch "$rarch")
     done
     for m in "$BS_ROOT"/arsrc/*.format; do
         rname=$(basename "$m" .format); rfmt=$(cat "$m")
-        if [ "$rfmt" = zip ]; then
+        if [ "$rfmt" = none ]; then
+            # a bare binary download: the one member is the file itself
+            cp "$BS_ROOT/arsrc/$rname/$(head -n1 "$BS_ROOT/arsrc/$rname.members")" "$BS_BIN/rel/$rname"
+        elif [ "$rfmt" = zip ]; then
             (cd "$BS_ROOT/arsrc/$rname" && python3 -c 'import sys, zipfile, os
 z = zipfile.ZipFile(sys.argv[1], "w")
 for d, _, fs in os.walk("."):
@@ -243,7 +251,9 @@ for d, _, fs in os.walk("."):
             # (most have no leading ./; eza's does, and tar matches names as written)
             (cd "$BS_ROOT/arsrc/$rname" && sort -u "../$rname.members" | tar -czf "$BS_BIN/rel/$rname" -T -)
         fi
-        BS_FAKE_SHAS+=("$rname=$(sha256sum "$BS_BIN/rel/$rname" | cut -d' ' -f1)")
+    done
+    for rname in "${!rgroup_of[@]}"; do
+        BS_FAKE_SHAS+=("$rname=$(sha256sum "$BS_BIN/rel/${rgroup_of[$rname]}" | cut -d' ' -f1)")
     done
 
     # The machine is Ubuntu 24.04 (the os-release a test may rewrite), with an
