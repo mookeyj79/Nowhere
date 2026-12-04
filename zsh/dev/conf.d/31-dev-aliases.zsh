@@ -1,6 +1,6 @@
 # =============================================================================
 #  31-dev-aliases.zsh  (dev layer: devbox only)
-#  kubectl, helm, docker, terraform/tofu one-liners, each guarded by tool
+#  kubectl, helm, docker, tofu one-liners, each guarded by tool
 #  presence. Mirrors powershell/dev/conf.d/31-dev-aliases.ps1.
 # =============================================================================
 
@@ -32,14 +32,6 @@ if nowhere_tool docker; then
     alias dps='docker ps'
 fi
 
-if nowhere_tool terraform; then
-    alias tf='terraform'
-    alias tfi='terraform init'
-    alias tfp='terraform plan'
-    alias tfa='terraform apply'
-    alias tfd='terraform destroy'
-    alias tff='terraform fmt -recursive'
-fi
 if nowhere_tool tofu; then
     alias to='tofu'
     alias toi='tofu init'

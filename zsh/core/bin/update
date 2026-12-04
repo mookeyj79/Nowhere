@@ -9,7 +9,7 @@
 #    2. pins (bootstrap/lib/pins.sh, the same module bootstrap uses): release
 #       binaries, uv tools (the login banner on a server) and zsh plugins moved to
 #       their pins, installed if missing; never floats past a pin
-#    3. uv self update (skipped when uv is not on PATH)
+#    3. uv self update, then uv python upgrade (skipped when uv is not on PATH)
 #
 #  The role comes from NOWHERE_ROLE (set by the stub); unset or unknown
 #  means server.
@@ -55,6 +55,8 @@ update_uv() {
     fi
     step "uv self update"
     uv self update || warn "uv self update failed"
+    step "uv python upgrade"
+    uv python upgrade || warn "uv python upgrade failed"
 }
 
 update_apt

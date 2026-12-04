@@ -25,7 +25,7 @@
 #      else a one-line reason taken from its output.
 #
 #    Invoke-NowhereToolsUpdate -Role -RepoRoot
-#      the Tools step: uv self update, then the pins (bootstrap/lib/Sync-Pins.ps1).
+#      the Tools step: uv self update and uv python upgrade, then the pins (bootstrap/lib/Sync-Pins.ps1).
 # =============================================================================
 
 $script:UpdateStepOrder = 'Windows', 'Winget', 'Store', 'Tools', 'WSL', 'DiskCleanup'
@@ -93,6 +93,8 @@ function Invoke-NowhereToolsUpdate {
     if (Get-Command uv -CommandType Application -ErrorAction SilentlyContinue) {
         uv self update
         if ($LASTEXITCODE -ne 0) { Write-Warning 'uv self update failed' }
+        uv python upgrade
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'uv python upgrade failed' }
     } else {
         Write-Host 'uv not found, skipping uv self update (run bootstrap)'
     }

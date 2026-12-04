@@ -12,14 +12,16 @@
 #       with its sha256-pinned signing key
 #    2. uv via Astral's official installer, only when not on PATH
 #    3. pins (lib/pins.sh --strict): pinned release binaries (starship,
-#       carapace, gitleaks, eza, hexyl, and on a devbox helm, terraform, tofu) into
-#       ~/.local/bin, sha256-checked; on a server, server-motd as a
-#       system-wide uv tool; zsh plugins at their pinned SHAs
+#       carapace, gitleaks, eza, hexyl, and on a devbox helm, tofu) into
+#       ~/.local/bin, sha256-checked; uv's Python at the pinned minor
+#       version as the default python and python3; on a server, server-motd
+#       as a system-wide uv tool; zsh plugins at their pinned SHAs
 #    4. server only: server-motd config seeded (no overwrite, 600) and the
 #       root-owned update-motd.d hook
 #    5. ~/.zshrc stub (a different existing stub is backed up)
 #    6. local override seeded from local.zsh.example if missing, mode 600
 #    7. git core.hooksPath = .githooks in this clone
+#    8. zsh as the login shell, when it is not already (chsh via sudo)
 #
 #  Everything is rooted at $HOME and the clone this script lives in, so the
 #  sandbox tests only need a throwaway HOME and a fake package manager on PATH.
@@ -189,5 +191,16 @@ fi
 
 # --- 7. Secrets hook ---------------------------------------------------------
 git -C "$REPO_ROOT" config core.hooksPath .githooks || die "git config core.hooksPath failed"
+
+# --- 8. Login shell ----------------------------------------------------------
+# The profile only runs in zsh, so the account's login shell must be zsh. A
+# terminal that is already open keeps its shell: the change shows in new
+# logins (on a desktop, log out and back in).
+ZSH_PATH=$(command -v zsh || true)
+LOGIN_SHELL=$(getent passwd "$(id -un)" | cut -d: -f7 || true)
+if [ -n "$ZSH_PATH" ] && [ "$LOGIN_SHELL" != "$ZSH_PATH" ]; then
+    step "setting the login shell to $ZSH_PATH"
+    $SUDO chsh -s "$ZSH_PATH" "$(id -un)" || echo "bootstrap: could not change the login shell; run chsh -s $ZSH_PATH" >&2
+fi
 
 step "bootstrap complete ($ROLE)"

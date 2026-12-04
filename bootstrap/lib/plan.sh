@@ -12,6 +12,7 @@
 #    aptrepo   <tool> <package> <key-url> <key-sha256> <uris> <suites> <components> <replaces>
 #    installer <tool> <installer>                 (uv: astral)
 #    release   <tool> <version> <url> <sha256> <archive> <member> <versionArgs>
+#    python    <minor version>                    (uv's default python, every role)
 #    uvtool    <tool> <spec>                      (name==version or name @ source)
 #    plugin    <name> <repo> <sha>
 #
@@ -93,6 +94,7 @@ jq -r --argjson dev "$DEV" --arg arch "$ARCH" --arg role "$ROLE" --arg distro "$
              ($r.archive // "tar.gz"),
              (($r.member // $n) | fill($r.version; $a)),
              ($r.versionArgs // "version")])),
+    (.python // empty | ["python", .]),
     (.uvTools[]? | select(.roles | index($role)) |
         ["uvtool", .name, (if .source then "\(.name) @ \(.source)" else "\(.name)==\(.version)" end)])
     | @tsv' "$TOOLS"

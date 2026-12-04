@@ -9,6 +9,7 @@
 #      one object per planned action, in manifest order:
 #        Kind winget     Name, Id
 #        Kind installer  Name, Installer        (uv: astral)
+#        Kind python     Version                (uv's default python, every role)
 #        Kind uvtool     Name, Spec             (name==version or name @ source)
 #        Kind module     Name, Version
 #
@@ -28,6 +29,7 @@ function Get-NowherePlan {
         if ($t.packages.winget) { [pscustomobject]@{ Kind = 'winget'; Name = $t.name; Id = $t.packages.winget } }
         if ($t.installer) { [pscustomobject]@{ Kind = 'installer'; Name = $t.name; Installer = $t.installer } }
     }
+    if ($manifest.python) { [pscustomobject]@{ Kind = 'python'; Version = [string]$manifest.python } }
     foreach ($u in @($manifest.uvTools | Where-Object { $_ -and $Role -in $_.roles })) {
         $spec = if ($u.source) { "$($u.name) @ $($u.source)" } else { "$($u.name)==$($u.version)" }
         [pscustomobject]@{ Kind = 'uvtool'; Name = $u.name; Spec = $spec }

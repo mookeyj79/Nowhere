@@ -24,6 +24,7 @@ BeforeAll {
     { "name": "aptonly", "layer": "core", "packages": { "apt": "aptonly" } },
     { "name": "uv",     "layer": "core", "installer": "astral", "packages": {} }
   ],
+  "python": "3.12",
   "uvTools": [
     { "name": "bysource",  "source": "git+https://x/y@0123", "roles": ["server"] },
     { "name": "byversion", "version": "0.9.1", "roles": ["server", "devbox"] }
@@ -70,6 +71,11 @@ Describe 'Get-NowherePlan' {
             Should -Be @('bysource @ git+https://x/y@0123', 'byversion==0.9.1')
         (Get-NowherePlan -Role devbox -RepoRoot $script:Fx | Where-Object Kind -eq 'uvtool').Spec |
             Should -Be @('byversion==0.9.1')
+    }
+    It 'plans the default Python on every role' {
+        foreach ($role in 'devbox', 'user', 'server') {
+            (Get-NowherePlan -Role $role -RepoRoot $script:Fx | Where-Object Kind -eq 'python').Version | Should -Be '3.12'
+        }
     }
     It 'plans every pinned module at its version' {
         $m = Get-NowherePlan -Role devbox -RepoRoot $script:Fx | Where-Object Kind -eq 'module'

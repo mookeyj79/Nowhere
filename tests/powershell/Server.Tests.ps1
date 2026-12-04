@@ -52,7 +52,7 @@ Describe 'bootstrap server: server-motd' {
     It 'devbox installs no server-motd and seeds no motd config' {
         $sb = New-BootstrapSandbox -WithUv
         (Invoke-Bootstrap $sb -Role devbox).ExitCode | Should -Be 0
-        Read-Log $sb 'uv.log' | Should -BeNullOrEmpty
+        @(Read-Log $sb 'uv.log' | Where-Object { $_ -like 'tool install*' }) | Should -BeNullOrEmpty
         Test-Path $sb.MotdConfig | Should -BeFalse
     }
 }

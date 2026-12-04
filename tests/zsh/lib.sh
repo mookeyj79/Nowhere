@@ -130,6 +130,11 @@ echo "apt-get $*" >> "$FAKE_BIN/apt.log"
 exit 0
 EOF
     printf '#!/bin/sh\nexec "$@"\n' > "$BS_BIN/sudo"
+    # Fake chsh/getent: the account's login shell lives in loginshell (bash to start).
+    printf '#!/bin/sh\necho "chsh $*" >> "$FAKE_BIN/chsh.log"\necho "$2" > "$FAKE_BIN/loginshell"\n' > "$BS_BIN/chsh"
+    printf '#!/bin/sh\necho "$2:x:1000:1000::/home/$2:$(cat "$FAKE_BIN/loginshell")"\n' > "$BS_BIN/getent"
+    echo /bin/bash > "$BS_BIN/loginshell"
+    chmod +x "$BS_BIN/chsh" "$BS_BIN/getent"
     # Fake curl: a fake archive per release tool (matched by tool name in the URL),
     # a tiny script for the uv installer.
     cat > "$BS_BIN/curl" << 'EOF'
@@ -171,6 +176,11 @@ case "$1 $2" in
         grep -v "^$n v" "$UV_TOOL_DIR/uvtools.txt" > "$UV_TOOL_DIR/uvtools.new" 2> /dev/null
         { cat "$UV_TOOL_DIR/uvtools.new"; echo "$line"; } > "$UV_TOOL_DIR/uvtools.txt"
         printf '#!/bin/sh\necho %s motd\n' "$n" > "$UV_TOOL_BIN_DIR/$n"; chmod +x "$UV_TOOL_BIN_DIR/$n" ;;
+    "python install")
+        # like `uv python install X --default`: python, python3 links in ~/.local/bin
+        mkdir -p "$HOME/.local/bin"
+        printf '#!/bin/sh\necho Python %s.1\n' "$3" > "$HOME/.local/bin/python3"; chmod +x "$HOME/.local/bin/python3"
+        ln -sf python3 "$HOME/.local/bin/python" ;;
 esac
 EOF
     BS_MOTD_DIR=$BS_ROOT/update-motd.d; BS_MOTD_CONF=$BS_ROOT/etc-server-motd

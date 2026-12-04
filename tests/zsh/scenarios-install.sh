@@ -45,9 +45,9 @@ scenario_install_fresh() {
     new_install_sandbox; run_install devbox
     assert_eq "$IN_CODE" 0 "$IN_OUT"
     assert_line "$(in_log apt.log)" "apt-get install -y git ca-certificates"
-    assert_file "$IN_HOME/Nowhere/.git"
+    assert_file "$IN_HOME/.nowhere/.git"
     assert_eq "$(in_log bootstrap.log)" "bootstrap devbox" "bootstrap ran once for the role"
-    assert_eq "$(in_log chsh.log)" "-s $IN_BIN/zsh $(id -un) " "login shell set to zsh"
+    assert_empty "$(in_log chsh.log)" "install changed the login shell (bootstrap's job)"
 }
 scenario_install_rerun() {
     new_install_sandbox; run_install user
@@ -58,19 +58,34 @@ scenario_install_rerun() {
     git -C "$IN_REMOTE" -c user.name=t -c user.email=t@t commit -q -m next
     run_install user
     assert_eq "$IN_CODE" 0 "$IN_OUT"
-    assert_eq "$(git -C "$IN_HOME/Nowhere" rev-parse HEAD)" "$(git -C "$IN_REMOTE" rev-parse HEAD)" "clone fast-forwarded"
+    assert_eq "$(git -C "$IN_HOME/.nowhere" rev-parse HEAD)" "$(git -C "$IN_REMOTE" rev-parse HEAD)" "clone fast-forwarded"
     assert_empty "$(in_log apt.log)" "git reinstalled"
-    assert_empty "$(in_log chsh.log)" "login shell changed again"
     assert_eq "$(in_log bootstrap.log | wc -l)" 2 "bootstrap runs on every install"
 }
 scenario_install_reject() {
     new_install_sandbox; run_install laptop
     assert_eq "$IN_CODE" 2 "bad role: $IN_OUT"
-    assert_no_file "$IN_HOME/Nowhere"
+    assert_no_file "$IN_HOME/.nowhere"
     assert_empty "$(in_log apt.log)" "installed something for a bad role"
-    mkdir -p "$IN_HOME/Nowhere"; touch "$IN_HOME/Nowhere/notes.txt"
+    mkdir -p "$IN_HOME/.nowhere"; touch "$IN_HOME/.nowhere/notes.txt"
     run_install server
     [ "$IN_CODE" -ne 0 ] || fail "a non-clone directory was accepted: $IN_OUT"
     assert_match "$IN_OUT" 'is not a git clone'
     assert_empty "$(in_log bootstrap.log)" "bootstrap ran"
+}
+scenario_install_move_old() {
+    new_install_sandbox
+    git clone -q "$IN_REMOTE" "$IN_HOME/Nowhere"
+    run_install devbox
+    assert_eq "$IN_CODE" 0 "$IN_OUT"
+    assert_no_file "$IN_HOME/Nowhere"
+    assert_file "$IN_HOME/.nowhere/.git"
+    assert_eq "$(in_log bootstrap.log)" "bootstrap devbox"
+    # with both present, or NOWHERE_DIR set, nothing moves
+    new_install_sandbox
+    git clone -q "$IN_REMOTE" "$IN_HOME/Nowhere"
+    IN_OUT=$(env -i HOME="$IN_HOME" PATH="$IN_BIN:$IN_ROOT/host" NOWHERE_REPO="$IN_REMOTE" NOWHERE_DIR="$IN_HOME/elsewhere" \
+        GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 bash "$REPO_ROOT/install.sh" user 2>&1) || fail "$IN_OUT"
+    assert_file "$IN_HOME/Nowhere/.git"
+    assert_file "$IN_HOME/elsewhere/.git"
 }

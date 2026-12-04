@@ -27,6 +27,7 @@ scenario_update_apt() {
 scenario_update_uv() {
     new_update_sandbox; run_update
     assert_line "$(bs_log uv.log)" "uv self update"
+    assert_line "$(bs_log uv.log)" "uv python upgrade"
     rm "$BS_BIN/uv"; run_update
     assert_eq "$BS_CODE" 0 "absent uv is not an error: $BS_OUT"
 }
