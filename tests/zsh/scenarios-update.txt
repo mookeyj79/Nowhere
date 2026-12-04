@@ -1,5 +1,7 @@
 # zsh-only scenarios for zsh/core/bin/update (same format as ../scenarios.txt).
-update-apt|zsh|n/a (Windows Update instead)|apt-get update and upgrade run
+update-apt|zsh|n/a (Windows Update instead)|apt-get update and upgrade (with new dependencies) run
+update-flatpak-snap|zsh|n/a (winget and the Store instead)|Flatpak (system and user) and Snap update when installed; skipped silently when not
+update-clean|zsh|n/a (Disk Cleanup instead)|cleanup last: apt autoremove --purge and clean, unused Flatpak runtimes, disabled snap revisions, uv cache prune
 update-uv|zsh|UpdateSystem.Tests: Invoke-NowhereToolsUpdate|uv self update runs; absent uv is skipped
 update-plugins-drift|zsh|n/a|drifted plugin returns to its pin
 update-plugins-repin|zsh|n/a|a new pin in plugins.json is fetched and checked out

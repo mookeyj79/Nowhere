@@ -65,7 +65,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] Syntax highlighting uses the terminal's colors: commands blue, strings green, comments dim; typing an invalid command turns red.
 - [ ] Dev layer aliases (`topl`, `kgp`, `dcup`) exist only with their tools; helm and tofu came from the pinned releases (`~/.local/bin`); kubectl, docker, gh and code came from the vendor repositories (`apt policy kubectl docker-ce-cli gh code` shows pkgs.k8s.io, download.docker.com, cli.github.com and packages.microsoft.com).
 - [ ] `bat`/`fd` work even though Debian names them `batcat`/`fdfind`.
-- [ ] `update` runs apt, brings release binaries and plugins to their pins, and runs `uv self update`; a failing step does not stop the others.
+- [ ] `update` runs apt, Flatpak and Snap (where installed), brings release binaries and plugins to their pins, runs `uv self update`, then cleans the disk (autoremove, apt cache, unused Flatpak runtimes, disabled snap revisions, uv cache); a failing step does not stop the others.
 - [ ] No MOTD banner from Nowhere is shown.
 
 ## Linux User

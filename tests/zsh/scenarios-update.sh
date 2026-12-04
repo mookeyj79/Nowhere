@@ -22,7 +22,48 @@ scenario_update_apt() {
     new_update_sandbox; run_update
     assert_eq "$BS_CODE" 0 "$BS_OUT"
     assert_line "$(bs_log apt.log)" "apt-get update"
-    assert_line "$(bs_log apt.log)" "apt-get upgrade -y"
+    assert_line "$(bs_log apt.log)" "apt-get upgrade -y --with-new-pkgs"
+}
+# fake flatpak and snap: log their calls; snap lists one disabled revision.
+fake_flatpak_snap() {
+    printf '#!/bin/sh\necho "flatpak $*" >> "$FAKE_BIN/flatpak.log"\n' > "$BS_BIN/flatpak"
+    cat > "$BS_BIN/snap" << 'EOF'
+#!/bin/sh
+echo "snap $*" >> "$FAKE_BIN/snap.log"
+if [ "$1 $2" = "list --all" ]; then
+    printf 'Name  Version  Rev  Tracking  Publisher  Notes\n'
+    printf 'core  16-2.61  100  latest    canonical  core\n'
+    printf 'core  16-2.60  99   latest    canonical  disabled,core\n'
+fi
+exit 0
+EOF
+    chmod +x "$BS_BIN/flatpak" "$BS_BIN/snap"
+}
+scenario_update_flatpak_snap() {
+    new_update_sandbox; fake_flatpak_snap; run_update
+    assert_eq "$BS_CODE" 0 "$BS_OUT"
+    local f; f=$(bs_log flatpak.log)
+    assert_line "$f" 'flatpak update -y --noninteractive --system'
+    assert_line "$f" 'flatpak update -y --noninteractive --user'
+    assert_line "$(bs_log snap.log)" 'snap refresh'
+    # neither installed: no step, no error
+    rm "$BS_BIN/flatpak" "$BS_BIN/snap" "$BS_BIN/flatpak.log" "$BS_BIN/snap.log"
+    run_update
+    assert_eq "$BS_CODE" 0 "$BS_OUT"
+    assert_no_match "$BS_OUT" 'Flatpak|Snap'
+}
+scenario_update_clean() {
+    new_update_sandbox; fake_flatpak_snap; run_update
+    assert_eq "$BS_CODE" 0 "$BS_OUT"
+    local a; a=$(bs_log apt.log)
+    assert_line "$a" 'apt-get autoremove --purge -y'
+    assert_line "$a" 'apt-get clean'
+    assert_line "$(bs_log flatpak.log)" 'flatpak uninstall --unused -y --noninteractive --system'
+    assert_line "$(bs_log snap.log)" 'snap remove core --revision=99'
+    assert_no_match "$(bs_log snap.log)" 'revision=100'
+    assert_line "$(bs_log uv.log)" 'uv cache prune'
+    # cleanup comes last, after the upgrades
+    assert_eq "$(grep -n . <<< "$a" | grep 'upgrade' | cut -d: -f1)" "$(( $(grep -n 'autoremove' <<< "$a" | cut -d: -f1) - 1 ))"
 }
 scenario_update_uv() {
     new_update_sandbox; run_update
