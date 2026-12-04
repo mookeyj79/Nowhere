@@ -166,7 +166,7 @@ function Read-Log {
 # Invoke-Configs <sandbox> [-Role]  run bootstrap/lib/Configs.ps1 from the
 # sandbox clone in a child pwsh, with shims for nvim and btop and a fake code
 # (logging to code.log, listing ms-python.python as installed) first on PATH.
-# HomeDir, NvimDir and BtopDir all point into the sandbox home.
+# HomeDir, NvimDir, BtopDir, APPDATA and LOCALAPPDATA all point into the sandbox home.
 function Invoke-Configs {
     param($Sandbox, [string]$Role = 'server')
     foreach ($t in 'nvim', 'btop') {
@@ -181,7 +181,9 @@ if ($args[0] -eq '--list-extensions') { 'ms-python.python' }
     $script = Join-Path $Sandbox.Clone 'bootstrap/lib/Configs.ps1'
     $h = $Sandbox.Home
     $cmd = "& '$script' -Role '$Role' -RepoRoot '$($Sandbox.Clone)' -HomeDir '$h' -NvimDir '$(Join-Path $h '.config/nvim')' -BtopDir '$(Join-Path $h '.config/btop')'"
-    $vars = @{ PATH = (Get-SandboxPath $Sandbox); HOME = $h; USERPROFILE = $h; XDG_CONFIG_HOME = (Join-Path $h '.config') }
+    # APPDATA too: VS Code's settings live under it on Windows, and a test must never write the real one.
+    $vars = @{ PATH = (Get-SandboxPath $Sandbox); HOME = $h; USERPROFILE = $h; XDG_CONFIG_HOME = (Join-Path $h '.config')
+               APPDATA = (Join-Path $h 'AppData/Roaming'); LOCALAPPDATA = (Join-Path $h 'AppData/Local') }
     $saved = @{}
     foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
     try {
