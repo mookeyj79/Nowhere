@@ -5,11 +5,19 @@
 #  Refreshes a Debian/Ubuntu Nowhere machine in one word. With bootstrap.sh it
 #  is the only thing that installs or upgrades anything.
 #
-#    1. apt packages (apt-get update + upgrade, via sudo unless root)
-#    2. pins (bootstrap/lib/pins.sh, the same module bootstrap uses): release
+#    1. system: apt-get update, then upgrade with new dependencies (a new
+#       kernel or library is installed, never a package removed); via sudo
+#       unless root
+#    2. Flatpak, if installed: system apps (sudo) and the user's
+#    3. Snap, if installed: snap refresh
+#    4. pins (bootstrap/lib/pins.sh, the same module bootstrap uses): release
 #       binaries, uv tools (the login banner on a server) and zsh plugins moved to
 #       their pins, installed if missing; never floats past a pin
-#    3. uv self update, then uv python upgrade (skipped when uv is not on PATH)
+#    5. uv self update, then uv python upgrade (skipped when uv is not on PATH)
+#    6. disk cleanup: packages nothing needs any more (apt autoremove --purge)
+#       and apt's download cache, unused Flatpak runtimes, the disabled
+#       revisions snap keeps of each snap, and uv's cache of unused entries.
+#       Logs, Downloads and the Trash are never touched.
 #
 #  The role comes from NOWHERE_ROLE (set by the stub); unset or unknown
 #  means server.
@@ -36,9 +44,24 @@ update_apt() {
         return 0
     fi
     step "apt packages"
-    if ! { $SUDO apt-get update && $SUDO apt-get upgrade -y; }; then
+    if ! { $SUDO apt-get update && $SUDO apt-get upgrade -y --with-new-pkgs; }; then
         warn "apt step failed"
     fi
+}
+
+# --- 2. Flatpak -------------------------------------------------------------------
+update_flatpak() {
+    command -v flatpak > /dev/null 2>&1 || return 0
+    step "Flatpak apps"
+    $SUDO flatpak update -y --noninteractive --system || warn "flatpak update (system) failed"
+    flatpak update -y --noninteractive --user || warn "flatpak update (user) failed"
+}
+
+# --- 3. Snap ------------------------------------------------------------------------
+update_snap() {
+    command -v snap > /dev/null 2>&1 || return 0
+    step "Snap packages"
+    $SUDO snap refresh || warn "snap refresh failed"
 }
 
 # --- 2. pins --------------------------------------------------------------------
@@ -59,9 +82,35 @@ update_uv() {
     uv python upgrade || warn "uv python upgrade failed"
 }
 
+# --- 6. Disk cleanup -------------------------------------------------------------------
+clean_disk() {
+    step "cleaning disk"
+    if command -v apt-get > /dev/null 2>&1; then
+        $SUDO apt-get autoremove --purge -y || warn "apt autoremove failed"
+        $SUDO apt-get clean || warn "apt clean failed"
+    fi
+    if command -v flatpak > /dev/null 2>&1; then
+        $SUDO flatpak uninstall --unused -y --noninteractive --system || warn "flatpak cleanup (system) failed"
+        flatpak uninstall --unused -y --noninteractive --user || warn "flatpak cleanup (user) failed"
+    fi
+    if command -v snap > /dev/null 2>&1; then
+        # snap keeps the previous revisions of each snap, disabled, to roll back to
+        local name rev
+        while read -r name rev; do
+            $SUDO snap remove "$name" --revision="$rev" || warn "could not remove $name revision $rev"
+        done < <(LANG=C snap list --all 2> /dev/null | awk '/disabled/ { print $1, $3 }')
+    fi
+    if command -v uv > /dev/null 2>&1; then
+        uv cache prune || warn "uv cache prune failed"
+    fi
+}
+
 update_apt
+update_flatpak
+update_snap
 update_pins
 update_uv
+clean_disk
 
 if [ "$FAILED" -eq 0 ]; then step "update complete"; else echo "update: finished with errors" >&2; fi
 exit "$FAILED"

@@ -90,8 +90,11 @@ apt_ensure "${APT_IDS[@]}"
 # (replaces) is installed is left alone: removing it could take more with it
 # (docker-cli takes docker.io, the engine). A repository whose URI another
 # sources file already lists keeps the owner's setup, since apt refuses two
-# entries for one URI with different keys.
+# entries for one URI with different keys. Each sources file names this
+# machine's architecture: with a foreign one enabled (i386 for Steam or Wine),
+# apt would otherwise ask every vendor for it and note that most have none.
 APT_DIR=${NOWHERE_APT_DIR:-/etc/apt}
+DPKG_ARCH=$(dpkg --print-architecture 2> /dev/null || true)
 repo_listed() {
     local f
     for f in "$APT_DIR"/sources.list "$APT_DIR"/sources.list.d/*; do
@@ -100,8 +103,33 @@ repo_listed() {
     done
     return 1
 }
+# write_sources <file>: the deb822 sources file for the current tool
+write_sources() {
+    {
+        echo "Types: deb"
+        echo "URIs: $uris"
+        echo "Suites: $suites"
+        [ "$comps" = - ] || echo "Components: $comps"
+        [ -z "$DPKG_ARCH" ] || echo "Architectures: $DPKG_ARCH"
+        echo "Signed-By: $keyring"
+    } > "$1"
+}
 while IFS=$'\t' read -r _ tool pkg key_url key_sha uris suites comps replaces; do
-    dpkg -s "$pkg" > /dev/null 2>&1 && continue
+    src=$APT_DIR/sources.list.d/nowhere-$tool.sources
+    # Installed already: bring the sources file Nowhere wrote for it up to date
+    # (an older bootstrap's lacks Architectures) with the keyring it names, and
+    # download nothing. Any other install is left alone.
+    if dpkg -s "$pkg" > /dev/null 2>&1; then
+        { [ -f "$src" ] && [ "$uris" != - ]; } || continue
+        keyring=$(sed -n 's/^Signed-By: //p' "$src")
+        [ -n "$keyring" ] || continue
+        write_sources "$TMP/$tool.sources"
+        if ! cmp -s "$TMP/$tool.sources" "$src"; then
+            $SUDO install -m 644 "$TMP/$tool.sources" "$src"
+            step "updated the $tool apt repository ($src)"
+        fi
+        continue
+    fi
     held=""
     if [ "$replaces" != - ]; then
         for r in ${replaces//,/ }; do dpkg -s "$r" > /dev/null 2>&1 && held=$r && break; done
@@ -111,7 +139,6 @@ while IFS=$'\t' read -r _ tool pkg key_url key_sha uris suites comps replaces; d
         continue
     fi
     [ "$uris" != - ] || die "$tool: no apt repository for this distro (supported: Debian, Ubuntu, Linux Mint)"
-    src=$APT_DIR/sources.list.d/nowhere-$tool.sources
     if ! repo_listed "$src" "$uris"; then
         curl -fsSL -o "$TMP/$tool.key" "$key_url" || die "$tool: key download failed: $key_url"
         got=$(sha256sum "$TMP/$tool.key" | cut -d' ' -f1)
@@ -119,13 +146,7 @@ while IFS=$'\t' read -r _ tool pkg key_url key_sha uris suites comps replaces; d
         ext=gpg
         grep -q -- '-----BEGIN PGP PUBLIC KEY BLOCK-----' "$TMP/$tool.key" && ext=asc
         keyring=$APT_DIR/keyrings/nowhere-$tool.$ext
-        {
-            echo "Types: deb"
-            echo "URIs: $uris"
-            echo "Suites: $suites"
-            [ "$comps" = - ] || echo "Components: $comps"
-            echo "Signed-By: $keyring"
-        } > "$TMP/$tool.sources"
+        write_sources "$TMP/$tool.sources"
         if ! $SUDO cmp -s "$TMP/$tool.key" "$keyring" || ! $SUDO cmp -s "$TMP/$tool.sources" "$src"; then
             $SUDO install -D -m 644 "$TMP/$tool.key" "$keyring"
             $SUDO install -D -m 644 "$TMP/$tool.sources" "$src"

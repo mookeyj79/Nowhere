@@ -161,4 +161,9 @@ if ('DiskCleanup' -in $steps) {
         }
     }
     Start-Process cleanmgr.exe -ArgumentList "/sagerun:$sageId" -Wait -WindowStyle Hidden
+    # uv's cache of entries nothing uses any more, as on Linux.
+    if (Get-Command uv -ErrorAction SilentlyContinue) {
+        & uv cache prune
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'uv cache prune failed' }
+    }
 }
