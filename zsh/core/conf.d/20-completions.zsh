@@ -4,7 +4,10 @@
 #
 #  1. compinit, once per session, with the dump cached: a dump under 24h old is
 #     trusted (compinit -C, skips the security scan), an older one is rebuilt
-#  2. Carapace    -- covers ~1000 CLIs; its init script is cached (nowhere_cached_init)
+#  2. Carapace    -- covers ~1000 CLIs; its init script is cached (nowhere_cached_init).
+#                    Only for commands zsh has no completer of its own for: zsh's
+#                    (git, ssh, apt, systemctl, tar, ...) are richer, so they win.
+#                    PowerShell has almost none, so there Carapace covers all.
 #  3. Native      -- kubectl, helm, gh, docker generate their own zsh completers;
 #                    cached by binary mtime, loaded after Carapace so they win
 #  4. aws         -- bashcompinit + aws_completer, a live callback with no
@@ -37,7 +40,13 @@ zstyle ':completion:*' menu select
 
 # --- Carapace, then the native completers (which override it) -------------------------
 #  Each generated script is cached by nowhere_cached_init (00-environment.zsh).
+#  Carapace registers itself for every command it knows, so the completers
+#  compinit found are put back after it loads: Carapace keeps only the commands
+#  zsh had nothing for.
+local -A _own_comps=("${(@kv)_comps}")
 nowhere_cached_init carapace-init      carapace _carapace zsh
+_comps+=("${(@kv)_own_comps}")
+unset _own_comps
 nowhere_cached_init kubectl-completion kubectl  completion zsh
 nowhere_cached_init helm-completion    helm     completion zsh
 nowhere_cached_init gh-completion      gh       completion -s zsh

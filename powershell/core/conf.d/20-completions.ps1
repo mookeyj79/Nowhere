@@ -2,7 +2,9 @@
 #  20-completions.ps1
 #  Tab completions via three tiers:
 #
-#  1. Carapace     — covers ~1000 CLIs (including git); cached by binary mtime
+#  1. Carapace     — covers ~1000 CLIs (including git); cached by binary mtime.
+#                    (zsh keeps its own completers where it has them, git
+#                    included, and uses Carapace only for the rest.)
 #  2. Native tools — kubectl, helm, gh, docker generate their own completers;
 #                    these take precedence over Carapace and are also cached
 #  3. Live callbacks — winget and aws run in-process on Tab, not at startup
