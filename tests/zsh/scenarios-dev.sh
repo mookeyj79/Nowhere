@@ -76,6 +76,7 @@ scenario_dev_boot_repos() {
     assert_line "$src" 'URIs: https://download.docker.com/linux/ubuntu'
     assert_line "$src" 'Suites: noble'; assert_line "$src" 'Components: stable'
     assert_line "$src" "Signed-By: $d/keyrings/nowhere-docker.asc"
+    assert_line "$src" 'Architectures: amd64'
     src=$(cat "$d/sources.list.d/nowhere-kubectl.sources")
     assert_line "$src" 'Suites: /'; assert_no_line "$src" 'Components: -'
     [ -f "$d/keyrings/nowhere-gh.gpg" ] || fail "gh's binary key should be a .gpg keyring"
@@ -87,6 +88,20 @@ scenario_dev_boot_repos() {
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "second bootstrap failed: $BS_OUT"
     assert_eq "$(bs_log curl.log)" "$curl1" 'keys fetched again on a bootstrapped machine'
     ! grep -q 'added the .* apt repository' <<< "$BS_OUT" || fail 'repositories rewritten on a bootstrapped machine'
+    ! grep -q 'updated the .* apt repository' <<< "$BS_OUT" || fail 'repositories updated on a bootstrapped machine'
+}
+scenario_dev_boot_repo_refresh() {
+    new_bootstrap_sandbox
+    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    local f=$BS_APT_DIR/sources.list.d/nowhere-docker.sources curl1
+    # an older bootstrap's file: no Architectures line
+    grep -v '^Architectures:' "$f" > "$f.old"; mv "$f.old" "$f"
+    curl1=$(bs_log curl.log)
+    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "second bootstrap failed: $BS_OUT"
+    assert_match "$BS_OUT" 'updated the docker apt repository'
+    assert_line "$(cat "$f")" 'Architectures: amd64'
+    assert_line "$(cat "$f")" "Signed-By: $BS_APT_DIR/keyrings/nowhere-docker.asc"
+    assert_eq "$(bs_log curl.log)" "$curl1" 'key fetched again to refresh a sources file'
 }
 scenario_dev_boot_repo_debian() {
     new_bootstrap_sandbox

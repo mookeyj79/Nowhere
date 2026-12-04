@@ -5,6 +5,7 @@ dev-kns|zsh|Contract.Tests: dev alias layer / kns switches namespace|kns sets th
 dev-editor|zsh|n/a (parity list: editor-devbox)|devbox EDITOR and VISUAL are code --wait, local override wins, server stays nano
 dev-boot-tools|zsh|n/a (apt on Linux)|bootstrap devbox installs kubectl docker gh code packages; server installs none
 dev-boot-repos|zsh|n/a (apt on Linux)|vendor repositories get a pinned key and a deb822 sources file for the distro family, once
+dev-boot-repo-refresh|zsh|n/a (apt on Linux)|an installed tool's sources file from an older bootstrap gains Architectures, with no key download
 dev-boot-repo-debian|zsh|n/a (apt on Linux)|on Debian the docker repository is the debian one at the release codename
 dev-boot-repo-held|zsh|n/a (apt on Linux)|an installed distro package of the tool (docker.io) is kept, its repository not added
 dev-boot-repo-existing|zsh|n/a (apt on Linux)|a repository another sources file already lists is left as it is, its package still installed

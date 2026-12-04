@@ -125,6 +125,7 @@ new_bootstrap_sandbox() {
     # Fake apt-get / dpkg: installed.txt is the "installed packages" database.
     cat > "$BS_BIN/dpkg" << 'EOF'
 #!/bin/sh
+[ "$1" = "--print-architecture" ] && { echo amd64; exit 0; }
 [ "$1" = "-s" ] && [ -f "$FAKE_BIN/installed.txt" ] && grep -qxF "$2" "$FAKE_BIN/installed.txt"
 EOF
     cat > "$BS_BIN/apt-get" << 'EOF'
@@ -317,11 +318,13 @@ z.close()' "$BS_BIN/rel/FiraCode.zip" "$BS_ROOT/fontsrc"
     git -C "$BS_CLONE" init -q
 }
 
-# host_bin  a directory of links to everything in /usr/bin and /bin except uv
-# and uvx, made once per run. The bootstrap sandbox uses it for host tools
+# host_bin  a directory of links to everything in /usr/bin and /bin except uv,
+# uvx, flatpak and snap, made once per run. The bootstrap sandbox uses it for host tools
 # (git, jq, coreutils, the shells) instead of listing /usr/bin, which can hold a
 # distro uv: bootstrap would find that uv before the fake one is installed,
-# skip the installer and run real `uv tool install`s against the network.
+# skip the installer and run real `uv tool install`s against the network. A
+# host flatpak or snap (GitHub's Ubuntu runners have snap) would make update
+# run the real `snap refresh`.
 host_bin() {
     local hb=${TMPDIR:-/tmp}/nowhere-hostbin d
     if [ ! -d "$hb" ]; then
@@ -330,7 +333,7 @@ host_bin() {
             # merged /usr makes /bin a duplicate; ln keeps the first link and goes on
             [ -d "$d" ] && ln -s "$d"/* "$hb.part/" 2> /dev/null
         done
-        rm -f "$hb.part/uv" "$hb.part/uvx"
+        rm -f "$hb.part/uv" "$hb.part/uvx" "$hb.part/flatpak" "$hb.part/snap"
         mv "$hb.part" "$hb"
     fi
     echo "$hb"
