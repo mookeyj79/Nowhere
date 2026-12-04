@@ -14,11 +14,9 @@
 #             .version marker; fc-cache refreshes the font list
 #    GNOME Terminal  the default profile, when it uses the system font
 #    Xfce Terminal   when no font is set
-#    VS Code  terminal.integrated.fontFamily in the user settings, when the
-#             key is not there (a settings file jq cannot read, such as one
-#             with comments, is left alone with a note)
 #
-#  A terminal whose font was chosen by hand keeps it. Konsole and other
+#  VS Code's fonts are among its settings (configs.sh). A terminal whose font
+#  was chosen by hand keeps it. Konsole and other
 #  terminals are left as they are; set the font there by hand.
 # =============================================================================
 set -euo pipefail
@@ -27,7 +25,6 @@ ROLE=${1:?usage: font.sh <role> <repo-root>}
 REPO_ROOT=${2:?usage: font.sh <role> <repo-root>}
 
 step() { echo "==> $*"; }
-note() { echo "font: $*" >&2; }
 
 [ "$ROLE" != server ] || exit 0
 case "${NOWHERE_GUI:-}" in
@@ -81,21 +78,4 @@ if command -v xfconf-query > /dev/null 2>&1 && command -v xfce4-terminal > /dev/
         step "Xfce Terminal now uses $name"
 fi
 
-# --- VS Code's integrated terminal ----------------------------------------------------------
-if command -v code > /dev/null 2>&1; then
-    settings=${XDG_CONFIG_HOME:-$HOME/.config}/Code/User/settings.json
-    want="'$name'"
-    if [ ! -s "$settings" ]; then
-        mkdir -p "$(dirname "$settings")"
-        jq -n --arg f "$want" '{"terminal.integrated.fontFamily": $f}' > "$settings"
-        step "VS Code's terminal now uses $name"
-    elif ! current=$(jq '.' "$settings" 2> /dev/null); then
-        grep -q '"terminal.integrated.fontFamily"' "$settings" ||
-            note "$settings has comments or is not plain JSON, so it was left alone; set \"terminal.integrated.fontFamily\": \"$want\" there by hand"
-    elif ! jq -e 'has("terminal.integrated.fontFamily")' <<< "$current" > /dev/null; then
-        jq --arg f "$want" '. + {"terminal.integrated.fontFamily": $f}' <<< "$current" > "$settings.nowhere"
-        mv "$settings.nowhere" "$settings"
-        step "VS Code's terminal now uses $name"
-    fi
-fi
 exit 0

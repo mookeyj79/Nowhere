@@ -26,7 +26,9 @@ plan_fixture() {
   "python": "3.12",
   "uvTools": [
     { "name": "bysource",  "source": "git+https://x/y@0123", "roles": ["server"] },
-    { "name": "byversion", "version": "0.9.1", "roles": ["server", "devbox"] }
+    { "name": "byversion", "version": "0.9.1", "roles": ["server", "devbox"] },
+    { "name": "linuxonly", "version": "1.0", "roles": ["devbox"], "platforms": ["linux"] },
+    { "name": "winonly",   "version": "2.0", "roles": ["devbox"], "platforms": ["windows"] }
   ] }
 EOF
     echo '{"plugins":[{"name":"p1","repo":"https://x/p1","sha":"abc123"}]}' > "$d/plugins.json"
@@ -65,6 +67,9 @@ scenario_plan_uvtools() {
     out=$(plan devbox --arch x64 --tools "$d/tools.json" --plugins "$d/plugins.json")
     assert_no_line "$out" "$(printf 'uvtool\tbysource\tbysource @ git+https://x/y@0123')"
     assert_line "$out" "$(printf 'uvtool\tbyversion\tbyversion==0.9.1')"
+    # 'platforms' limits a tool to Linux or Windows
+    assert_line "$out" "$(printf 'uvtool\tlinuxonly\tlinuxonly==1.0')"
+    assert_no_match "$out" 'winonly'
 }
 scenario_plan_plugins() {
     local d out; d=$(plan_fixture)
@@ -98,6 +103,16 @@ scenario_plan_distro() {
     assert_line "$(NOWHERE_OS_RELEASE=$d/os-release plan devbox --distro ubuntu --codename noble)" \
         "$(printf 'aptrepo\tkubectl\tkubectl\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key\t%s\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/\t/\t-\tkubernetes-client' \
             "$(jq -r '.tools[] | select(.name == "kubectl") | .aptRepo.signer.sha256' "$REPO_ROOT/shared/tools.json")")"
+}
+scenario_plan_noarch() {
+    # pwsh: Microsoft's per-distro repository, but no Ubuntu package for arm64
+    local ms=https://packages.microsoft.com/repos/microsoft
+    pwsh_of() { plan devbox --distro "$1" --codename "$2" --arch "$3" | awk -F'\t' '$1 == "aptrepo" && $2 == "pwsh" { print $3, $6, $7 }'; }
+    assert_eq "$(pwsh_of debian trixie x64)" "powershell $ms-debian-trixie-prod trixie"
+    assert_eq "$(pwsh_of debian trixie arm64)" "powershell $ms-debian-trixie-prod trixie"
+    assert_eq "$(pwsh_of ubuntu noble x64)" "powershell $ms-ubuntu-noble-prod noble"
+    assert_empty "$(pwsh_of ubuntu noble arm64)" 'pwsh planned where Microsoft has no package'
+    assert_empty "$(plan server --distro debian --codename trixie | awk -F'\t' '$2 == "pwsh"')" 'pwsh on a server'
 }
 scenario_plan_python() {
     local d role; d=$(plan_fixture)

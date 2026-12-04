@@ -72,6 +72,35 @@ scenario_cfg_code_ext() {
     assert_no_line "$log" 'code --install-extension ms-python.python'
     assert_line "$log" 'code --install-extension charliermarsh.ruff'
     assert_line "$log" 'code --install-extension github.vscode-pull-request-github'
+    assert_line "$log" 'code --install-extension ms-vscode-remote.remote-ssh'
+    assert_no_line "$log" 'code --install-extension ms-vscode-remote.remote-wsl' 'a Windows-only extension on Linux'
+    assert_no_match "$log" 'install-extension (windows|linux)'
+}
+
+scenario_cfg_code_settings() {
+    cfg_sandbox; cfg_run server
+    local vs=$BS_HOME/.config/Code/User/settings.json
+    assert_no_file "$vs" 'VS Code settings on a server'
+    # none yet: all of Nowhere's, and nothing that is not a setting
+    cfg_run devbox
+    assert_eq "$(jq -r '."editor.fontFamily"' "$vs")" "'FiraCode Nerd Font', monospace"
+    assert_eq "$(jq -r '."terminal.integrated.fontFamily"' "$vs")" "'FiraCode Nerd Font'"
+    assert_eq "$(jq -r '."editor.linkedEditing"' "$vs")" true
+    assert_eq "$(jq -r 'has("$comment")' "$vs")" false
+    # a value set by hand stays; a missing key is added
+    printf '{"editor.fontSize": 14, "terminal.integrated.fontFamily": "Hack"}\n' > "$vs"
+    cfg_run devbox
+    assert_eq "$(jq -r '."terminal.integrated.fontFamily"' "$vs")" Hack
+    assert_eq "$(jq -r '."editor.fontSize"' "$vs")" 14
+    assert_eq "$(jq -r '."editor.guides.bracketPairs"' "$vs")" active
+    assert_match "$BS_OUT" "added editor.fontFamily, .* to VS Code's settings"
+    assert_no_match "$BS_OUT" 'terminal.integrated.fontFamily'
+    # a settings file with comments is left alone, with the keys to add
+    printf '{\n  // mine\n  "editor.linkedEditing": false\n}\n' > "$vs"
+    cfg_run devbox
+    assert_match "$BS_OUT" 'has comments or is not plain JSON.*by hand: editor.fontFamily'
+    assert_no_match "$BS_OUT" 'by hand: .*linkedEditing'
+    assert_eq "$(cat "$vs")" "$(printf '{\n  // mine\n  "editor.linkedEditing": false\n}')"
 }
 
 # --- the profile's tool settings (zsh/core/conf.d/05-tools.zsh) ----------------------
@@ -179,22 +208,14 @@ scenario_font_terminals() {
     assert_line "$g" "gsettings set $schema font FiraCode Nerd Font 12"
     assert_line "$g" "gsettings set $schema use-system-font false"
     assert_line "$(bs_log xfconf.log)" 'xfconf-query -c xfce4-terminal -p /font-name -n -t string -s FiraCode Nerd Font 12'
-    assert_eq "$(jq -r '."terminal.integrated.fontFamily"' "$BS_HOME/.config/Code/User/settings.json")" "'FiraCode Nerd Font'"
+    assert_no_file "$BS_HOME/.config/Code/User/settings.json" 'font.sh wrote VS Code settings (configs.sh does)'
 
-    # Chosen by hand: GNOME on its own font, Xfce with a font set, VS Code with
-    # its own fontFamily or a settings file with comments.
+    # Chosen by hand: GNOME on its own font, Xfce with a font set.
     new_bootstrap_sandbox
     printf 'org.gnome.Terminal.ProfilesList default\t'"'"'abc'"'"'\n%s use-system-font\tfalse\n' "$schema" > "$BS_BIN/gsettings.txt"
     printf '#!/bin/sh\nexit 0\n' > "$BS_BIN/xfce4-terminal"; chmod +x "$BS_BIN/xfce4-terminal"
     printf '/font-name\tMonospace 10\n' > "$BS_BIN/xfconf.txt"
-    mkdir -p "$BS_HOME/.config/Code/User"
-    printf '{"editor.fontSize": 14, "terminal.integrated.fontFamily": "Hack"}\n' > "$BS_HOME/.config/Code/User/settings.json"
     font_run; assert_eq "$BS_CODE" 0 "font.sh failed: $BS_OUT"
     assert_no_line "$(bs_log gsettings.log)" "gsettings set $schema use-system-font false"
     ! grep -q -- ' -s ' <<< "$(bs_log xfconf.log)" || fail 'xfconf font changed'
-    assert_eq "$(jq -r '."terminal.integrated.fontFamily"' "$BS_HOME/.config/Code/User/settings.json")" Hack
-    printf '{\n  // mine\n  "editor.fontSize": 14\n}\n' > "$BS_HOME/.config/Code/User/settings.json"
-    font_run; assert_eq "$BS_CODE" 0
-    assert_match "$BS_OUT" 'has comments or is not plain JSON'
-    assert_match "$(cat "$BS_HOME/.config/Code/User/settings.json")" '// mine'
 }

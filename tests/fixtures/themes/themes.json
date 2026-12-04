@@ -63,6 +63,22 @@
           "source": "fixture-ports",
           "path": "nvim",
           "colorscheme": "fixture"
+        },
+        "git": {
+          "source": "fixture-ports",
+          "path": "git/gitconfig"
+        },
+        "gh": {
+          "source": "fixture-ports",
+          "path": "gh/markdown.json"
+        },
+        "docker": {
+          "source": "fixture-ports",
+          "path": "docker/docker.sh"
+        },
+        "carapace": {
+          "source": "fixture-ports",
+          "path": "carapace/styles.json"
         }
       }
     },

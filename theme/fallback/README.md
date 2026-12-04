@@ -1,7 +1,7 @@
 # Fallback templates
 
 Nowhere's own colors for a tool, used when a theme has no port for it (and always for
-Starship, PSReadLine and the zsh plugins). Every color is a placeholder for one of the
+Starship, PSReadLine, the zsh plugins and zsh's completion list). Every color is a placeholder for one of the
 theme's terminal colors, never a hex value of its own, except Starship's segment text
 (`.on` below, ADR 0006):
 

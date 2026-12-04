@@ -18,9 +18,11 @@
 #  download verified, so a failed or offline run changes nothing.
 #
 #  Writes ~/.config/nowhere/theme/ and the theme file ~/.config/nowhere/theme.ps1
-#  (dot-sourced by profile.ps1). Outside ~/.config/nowhere it touches only btop
+#  (dot-sourced by profile.ps1). git reads theme/gitconfig through the include
+#  in shared/config/gitconfig. Outside ~/.config/nowhere it touches only btop
 #  (themes/nowhere.theme and the color_theme key of btop.conf: btop4win keeps
-#  both next to its binary, btop on Linux in ~/.config/btop), and with --editors
+#  both next to its binary, btop on Linux in ~/.config/btop), carapace
+#  (styles.json, only while it has none of its own), and with --editors
 #  nvim (plugin/nowhere-theme.lua, under %LOCALAPPDATA%\nvim on Windows) and nano
 #  (a marked block in ~/.nanorc); 'default' undoes each. Bootstrap and update
 #  never run it.
@@ -44,6 +46,7 @@ $ThemeFile = Join-Path $Cfg 'theme.ps1'
 $Xdg       = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HOME '.config' }
 $NvimFile  = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'nvim/plugin/nowhere-theme.lua' } else { Join-Path $Xdg 'nvim/plugin/nowhere-theme.lua' }
 $Nanorc    = Join-Path $HOME '.nanorc'
+$CarapaceFile = Join-Path $(if ($IsWindows) { $env:APPDATA } else { $Xdg }) 'carapace/styles.json'
 $Marker    = '# nowhere-theme:'
 $NanoBegin = '# >>> nowhere theme >>>'
 $NanoEnd   = '# <<< nowhere theme <<<'
@@ -104,9 +107,14 @@ function Get-Source([string]$Id) {
     } catch { Stop-Theme "download failed: $($src.repo) at $($src.commit); nothing changed" }
     $got = (Get-FileHash -LiteralPath $dl -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($got -ne $src.sha256) { Stop-Theme "checksum mismatch for $($src.repo) (expected $($src.sha256), got $got); nothing changed" }
-    $null = [IO.Directory]::CreateDirectory($out)
-    & tar -xzf $dl -C $out --strip-components=1 2>$null
-    if ($LASTEXITCODE) { Stop-Theme "cannot unpack $($src.repo); nothing changed" }
+    # Unpacked aside and renamed into place whole: fzf kills a preview when the
+    # selection moves, and a half-unpacked source must never look downloaded.
+    $part = Join-Path $script:SrcRoot ('.part.' + [guid]::NewGuid().ToString('N'))
+    $null = [IO.Directory]::CreateDirectory($part)
+    & tar -xzf $dl -C $part --strip-components=1 2>$null
+    if ($LASTEXITCODE) { Remove-Item -LiteralPath $part -Recurse -Force -ErrorAction SilentlyContinue; Stop-Theme "cannot unpack $($src.repo); nothing changed" }
+    # Another preview may have put it in place first: then its copy stays.
+    try { [IO.Directory]::Move($part, $out) } catch { Remove-Item -LiteralPath $part -Recurse -Force -ErrorAction SilentlyContinue }
     $out
 }
 # Get-PortPath <theme> <tool>: the path of the theme's port for a tool, or $null.
@@ -272,6 +280,43 @@ function Build-Theme([string]$Name, [bool]$Editors, [string]$Dir) {
     } else { $pairs = @(Get-Pairs (Format-Template 'hexyl.env' $colors)); $script:Fell.Add('hexyl') }
     foreach ($p in $pairs) { $tf.Add((Format-Env $p[0] $p[1])) }
 
+    # git: [color] sections in theme/gitconfig, read through the [include] in
+    # shared/config/gitconfig, so the owner's own [color] settings still win.
+    $f = Get-PortPath $t git
+    if ($f) {
+        $text = Read-Text $f
+        if ($text -notmatch '(?m)^\[color') { Stop-Theme 'the git port has no [color] sections' }
+        Write-Text (Join-Path $Dir 'gitconfig') $text; $script:Ported.Add('git')
+    } else { Write-Text (Join-Path $Dir 'gitconfig') (Format-Template 'gitconfig' $colors); $script:Fell.Add('git') }
+
+    # gh: the Markdown style of gh's pager, through GLAMOUR_STYLE.
+    $f = Get-PortPath $t gh
+    if ($f) {
+        $text = Read-Text $f
+        try { $null = $text | ConvertFrom-Json -AsHashtable } catch { Stop-Theme 'the gh port is not a JSON style' }
+        Write-Text (Join-Path $Dir 'gh-markdown.json') $text; $script:Ported.Add('gh')
+    } else { Write-Text (Join-Path $Dir 'gh-markdown.json') (Format-Template 'gh-markdown.json' $colors); $script:Fell.Add('gh') }
+    $tf.Add((Format-Env GLAMOUR_STYLE (Join-Path $ThemeDir 'gh-markdown.json')))
+
+    # Docker: BuildKit's progress colors, the port's BUILDKIT_COLORS line.
+    $f = Get-PortPath $t docker
+    if ($f) {
+        $m = [regex]::Match((Read-Text $f), "(?m)^export BUILDKIT_COLORS='([^']*)'$")
+        if (-not $m.Success) { Stop-Theme 'the docker port has no BUILDKIT_COLORS line' }
+        $tf.Add((Format-Env BUILDKIT_COLORS $m.Groups[1].Value)); $script:Ported.Add('docker')
+    } else {
+        foreach ($p in Get-Pairs (Format-Template 'docker.env' $colors)) { $tf.Add((Format-Env $p[0] $p[1])) }
+        $script:Fell.Add('docker')
+    }
+
+    # carapace: its styles.json, put in place after the swap.
+    $f = Get-PortPath $t carapace
+    if ($f) {
+        $text = Read-Text $f
+        try { $null = $text | ConvertFrom-Json -AsHashtable } catch { Stop-Theme 'the carapace port is not a JSON style file' }
+        Write-Text (Join-Path $Dir 'carapace.json') $text; $script:Ported.Add('carapace')
+    } else { Write-Text (Join-Path $Dir 'carapace.json') (Format-Template 'carapace.json' $colors); $script:Fell.Add('carapace') }
+
     # PSReadLine: always the fallback.
     $tf.Add('Set-PSReadLineOption -Colors @{')
     foreach ($p in Get-Pairs (Format-Template 'psreadline.txt' $colors)) { $tf.Add("    $($p[0]) = $(Format-Value $p[1] -Escapes)") }
@@ -358,6 +403,23 @@ function Restore-Btop([string]$Was) {
     }
     Write-Text $conf (Join-Lines $lines)
 }
+# carapace: styles.json in its config directory, only while carapace has none
+# of its own; the state remembers that the script created it.
+function Set-Carapace {
+    if (-not (Test-Tool carapace)) { return }
+    if ((Test-Path -LiteralPath $CarapaceFile) -and (Get-State carapace) -ne 'created') {
+        "theme: left $CarapaceFile alone: the theme script did not write it"
+        return
+    }
+    Write-Text $CarapaceFile (Read-Text (Join-Path $ThemeDir 'carapace.json'))
+    if (-not (Get-State carapace)) { [IO.File]::AppendAllText((Join-Path $ThemeDir 'state'), 'carapace=created' + $LF, $Utf8) }
+}
+function Restore-Carapace([string]$Was) {
+    if ($Was -ne 'created') { return }
+    if (Test-Path -LiteralPath $CarapaceFile) { Remove-Item -LiteralPath $CarapaceFile -Force }
+    $dir = Split-Path $CarapaceFile -Parent
+    if ((Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir -Force }
+}
 function Remove-NanoBlock {
     if (-not (Test-Path -LiteralPath $Nanorc)) { return }
     $skip = $false
@@ -399,6 +461,7 @@ function Invoke-Apply([string]$Name, [bool]$Editors, [bool]$Force) {
     if (-not $t) { Stop-Theme "no theme named $Name; see theme --list" }
     Assert-NotForeign $Force
     $btopWas = Get-State btop
+    $carapaceWas = Get-State carapace
     $null = [IO.Directory]::CreateDirectory($Cfg)
     $script:Stage = Join-Path $Cfg ('.theme-staging.' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     $text = @(Build-Theme $Name $Editors $script:Stage)
@@ -406,6 +469,7 @@ function Invoke-Apply([string]$Name, [bool]$Editors, [bool]$Force) {
     if ($text.Count -gt 1) { $text[0..($text.Count - 2)] }
     $text = $text[-1]
     if ($btopWas) { [IO.File]::AppendAllText((Join-Path $script:Stage 'state'), "btop=$btopWas" + $LF, $Utf8) }
+    if ($carapaceWas) { [IO.File]::AppendAllText((Join-Path $script:Stage 'state'), "carapace=$carapaceWas" + $LF, $Utf8) }
 
     # Swap: every download verified, so from here the new theme replaces the old.
     if (Test-Foreign) {
@@ -421,6 +485,7 @@ function Invoke-Apply([string]$Name, [bool]$Editors, [bool]$Force) {
     Move-Item -LiteralPath "$ThemeFile.new" -Destination $ThemeFile -Force
 
     Set-Btop
+    Set-Carapace
     if ($Editors) { Set-Editors $Name } else { Remove-NvimFile; Remove-NanoBlock }
 
     "theme: applied $Name."
@@ -432,6 +497,7 @@ function Invoke-Apply([string]$Name, [bool]$Editors, [bool]$Force) {
 
 function Invoke-Default {
     Restore-Btop (Get-State btop)
+    Restore-Carapace (Get-State carapace)
     Remove-NvimFile; Remove-NanoBlock
     if (Test-Path -LiteralPath $ThemeDir) { Remove-Item -LiteralPath $ThemeDir -Recurse -Force }
     if (Test-Ours) { Remove-Item -LiteralPath $ThemeFile -Force }

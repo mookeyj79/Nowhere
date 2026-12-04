@@ -30,7 +30,7 @@ function Get-NowherePlan {
         if ($t.installer) { [pscustomobject]@{ Kind = 'installer'; Name = $t.name; Installer = $t.installer } }
     }
     if ($manifest.python) { [pscustomobject]@{ Kind = 'python'; Version = [string]$manifest.python } }
-    foreach ($u in @($manifest.uvTools | Where-Object { $_ -and $Role -in $_.roles })) {
+    foreach ($u in @($manifest.uvTools | Where-Object { $_ -and $Role -in $_.roles -and (-not $_.PSObject.Properties['platforms'] -or 'windows' -in $_.platforms) })) {
         $spec = if ($u.source) { "$($u.name) @ $($u.source)" } else { "$($u.name)==$($u.version)" }
         [pscustomobject]@{ Kind = 'uvtool'; Name = $u.name; Spec = $spec }
     }

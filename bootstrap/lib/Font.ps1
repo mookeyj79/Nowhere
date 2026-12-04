@@ -15,11 +15,9 @@
 #    Windows Terminal  profiles.defaults.font.face in each settings.json
 #             (stable, Preview, unpackaged), when no default font is set. The
 #             file is backed up first: rewriting it drops its comments.
-#    VS Code  terminal.integrated.fontFamily in the user settings, when the
-#             key is not there (a settings file with comments is left alone
-#             with a note)
 #
-#  A terminal whose font was chosen by hand keeps it.
+#  VS Code's fonts are among its settings (Configs.ps1). A terminal whose font
+#  was chosen by hand keeps it.
 #  NOWHERE_FONT_REGISTRY moves the registry key, for the sandbox tests.
 # =============================================================================
 [CmdletBinding()]
@@ -101,29 +99,5 @@ if ($IsWindows) {
         }
         Set-Content -LiteralPath $settings -Value ($json | ConvertTo-Json -Depth 64)
         Step "Windows Terminal now uses $name ($settings)"
-    }
-}
-
-# --- VS Code's integrated terminal ----------------------------------------------------
-if (Get-Command code -ErrorAction SilentlyContinue) {
-    $user = if ($IsWindows) { Join-Path $env:APPDATA 'Code/User' }
-            else { Join-Path $(if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HOME '.config' }) 'Code/User' }
-    $settings = Join-Path $user 'settings.json'
-    $want = "'$name'"
-    $text = if (Test-Path -LiteralPath $settings) { Get-Content -LiteralPath $settings -Raw }
-    if (-not $text -or -not $text.Trim()) {
-        New-Item -ItemType Directory -Path $user -Force | Out-Null
-        Set-Content -LiteralPath $settings -Value (@{ 'terminal.integrated.fontFamily' = $want } | ConvertTo-Json)
-        Step "VS Code's terminal now uses $name"
-    } elseif ($text -notmatch '"terminal\.integrated\.fontFamily"') {
-        $json = $null
-        if ($text -notmatch '(?m)^\s*//|/\*') { try { $json = $text | ConvertFrom-Json -AsHashtable } catch { } }
-        if ($json -is [System.Collections.IDictionary]) {
-            $json['terminal.integrated.fontFamily'] = $want
-            Set-Content -LiteralPath $settings -Value ($json | ConvertTo-Json -Depth 64)
-            Step "VS Code's terminal now uses $name"
-        } else {
-            Write-Warning "$settings has comments or is not plain JSON, so it was left alone; set `"terminal.integrated.fontFamily`": `"$want`" there by hand"
-        }
     }
 }

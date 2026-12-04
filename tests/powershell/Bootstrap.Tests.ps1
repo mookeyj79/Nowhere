@@ -233,6 +233,39 @@ Describe 'tool settings' {
         $log | Should -Not -Contain 'code --install-extension ms-python.python'
         $log | Should -Contain 'code --install-extension charliermarsh.ruff'
         $log | Should -Contain 'code --install-extension github.vscode-pull-request-github'
+        $log | Should -Contain 'code --install-extension ms-vscode-remote.remote-ssh'
+        # remote-wsl is marked windows: installed there only
+        if ($IsWindows) { $log | Should -Contain 'code --install-extension ms-vscode-remote.remote-wsl' }
+        else { $log | Should -Not -Contain 'code --install-extension ms-vscode-remote.remote-wsl' }
+        $log | Should -Not -Match 'install-extension \S+ '
+    }
+    It 'adds the VS Code settings that are missing, on a devbox only' {
+        $sb = New-BootstrapSandbox
+        $vs = Join-Path $sb.Home $(if ($IsWindows) { 'AppData/Roaming/Code/User/settings.json' } else { '.config/Code/User/settings.json' })
+        (Invoke-Configs $sb -Role server).ExitCode | Should -Be 0
+        $vs | Should -Not -Exist
+        (Invoke-Configs $sb -Role devbox).ExitCode | Should -Be 0
+        $j = Get-Content $vs -Raw | ConvertFrom-Json -AsHashtable
+        $j['editor.fontFamily'] | Should -Be "'FiraCode Nerd Font', monospace"
+        $j['terminal.integrated.fontFamily'] | Should -Be "'FiraCode Nerd Font'"
+        $j['editor.linkedEditing'] | Should -BeTrue
+        $j.Contains('$comment') | Should -BeFalse
+        # a value set by hand stays; a missing key is added
+        Set-Content $vs '{ "editor.fontSize": 14, "terminal.integrated.fontFamily": "Hack" }'
+        $r = Invoke-Configs $sb -Role devbox
+        $r.ExitCode | Should -Be 0
+        $j = Get-Content $vs -Raw | ConvertFrom-Json -AsHashtable
+        $j['terminal.integrated.fontFamily'] | Should -Be 'Hack'
+        $j['editor.fontSize'] | Should -Be 14
+        $j['editor.guides.bracketPairs'] | Should -Be 'active'
+        ($r.Output -join "`n") | Should -Match "added editor.fontFamily, .* to VS Code's settings"
+        # a settings file with comments is left alone, with the keys to add
+        Set-Content $vs "{`n  // mine`n  `"editor.linkedEditing`": false`n}"
+        $r = Invoke-Configs $sb -Role devbox
+        $r.ExitCode | Should -Be 0
+        ($r.Output -join "`n") | Should -Match 'has comments or is not plain JSON.*by hand: editor.fontFamily'
+        ($r.Output -join "`n") | Should -Not -Match 'by hand: .*linkedEditing'
+        Get-Content $vs -Raw | Should -Match '// mine'
     }
 }
 
@@ -274,27 +307,19 @@ Describe 'font' {
         New-Item -ItemType Directory -Path (Split-Path $wt) -Force | Out-Null
         Set-Content $wt '{ "profiles": { "defaults": {}, "list": [] } }'
         (Invoke-Font $sb).ExitCode | Should -Be 0
-        (Get-Content $vs -Raw | ConvertFrom-Json).'terminal.integrated.fontFamily' | Should -Be "'FiraCode Nerd Font'"
+        # VS Code's fonts are its settings, written by Configs.ps1
+        $vs | Should -Not -Exist
         if ($IsWindows) {
             (Get-Content $wt -Raw | ConvertFrom-Json).profiles.defaults.font.face | Should -Be 'FiraCode Nerd Font'
             Get-ChildItem (Split-Path $wt) -Filter 'settings.json.bak-*' | Should -HaveCount 1
         }
 
-        # Chosen by hand: Windows Terminal's own font, VS Code's own fontFamily,
-        # or a VS Code settings file with comments.
+        # Chosen by hand: Windows Terminal's own font stays.
         $sb = New-BootstrapSandbox
-        $vs = Join-Path $sb.Home $(if ($IsWindows) { 'AppData/Roaming/Code/User/settings.json' } else { '.config/Code/User/settings.json' })
         $wt = Join-Path $sb.Home 'AppData/Local/Microsoft/Windows Terminal/settings.json'
-        New-Item -ItemType Directory -Path (Split-Path $wt), (Split-Path $vs) -Force | Out-Null
+        New-Item -ItemType Directory -Path (Split-Path $wt) -Force | Out-Null
         Set-Content $wt '{ "profiles": { "defaults": { "font": { "face": "Cascadia Code" } }, "list": [] } }'
-        Set-Content $vs '{ "editor.fontSize": 14, "terminal.integrated.fontFamily": "Hack" }'
         (Invoke-Font $sb).ExitCode | Should -Be 0
         (Get-Content $wt -Raw | ConvertFrom-Json).profiles.defaults.font.face | Should -Be 'Cascadia Code'
-        (Get-Content $vs -Raw | ConvertFrom-Json).'terminal.integrated.fontFamily' | Should -Be 'Hack'
-        Set-Content $vs "{`n  // mine`n  `"editor.fontSize`": 14`n}"
-        $r = Invoke-Font $sb
-        $r.ExitCode | Should -Be 0
-        ($r.Output -join "`n") | Should -Match 'has comments or is not plain JSON'
-        Get-Content $vs -Raw | Should -Match '// mine'
     }
 }

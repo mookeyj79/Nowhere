@@ -45,6 +45,7 @@ assert_empty() { [ -z "$1" ] || fail "${2:-expected empty}: [$1]"; }
 assert_file() { [ -e "$1" ] || fail "missing $1"; }
 assert_no_file() { [ ! -e "$1" ] || fail "unexpected $1"; }
 assert_match() { grep -qE -- "$2" <<< "$1" || fail "[$1] does not match /$2/"; }
+assert_no_match() { ! grep -qE -- "$2" <<< "$1" || fail "${3:-[$1] unexpectedly matches /$2/}"; }
 count_matching() { printf '%s\n' "$1" | grep -c -- "$2" || true; }
 
 # Sourced first in every sandboxed zsh. compinit's compaudit security scan depends on
@@ -256,6 +257,12 @@ for d, _, fs in os.walk("."):
     for fam in "ubuntu noble" "debian trixie"; do
         while IFS=$'\t' read -r kind ktool _ kurl _; do
             [ "$kind" = aptrepo ] || continue
+            # tools that share a key URL (code and pwsh: Microsoft's) share its fake key
+            kc=$(awk -F'\t' -v u="$kurl" '$1 == u { print $2; exit }' "$BS_BIN/keys.map")
+            if [ -n "$kc" ] && [ "$kc" != "$BS_BIN/keys/$ktool" ] && [ ! -e "$BS_BIN/keys/$ktool" ]; then
+                cp "$kc" "$BS_BIN/keys/$ktool"
+                BS_FAKE_KEYS+=("$ktool=$(sha256sum "$BS_BIN/keys/$ktool" | cut -d' ' -f1)")
+            fi
             if [ ! -e "$BS_BIN/keys/$ktool" ]; then
                 if [ "$ktool" = gh ]; then printf 'binary key %s\n' "$ktool"
                 else printf -- '-----BEGIN PGP PUBLIC KEY BLOCK-----\nfake %s\n' "$ktool"; fi > "$BS_BIN/keys/$ktool"

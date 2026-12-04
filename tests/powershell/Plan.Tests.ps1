@@ -27,7 +27,9 @@ BeforeAll {
   "python": "3.12",
   "uvTools": [
     { "name": "bysource",  "source": "git+https://x/y@0123", "roles": ["server"] },
-    { "name": "byversion", "version": "0.9.1", "roles": ["server", "devbox"] }
+    { "name": "byversion", "version": "0.9.1", "roles": ["server", "devbox"] },
+    { "name": "linuxonly", "version": "1.0", "roles": ["devbox"], "platforms": ["linux"] },
+    { "name": "winonly",   "version": "2.0", "roles": ["devbox"], "platforms": ["windows"] }
   ] }
 '@
         Set-Content (Join-Path $d 'powershell/modules.json') (@{ modules = $Modules } | ConvertTo-Json -Depth 3)
@@ -69,8 +71,9 @@ Describe 'Get-NowherePlan' {
     It 'uv tool specs: by role, from source or version' {
         (Get-NowherePlan -Role server -RepoRoot $script:Fx | Where-Object Kind -eq 'uvtool').Spec |
             Should -Be @('bysource @ git+https://x/y@0123', 'byversion==0.9.1')
+        # 'platforms' limits a tool to Linux or Windows
         (Get-NowherePlan -Role devbox -RepoRoot $script:Fx | Where-Object Kind -eq 'uvtool').Spec |
-            Should -Be @('byversion==0.9.1')
+            Should -Be @('byversion==0.9.1', 'winonly==2.0')
     }
     It 'plans the default Python on every role' {
         foreach ($role in 'devbox', 'user', 'server') {

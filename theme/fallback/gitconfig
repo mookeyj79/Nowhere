@@ -1,0 +1,49 @@
+# git's colors, filled from the theme's terminal colors. Read through the
+# [include] in shared/config/gitconfig; your own [color] settings still win.
+[color "diff"]
+	meta = "{{fg}} bold"
+	frag = "{{c6}}"
+	func = "{{c8}}"
+	old = "{{c1}}"
+	new = "{{c2}}"
+	commit = "{{c3}}"
+	whitespace = "{{c1}} reverse"
+	oldMoved = "{{c5}}"
+	newMoved = "{{c6}}"
+	oldMovedAlternative = "{{c4}}"
+	newMovedAlternative = "{{c12}}"
+
+[color "decorate"]
+	HEAD = "{{c11}} bold"
+	branch = "{{c6}}"
+	remoteBranch = "{{c4}}"
+	tag = "{{c13}}"
+	stash = "{{c5}}"
+
+[color "branch"]
+	current = "{{c11}} bold"
+	local = "{{c6}}"
+	remote = "{{c4}}"
+	upstream = "{{c4}}"
+
+[color "status"]
+	header = "{{c8}}"
+	added = "{{c2}}"
+	changed = "{{c3}}"
+	untracked = "{{c4}}"
+	branch = "{{c11}} bold"
+	nobranch = "{{c3}} bold"
+	unmerged = "{{c1}} bold"
+
+[color "grep"]
+	filename = "{{c6}}"
+	lineNumber = "{{c3}}"
+	column = "{{c3}}"
+	match = "{{c1}} bold"
+	separator = "{{c8}}"
+
+[color "remote"]
+	hint = "{{c4}}"
+	warning = "{{c3}}"
+	success = "{{c2}}"
+	error = "{{c1}}"
