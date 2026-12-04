@@ -21,7 +21,10 @@ plan_fixture() {
       "release": { "version": "4.5.6", "url": "https://x/fancy_{version}_{arch}.zip",
                    "arch": { "x64": "amd64", "arm64": "arm64" }, "archive": "zip",
                    "member": "fancy-{arch}/fancy", "versionArgs": "version --short",
-                   "sha256": { "x64": "ccc" } } }
+                   "sha256": { "x64": "ccc" } } },
+    { "name": "bare",    "layer": "dev",  "packages": {},
+      "release": { "version": "7.8.9", "url": "https://x/bare-{version}.{arch}", "archive": "none",
+                   "sha256": { "x64": "ddd" } } }
   ],
   "python": "3.12",
   "uvTools": [
@@ -53,6 +56,8 @@ scenario_plan_release() {
     assert_line "$out" "$(printf 'release\tplain\t1.2.3\thttps://x/plain-1.2.3-x64.tar.gz\taaa\ttar.gz\tplain\tversion')"
     # arch map, zip, templated member, versionArgs with a space
     assert_line "$out" "$(printf 'release\tfancy\t4.5.6\thttps://x/fancy_4.5.6_amd64.zip\tccc\tzip\tfancy-amd64/fancy\tversion --short')"
+    # a bare binary download: archive none
+    assert_line "$out" "$(printf 'release\tbare\t7.8.9\thttps://x/bare-7.8.9.x64\tddd\tnone\tbare\tversion')"
     # an arch with no checksum, or an unknown arch, gives '-' for url and sha256
     out=$(plan devbox --arch arm64 --tools "$d/tools.json" --plugins "$d/plugins.json")
     assert_line "$out" "$(printf 'release\tfancy\t4.5.6\t-\t-\tzip\tfancy-arm64/fancy\tversion --short')"

@@ -243,7 +243,7 @@ scenario_boot_release_dev() {
     new_bootstrap_sandbox
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
     local t
-    for t in helm tofu; do
+    for t in helm tofu sops age age-keygen; do
         [ -x "$BS_HOME/.local/bin/$t" ] || fail "$t not installed"
         assert_match "$("$BS_HOME/.local/bin/$t" version)" "^$t "
     done

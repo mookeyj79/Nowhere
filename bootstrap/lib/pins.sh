@@ -62,6 +62,7 @@ pin_release() {
     got=$(sha256sum "$TMP/$name.$archive" | cut -d' ' -f1)
     [ "$got" = "$want" ] || { fail "checksum mismatch for $name (expected $want, got $got)"; return; }
     case "$archive" in
+        none) { mkdir -p "$TMP/$name/$(dirname "$member")" && mv "$TMP/$name.$archive" "$TMP/$name/$member"; } || { fail "cannot stage $name binary"; return; } ;;
         tar.gz) tar -xzf "$TMP/$name.$archive" -C "$TMP/$name" "$member" || { fail "cannot extract $member from $name archive"; return; } ;;
         zip) unzip -oq "$TMP/$name.$archive" "$member" -d "$TMP/$name" || { fail "cannot extract $member from $name archive"; return; } ;;
         *) fail "unknown archive type $archive for $name"; return ;;
