@@ -73,14 +73,14 @@ scenario_theme_apply() {
     # each tool takes the theme's own port
     assert_line "$OUT" 'fzf=--color=bg:#0a0a0a,fg:#f0f0f0 --color=hl:#ff0000'
     assert_line "$OUT" 'bat=fixture-dark'
-    assert_line "$OUT" 'less=-R -F -X --use-color -DPWk$ -DSkb$'
+    assert_line "$OUT" 'less=-R -F -X -i --use-color -DPWk$ -DSkb$'
     assert_line "$OUT" 'hexyl=#808080 #cc00cc'
     assert_no_line "$OUT" 'path=/not/taken'
     assert_line "$OUT" "eza=$d/eza"
     assert_line "$OUT" "rg=$d/ripgreprc"
     assert_line "$OUT" "starship=$d/starship.toml"
     assert_eq "$(cat "$d/eza/theme.yml")" "$(cat "$TH_FX/eza/dark.yml")"
-    assert_eq "$(cat "$d/ripgreprc")" '--colors=path:fg:1,2,3'
+    assert_eq "$(cat "$d/ripgreprc")" "$(cat "$REPO_ROOT/shared/config/ripgreprc")"$'\n''--colors=path:fg:1,2,3'
     assert_file "$d/bat/themes/fixture-dark.tmTheme"
     assert_match "$(cat "$TH_SB/bat.log")" "^cache --build --source .*/bat --target .*/bat/cache$"
     # Starship keeps its layout and gains a palette of the terminal colors

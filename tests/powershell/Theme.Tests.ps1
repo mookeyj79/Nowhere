@@ -106,14 +106,14 @@ Describe 'theme script' {
         $e.Errors | Should -BeNullOrEmpty
         $e.Output | Should -Contain 'fzf=--color=bg:#0a0a0a,fg:#f0f0f0 --color=hl:#ff0000'
         $e.Output | Should -Contain 'bat=fixture-dark'
-        $e.Output | Should -Contain 'less=-R -F -X --use-color -DPWk$ -DSkb$'
+        $e.Output | Should -Contain 'less=-R -F -X -i --use-color -DPWk$ -DSkb$'
         $e.Output | Should -Contain 'hexyl=#808080 #cc00cc'
         $e.Output | Should -Not -Contain 'path=/not/taken'
         $e.Output | Should -Contain "eza=$(Join-Path $d 'eza')"
         $e.Output | Should -Contain "rg=$(Join-Path $d 'ripgreprc')"
         $e.Output | Should -Contain "starship=$(Join-Path $d 'starship.toml')"
         Read-Raw (Join-Path $d 'eza/theme.yml') | Should -Be (Read-Raw (Join-Path $script:Ports 'eza/dark.yml'))
-        Read-Raw (Join-Path $d 'ripgreprc') | Should -Be '--colors=path:fg:1,2,3'
+        Read-Raw (Join-Path $d 'ripgreprc') | Should -Be ((Read-Raw (Join-Path $script:RepoRoot 'shared/config/ripgreprc')) + "`n--colors=path:fg:1,2,3")
         Join-Path $d 'bat/themes/fixture-dark.tmTheme' | Should -Exist
         Read-Raw (Join-Path $s.Root 'bat.log') | Should -Match '^cache --build --source .*bat --target .*cache$'
         $toml = Get-Content (Join-Path $d 'starship.toml')

@@ -8,7 +8,7 @@
 #    0. prerequisites (jq, curl, ca-certificates, unzip) via apt
 #    1. apt packages from the install plan (lib/plan.sh: shared/tools.json,
 #       core always, dev on devbox), then the tools that come from a vendor's
-#       apt repository (kubectl, docker, gh, code), each repository added
+#       apt repository (kubectl, docker, gh, and code on a desktop), each repository added
 #       with its sha256-pinned signing key
 #    2. uv via Astral's official installer, only when not on PATH
 #    3. pins (lib/pins.sh --strict): pinned release binaries (starship,
@@ -18,7 +18,11 @@
 #       as a system-wide uv tool; zsh plugins at their pinned SHAs
 #    4. server only: server-motd config seeded (no overwrite, 600) and the
 #       root-owned update-motd.d hook
-#    5. ~/.zshrc stub (a different existing stub is backed up)
+#    5. ~/.zshrc stub (a different existing stub is backed up), then the tool
+#       settings (lib/configs.sh: git include, a block in ~/.nanorc, nvim and
+#       screen stubs, btop's update interval, VS Code extensions on a devbox),
+#       and on a devbox or user machine with a desktop the pinned Nerd Font,
+#       set in the terminals still on their default font (lib/font.sh)
 #    6. local override seeded from local.zsh.example if missing, mode 600
 #    7. git core.hooksPath = .githooks in this clone
 #    8. zsh as the login shell, when it is not already (chsh via sudo)
@@ -179,6 +183,10 @@ if [ ! -e "$ZSHRC" ] || [ "$CURRENT" != "$STUB" ]; then
     printf '%s\n' "$STUB" > "$ZSHRC"
     step "wrote stub $ZSHRC"
 fi
+
+# --- 5b. Tool settings ---------------------------------------------------------
+bash "$LIB/configs.sh" "$ROLE" "$REPO_ROOT" || die "could not write the tool settings"
+bash "$LIB/font.sh" "$ROLE" "$REPO_ROOT" || die "could not install the font"
 
 # --- 6. Local override -------------------------------------------------------
 OVERRIDE=$CONFIG_DIR/local.zsh

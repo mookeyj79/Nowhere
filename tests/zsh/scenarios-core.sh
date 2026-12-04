@@ -128,7 +128,7 @@ scenario_core_venv_activate() {
 scenario_core_env() {
     reset_session; SESSION_TOOLS=""
     session server 'echo "pager=$PAGER"; echo "less=$LESS"; echo "editor=$EDITOR"; echo "visual=$VISUAL"'
-    assert_line "$OUT" pager=less; assert_line "$OUT" 'less=-R -F -X'; assert_line "$OUT" editor=nano; assert_line "$OUT" visual=nano
+    assert_line "$OUT" pager=less; assert_line "$OUT" 'less=-R -F -X -i'; assert_line "$OUT" editor=nano; assert_line "$OUT" visual=nano
     reset_session; SESSION_TOOLS=""; SESSION_LOCAL='NowhereEditor=vim'
     session devbox 'echo "editor=$EDITOR"'
     assert_line "$OUT" editor=vim

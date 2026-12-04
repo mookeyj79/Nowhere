@@ -92,7 +92,7 @@ $env:VISUAL = $env:EDITOR
 
 # Pager
 $env:PAGER = 'less'
-$env:LESS  = '-R -F -X'   # -R color passthrough, -F quit if one screen, -X no init
+$env:LESS  = '-R -F -X -i'   # -R color passthrough, -F quit if one screen, -X no init, -i smart-case search
 
 # Central virtualenv store — mirrors virtualenvwrapper convention
 # uv venvs go here via mkvirtualenv; project-local .venv dirs are separate

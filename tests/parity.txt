@@ -34,6 +34,9 @@ core-mkvirtualenv|both|server|-|-|cmd|mkvirtualenv|present
 core-lsvirtualenv|both|server|-|-|cmd|lsvirtualenv|present
 core-rmvirtualenv|both|server|-|-|cmd|rmvirtualenv|present
 core-cdvirtualenv|both|server|-|-|cmd|cdvirtualenv|present
+core-extract|both|server|-|-|cmd|extract|present
+core-copypath|both|server|-|-|cmd|copypath|present
+core-copyfile|both|server|-|-|cmd|copyfile|present
 core-up1|both|server|-|-|cmd|..|present
 core-up2|both|server|-|-|cmd|...|present
 core-up3|both|server|-|-|cmd|....|present
@@ -44,6 +47,16 @@ guard-eza-absent|both|server|-|-|cmd|ll|absent
 guard-git-present|both|server|git|-|cmd|gst|present
 guard-git-gco|both|server|git|-|cmd|gco|present
 guard-git-glog|both|server|git|-|cmd|glog|present
+guard-git-gsw|both|server|git|-|cmd|gsw|present
+guard-git-gswc|both|server|git|-|cmd|gswc|present
+guard-git-grs|both|server|git|-|cmd|grs|present
+guard-git-grst|both|server|git|-|cmd|grst|present
+guard-git-gcp|both|server|git|-|cmd|gcp|present
+guard-git-grv|both|server|git|-|cmd|grv|present
+guard-git-grbc|both|server|git|-|cmd|grbc|present
+guard-git-grba|both|server|git|-|cmd|grba|present
+guard-git-glo|both|server|git|-|cmd|glo|present
+guard-git-gsw-absent|both|server|-|-|cmd|gsw|absent
 guard-eza-present|both|server|eza|-|cmd|ll|present
 guard-eza-la|both|server|eza|-|cmd|la|present
 guard-eza-lt|both|server|eza|-|cmd|lt|present
@@ -70,6 +83,9 @@ editor-devbox|both|devbox|-|-|env|EDITOR|code --wait
 editor-server|both|server|-|-|env|EDITOR|nano
 editor-user|both|user|-|-|env|EDITOR|nano
 editor-unset|both|unset|-|-|env|EDITOR|nano
+# Pager defaults
+pager-less|both|server|-|-|env|PAGER|less
+pager-less-opts|both|server|-|-|env|LESS|-R -F -X -i
 # Local override: optional, and its values beat the defaults
 local-none|both|devbox|-|-|cmd|goto|present
 local-wins|both|devbox|-|NowhereEditor=vim|env|EDITOR|vim

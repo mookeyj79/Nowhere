@@ -1,0 +1,32 @@
+# Nowhere's git defaults. ~/.gitconfig includes this file at its top, so any
+# value set further down in ~/.gitconfig takes precedence. Name and email are
+# not set here: they belong to each machine.
+[init]
+	defaultBranch = main
+[pull]
+	rebase = true
+[fetch]
+	prune = true
+	pruneTags = true
+[push]
+	autoSetupRemote = true
+[rebase]
+	autoStash = true
+	autoSquash = true
+[rerere]
+	enabled = true
+[diff]
+	algorithm = histogram
+	colorMoved = default
+[merge]
+	conflictStyle = zdiff3
+[commit]
+	verbose = true
+[branch]
+	sort = -committerdate
+[tag]
+	sort = version:refname
+[column]
+	ui = auto
+[help]
+	autoCorrect = prompt

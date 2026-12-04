@@ -32,6 +32,7 @@ exit 0
 
 function Remove-BootstrapSandboxes {
     foreach ($r in $script:Sandboxes) { Remove-Item $r -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($IsWindows) { Remove-Item 'HKCU:\Software\NowhereTest' -Recurse -Force -ErrorAction SilentlyContinue }
     $script:Sandboxes = @()
 }
 
@@ -56,9 +57,11 @@ switch ($args[0]) {
 }
 '@ }
     if ($WithUv) { Set-Content (Join-Path $bin 'uv.ps1') $script:FakeUv }
+    # Fake code: a host VS Code must never install extensions from a test.
+    Set-Content (Join-Path $bin 'code.ps1') 'Add-Content (Join-Path $PSScriptRoot ''code.log'') ("code " + ($args -join '' ''))'
 
     # A minimal clone: the real bootstrap, manifests and example, in a fresh git repo.
-    foreach ($p in 'bootstrap', 'shared/tools.json', 'shared/server-motd', 'powershell/local.ps1.example', 'powershell/modules.json', '.githooks') {
+    foreach ($p in 'bootstrap', 'shared/tools.json', 'shared/server-motd', 'shared/config', 'powershell/local.ps1.example', 'powershell/modules.json', '.githooks') {
         $src = Join-Path $script:RepoRoot $p
         if (Test-Path $src) {
             $dst = Join-Path $clone $p
@@ -69,9 +72,22 @@ switch ($args[0]) {
     # Swap in fake module names: pwsh always re-adds the real user/system module
     # paths, so real names could already be installed on the test machine.
     Set-Content (Join-Path $clone 'powershell/modules.json') '{"modules":[{"name":"NowhereFakeModA","version":"1.2.3"},{"name":"NowhereFakeModB","version":"4.5.6.7"}]}'
+    # The Nerd Font: a fake release zip (a font and a Mono variant that must not
+    # be installed), served by the fake Invoke-WebRequest and pinned in the clone.
+    $fontSrc = Join-Path $root 'fontsrc'
+    New-Item -ItemType Directory -Path $fontSrc -Force | Out-Null
+    Set-Content (Join-Path $fontSrc 'FiraCodeNerdFont-Regular.ttf') 'regular'
+    Set-Content (Join-Path $fontSrc 'FiraCodeNerdFontMono-Regular.ttf') 'mono'
+    $fontZip = Join-Path $bin 'FiraCode.zip'
+    Compress-Archive -Path (Join-Path $fontSrc '*') -DestinationPath $fontZip
+    $tools = Join-Path $clone 'shared/tools.json'
+    $text = Get-Content -LiteralPath $tools -Raw
+    $real = (Get-Content -LiteralPath $tools -Raw | ConvertFrom-Json).font.sha256
+    Set-Content -LiteralPath $tools -Value $text.Replace($real, (Get-FileHash $fontZip -Algorithm SHA256).Hash.ToLowerInvariant()) -NoNewline
     git -C $clone init -q 2>&1 | Out-Null
     $script:Sandboxes += $root
     [pscustomobject]@{ Root = $root; Bin = $bin; Clone = $clone; Home = (Join-Path $root 'home')
+                       FontRegistry = "HKCU:\Software\NowhereTest\$(Split-Path $root -Leaf)"
                        Profile = (Join-Path $root 'home/profile.ps1'); MotdConfig = (Join-Path $root 'programdata/server-motd'); Config = (Join-Path $root 'home/.config/nowhere') }
 }
 
@@ -110,6 +126,11 @@ function Install-Module {
     New-Item -ItemType Directory -Path $d -Force | Out-Null
     New-ModuleManifest -Path (Join-Path $d "$Name.psd1") -ModuleVersion $RequiredVersion
 }
+function Invoke-WebRequest {
+    param($Uri, $OutFile, [switch]$UseBasicParsing)
+    Add-Content (Join-Path $env:FAKE_BIN 'iwr.log') "$Uri"
+    Copy-Item (Join-Path $env:FAKE_BIN ([IO.Path]::GetFileName(([uri]$Uri).LocalPath))) $OutFile
+}
 function Invoke-RestMethod {
     param($Uri)
     Add-Content (Join-Path $env:FAKE_BIN 'irm.log') "$Uri"
@@ -119,7 +140,11 @@ function Invoke-RestMethod {
 '@
     $script = Join-Path $Sandbox.Clone 'bootstrap/bootstrap.ps1'
     $cmd = "$fakes`n& '$script' '$Role' -RepoRoot '$($Sandbox.Clone)' -ProfilePath '$($Sandbox.Profile)' -ConfigDir '$($Sandbox.Config)' -MotdConfigDir '$($Sandbox.MotdConfig)'"
+    # XDG_CONFIG_HOME and LOCALAPPDATA too: the tool settings step writes under them.
     $vars = @{ PATH = $path; HOME = $Sandbox.Home; USERPROFILE = $Sandbox.Home; FAKE_BIN = $Sandbox.Bin
+               XDG_CONFIG_HOME = (Join-Path $Sandbox.Home '.config'); LOCALAPPDATA = (Join-Path $Sandbox.Home 'AppData/Local')
+               APPDATA = (Join-Path $Sandbox.Home 'AppData/Roaming'); XDG_DATA_HOME = (Join-Path $Sandbox.Home '.local/share')
+               NOWHERE_FONT_REGISTRY = $Sandbox.FontRegistry
                FAKE_MODULES = $modDir; FAKE_UV_BODY = $script:FakeUv; PSModulePath = $modDir }
     $saved = @{}
     foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
@@ -136,4 +161,72 @@ function Read-Log {
     param($Sandbox, $Name)
     $f = Join-Path $Sandbox.Bin $Name
     if (Test-Path $f) { @(Get-Content $f) } else { @() }
+}
+
+# Invoke-Configs <sandbox> [-Role]  run bootstrap/lib/Configs.ps1 from the
+# sandbox clone in a child pwsh, with shims for nvim and btop and a fake code
+# (logging to code.log, listing ms-python.python as installed) first on PATH.
+# HomeDir, NvimDir and BtopDir all point into the sandbox home.
+function Invoke-Configs {
+    param($Sandbox, [string]$Role = 'server')
+    foreach ($t in 'nvim', 'btop') {
+        if ($IsWindows) { Set-Content (Join-Path $Sandbox.Bin "$t.cmd") '@exit /b 0' }
+        else { $f = Join-Path $Sandbox.Bin $t; Set-Content $f "#!/bin/sh`nexit 0"; chmod +x $f }
+    }
+    Set-Content (Join-Path $Sandbox.Bin 'code.ps1') @'
+Add-Content (Join-Path $PSScriptRoot 'code.log') ("code " + ($args -join ' '))
+if ($args[0] -eq '--list-extensions') { 'ms-python.python' }
+'@
+    $pwsh = (Get-Process -Id $PID).Path
+    $script = Join-Path $Sandbox.Clone 'bootstrap/lib/Configs.ps1'
+    $h = $Sandbox.Home
+    $cmd = "& '$script' -Role '$Role' -RepoRoot '$($Sandbox.Clone)' -HomeDir '$h' -NvimDir '$(Join-Path $h '.config/nvim')' -BtopDir '$(Join-Path $h '.config/btop')'"
+    $vars = @{ PATH = (Get-SandboxPath $Sandbox); HOME = $h; USERPROFILE = $h; XDG_CONFIG_HOME = (Join-Path $h '.config') }
+    $saved = @{}
+    foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
+    try {
+        $out = & $pwsh -NoProfile -NoLogo -NonInteractive -Command $cmd 2>&1
+        $code = $LASTEXITCODE
+    } finally {
+        foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
+    }
+    [pscustomobject]@{ ExitCode = $code; Output = @($out | ForEach-Object { "$_" }) }
+}
+
+# Invoke-Font <sandbox> [-Role]  run bootstrap/lib/Font.ps1 from the sandbox
+# clone in a child pwsh: the fake Invoke-WebRequest serves the fake font zip,
+# a fake code is on PATH, and LOCALAPPDATA, APPDATA, the XDG folders and the
+# font registry key all point into the sandbox.
+function Invoke-Font {
+    param($Sandbox, [string]$Role = 'devbox')
+    Set-Content (Join-Path $Sandbox.Bin 'code.ps1') 'Add-Content (Join-Path $PSScriptRoot ''code.log'') ("code " + ($args -join '' ''))'
+    $pwsh = (Get-Process -Id $PID).Path
+    $h = $Sandbox.Home
+    $fake = @'
+function Invoke-WebRequest {
+    param($Uri, $OutFile, [switch]$UseBasicParsing)
+    Add-Content (Join-Path $env:FAKE_BIN 'iwr.log') "$Uri"
+    Copy-Item (Join-Path $env:FAKE_BIN ([IO.Path]::GetFileName(([uri]$Uri).LocalPath))) $OutFile
+}
+'@
+    $cmd = "$fake`n& '$(Join-Path $Sandbox.Clone 'bootstrap/lib/Font.ps1')' -Role '$Role' -RepoRoot '$($Sandbox.Clone)'"
+    $vars = @{ PATH = (Get-SandboxPath $Sandbox); HOME = $h; USERPROFILE = $h; FAKE_BIN = $Sandbox.Bin
+               XDG_CONFIG_HOME = (Join-Path $h '.config'); XDG_DATA_HOME = (Join-Path $h '.local/share')
+               LOCALAPPDATA = (Join-Path $h 'AppData/Local'); APPDATA = (Join-Path $h 'AppData/Roaming')
+               NOWHERE_FONT_REGISTRY = $Sandbox.FontRegistry }
+    $saved = @{}
+    foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
+    try {
+        $out = & $pwsh -NoProfile -NoLogo -NonInteractive -Command $cmd 2>&1
+        $code = $LASTEXITCODE
+    } finally {
+        foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
+    }
+    [pscustomobject]@{ ExitCode = $code; Output = @($out | ForEach-Object { "$_" }) }
+}
+
+# Where Font.ps1 puts the font for the sandbox user.
+function Get-FontDir($Sandbox) {
+    if ($IsWindows) { Join-Path $Sandbox.Home 'AppData/Local/Microsoft/Windows/Fonts' }
+    else { Join-Path $Sandbox.Home '.local/share/fonts/nowhere-FiraCode-Nerd-Font' }
 }

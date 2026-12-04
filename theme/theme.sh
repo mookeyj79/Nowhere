@@ -248,6 +248,8 @@ build() {
         tr -d '\r' < "$f" | grep -E '^--colors=' > "$dir/ripgreprc" || die "the ripgrep port has no --colors lines"
         PORTED+=(ripgrep)
     else fill "$fallback/ripgreprc" > "$dir/ripgreprc"; FALLBACK+=(ripgrep); fi
+    # ripgrep reads one config file, so the theme's repeats Nowhere's settings first.
+    { cat "$repo/shared/config/ripgreprc"; cat "$dir/ripgreprc"; } > "$dir/ripgreprc.base" && mv "$dir/ripgreprc.base" "$dir/ripgreprc"
     env_line RIPGREP_CONFIG_PATH "$theme_dir/ripgreprc" >> "$tf"
 
     # less: the port's --use-color options added to LESS, else LESS_TERMCAP_*.

@@ -6,7 +6,7 @@
 LE_ALL_PLUGINS="zsh-autosuggestions:zsh-autosuggestions.zsh:AS_LOADED zsh-history-substring-search:zsh-history-substring-search.zsh:HS_LOADED zsh-syntax-highlighting:zsh-syntax-highlighting.zsh:SYNTAX_LOADED"
 LE_ALL_TOOLS=$CORE_TOOLS
 LE_FZF_INIT='bindkey "^R" fzf-history-widget; bindkey "^T" fzf-file-widget; bindkey "^[c" fzf-cd-widget'
-LE_KEYS='for k in "^I" "^[[Z" "^[[A" "^[OA" "^[[B" "^[OB" "^F" "^[f" "^R" "^T" "^[c"; do bindkey "$k"; done'
+LE_KEYS='for k in "^I" "^[[Z" "^[[A" "^[OA" "^[[B" "^[OB" "^F" "^[f" "^R" "^T" "^[c" "^[[H" "^[[F" "^[[3~" "^[[1;5C" "^[[1;5D" "^[[3;5~" "^X^E" "^[^["; do bindkey "$k"; done'
 
 scenario_le_bindings() {
     reset_session; SESSION_TOOLS=$LE_ALL_TOOLS; SESSION_PLUGINS=$LE_ALL_PLUGINS; SESSION_FZF_ZSH=$LE_FZF_INIT
@@ -24,6 +24,28 @@ scenario_le_bindings() {
     assert_line "$OUT" '"^R" fzf-history-widget'
     assert_line "$OUT" '"^T" fzf-file-widget'
     assert_line "$OUT" '"^[c" fzf-cd-widget'
+    assert_line "$OUT" '"^[[H" beginning-of-line'
+    assert_line "$OUT" '"^[[F" end-of-line'
+    assert_line "$OUT" '"^[[3~" delete-char'
+    assert_line "$OUT" '"^[[1;5C" forward-word'
+    assert_line "$OUT" '"^[[1;5D" backward-word'
+    assert_line "$OUT" '"^[[3;5~" kill-word'
+    assert_line "$OUT" '"^X^E" edit-command-line'
+    assert_line "$OUT" '"^[^[" nowhere-sudo-toggle'
+}
+
+scenario_le_options() {
+    reset_session; SESSION_TOOLS=$LE_ALL_TOOLS; SESSION_PLUGINS=$LE_ALL_PLUGINS
+    session server 'for o in extendedhistory histreduceblanks histverify interactivecomments autocd autopushd pushdignoredups pushdsilent completeinword alwaystoend; do [[ -o $o ]] && echo "on:$o"; done
+        [[ -o flowcontrol ]] || echo off:flowcontrol
+        zstyle -L ":completion:*" matcher-list'
+    assert_empty "$ERR"
+    local o
+    for o in extendedhistory histreduceblanks histverify interactivecomments autocd autopushd pushdignoredups pushdsilent completeinword alwaystoend; do
+        assert_line "$OUT" "on:$o"
+    done
+    assert_line "$OUT" off:flowcontrol
+    assert_match "$OUT" "matcher-list 'm:\{a-zA-Z\}=\{A-Za-z\}'"
 }
 
 scenario_le_ghost_style() {

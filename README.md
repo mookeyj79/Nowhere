@@ -68,7 +68,7 @@ pwsh -File bootstrap/bootstrap.ps1 devbox     # or: user, server
 bash bootstrap/bootstrap.sh devbox            # or: user, server
 ```
 
-Bootstrap installs tools from `shared/tools.json` (winget on Windows, apt plus checksum-pinned release binaries on Linux: starship, carapace, gitleaks, eza and hexyl, and on a devbox helm and tofu; core always, dev tools on a devbox). On a Linux DevBox, kubectl, docker, gh and code come from their vendors' apt repositories (Kubernetes, Docker, GitHub, Microsoft), which bootstrap adds under `/etc/apt/sources.list.d/nowhere-<tool>.sources` with a checksum-pinned signing key, so `update` keeps them current. If the distro's own package of the tool is already installed (`kubernetes-client`, `docker.io`, `docker-cli`), bootstrap keeps it and says so; remove it and re-run bootstrap to switch. If you already added one of those repositories yourself, bootstrap uses yours. It installs `uv` with Astral's official installer if absent, then uv's Python 3.14 as the default `python` and `python3` (`~/.local/bin`; `update` keeps it on the newest patch), installs pinned PowerShell modules or ZSH plugins, writes the **stub**, seeds the **local override**, points `core.hooksPath` at `.githooks` (the gitleaks pre-commit hook), and on a server installs `server-motd`. The header of each bootstrap script lists its exact steps. Open a new shell afterwards.
+Bootstrap installs tools from `shared/tools.json` (winget on Windows, apt plus checksum-pinned release binaries on Linux: starship, carapace, gitleaks, eza and hexyl, and on a devbox helm and tofu; core always, dev tools on a devbox). On a Linux DevBox, kubectl, docker, gh and (on a machine with a desktop) code come from their vendors' apt repositories (Kubernetes, Docker, GitHub, Microsoft), which bootstrap adds under `/etc/apt/sources.list.d/nowhere-<tool>.sources` with a checksum-pinned signing key, so `update` keeps them current. If the distro's own package of the tool is already installed (`kubernetes-client`, `docker.io`, `docker-cli`), bootstrap keeps it and says so; remove it and re-run bootstrap to switch. If you already added one of those repositories yourself, bootstrap uses yours. It installs `uv` with Astral's official installer if absent, then uv's Python 3.14 as the default `python` and `python3` (`~/.local/bin`; `update` keeps it on the newest patch), installs pinned PowerShell modules or ZSH plugins, writes the **stub** and the tool settings (see Tool settings), seeds the **local override**, points `core.hooksPath` at `.githooks` (the gitleaks pre-commit hook), and on a server installs `server-motd`. The header of each bootstrap script lists its exact steps. Open a new shell afterwards.
 
 Bootstrap stops at the first install that fails; `update` reports each failure and carries on.
 
@@ -82,7 +82,7 @@ Windows Server 2022 and older have no winget: bootstrap warns, skips only the co
 
 | Path | Contents |
 | --- | --- |
-| `shared/` | Shell-neutral files: `starship.toml` (the prompt, in the terminal's own colors), `tools.json` (tool manifest, `uvTools` pins), `themes.json` (the themes and their pinned sources), `core-tools.txt` (the tools whose absence gives the bootstrap hint), `server-motd/config.toml.example` |
+| `shared/` | Shell-neutral files: `config/` (settings for the tools Nowhere installs; see Tool settings), `starship.toml` (the prompt, in the terminal's own colors), `tools.json` (tool manifest, `uvTools` pins), `themes.json` (the themes and their pinned sources), `core-tools.txt` (the tools whose absence gives the bootstrap hint), `server-motd/config.toml.example` |
 | `powershell/` | `profile.ps1` entry point, `core/` and `dev/` each with `conf.d/` (numbered files, merged in one filename order), `core/bin/` (`Update-System.ps1`, on PATH), `core/lib/` (`UpdateSystem.ps1`, the testable part of `update`; `StoreUpdate.ps1`, the Store agent call, run in Windows PowerShell), `modules.json` (pinned modules), `powershell.config.json`, `local.ps1.example` |
 | `zsh/` | The same shape: `profile.zsh`, `core/` and `dev/` with `conf.d/`, `core/bin/` (`update`), `plugins.json` (plugins pinned by SHA, no plugin manager), `local.zsh.example` |
 | `theme/` | The theme script, `theme.sh` (zsh) and `theme.ps1` (PowerShell), and `fallback/`, Nowhere's own template per tool |
@@ -93,7 +93,31 @@ Windows Server 2022 and older have no winget: bootstrap warns, skips only the co
 | `scripts/` | Wayfinder helpers for the issue map: `add-blocker.sh`, `frontier.sh`, `map-append.sh`, `resolve.sh` |
 | `.githooks/`, `.github/` | gitleaks pre-commit hook; CI (gitleaks, shellcheck, Pester, zsh harness) |
 
-conf.d numbering (same on both shells): `00` environment, `10` line editor, `20` completions, `30` aliases (one-liners only), `35` helpers (logic), `40` profile commands (`reload`, `editp`, `update`, `aliases`, `theme`), `41` goto, `42` venv helpers, `50` init (zoxide, Starship), `60` MOTD (PowerShell server only), `90` syntax highlighting (ZSH). Dev layer files use the `01`, `31` and `36` slots, plus `43` (Ansible via WSL) on PowerShell.
+conf.d numbering (same on both shells): `00` environment, `05` tool settings, `10` line editor, `20` completions, `30` aliases (one-liners only), `35` helpers (logic), `40` profile commands (`reload`, `editp`, `update`, `aliases`, `theme`), `41` goto, `42` venv helpers, `50` init (zoxide, Starship), `60` MOTD (PowerShell server only), `90` syntax highlighting (ZSH). Dev layer files use the `01`, `31` and `36` slots, plus `43` (Ansible via WSL) on PowerShell.
+
+## Tool settings
+
+Nowhere's settings for the tools it installs live in `shared/config/`. Each tool reads them from the clone, so a pull changes them; your own settings in the tool's usual file still come after Nowhere's and win.
+
+| Tool | Settings | How the tool finds them |
+| --- | --- | --- |
+| bat | `ansi` theme (the terminal's colors), line numbers, git changes, `.tofu` as Terraform | `BAT_CONFIG_PATH` |
+| ripgrep | smart case, hidden files, never `.git/` | `RIPGREP_CONFIG_PATH` |
+| less | smart-case search (`-i`); every file goes through bat for syntax colors | `LESS`, `LESSOPEN` |
+| man | colored by bat (when `col` is installed) | `MANPAGER` |
+| fzf | file and directory lists from fd (hidden files, no `.git`); a bat preview on Ctrl+t, an eza tree on Alt+c; the list reads top-down | `FZF_*` variables; PSFzf on PowerShell |
+| git | `main`, rebase on pull, prune, `autoSetupRemote`, autostash, rerere, histogram diffs, `zdiff3` conflicts, newest branches first | an `[include]` at the top of `~/.gitconfig` |
+| nano | line numbers, 4-space soft tabs, soft wrap, mouse, scroll bar, history and positions kept, the distro's syntax files | a `# >>> nowhere config >>>` block at the top of `~/.nanorc` |
+| nvim | relative numbers, space leader, system clipboard, smart-case search, persistent undo, 4-space indents | `init.lua` (`%LOCALAPPDATA%\nvim` on Windows) runs `shared/config/nvim.lua` |
+| screen (Linux) | like tmux: Ctrl+b prefix, a status bar, `\|`/`%` and `-`/`"` split and open a shell, `hjkl` and `o` move between panes, `x` closes one, `z` keeps only this one, `,` renames, `&` kills, `r` reloads | `~/.screenrc` sources `shared/config/screenrc` |
+| btop | updates every 500 ms | `update_ms` in `btop.conf` |
+| tofu (DevBox) | one shared provider cache | `TF_PLUGIN_CACHE_DIR` |
+| VS Code (DevBox) | the extensions in `vscode-extensions.txt` | installed by bootstrap when missing |
+| The terminal (DevBox and User, with a desktop) | FiraCode Nerd Font, installed for your user (pinned in `tools.json`) | set by bootstrap in Windows Terminal, GNOME Terminal, Xfce Terminal and VS Code's terminal while they are on their default font; a font you chose stays |
+
+Bootstrap writes the include, the nano block, the stubs and btop's interval, and never replaces a file it did not write: if you already have an `init.lua`, `init.vim` or `.screenrc`, it prints the line to add instead. Re-run bootstrap after a change to `shared/config/nanorc`. Everything else is read live. VS Code is installed on a Linux DevBox only when the machine has a desktop.
+
+Both shells also get: history with timestamps, `#` comments at the prompt, Home/End/Delete and Ctrl+arrow keys, Ctrl+x Ctrl+e to edit the line in `$EDITOR`, Esc Esc to put `sudo` in front of the line (or the last command), `extract <archive>`, `copypath [path]` and `copyfile <file>` (the clipboard, or OSC 52 over SSH), and the git aliases `gsw`, `gswc`, `grs`, `grst`, `gcp`, `grv`, `grbc`, `grba` and `glo`. zsh adds case-insensitive grouped completion, `AUTO_CD`, `cd -<Tab>` for recent directories, and the distro's command-not-found hook when it is installed.
 
 ## Stub and local override
 

@@ -1,0 +1,42 @@
+# Nowhere's screen setup, made to feel like tmux. ~/.screenrc is a stub that
+# sources this file from the clone; add your own lines to that stub after it.
+
+# --- General ---------------------------------------------------------------
+startup_message off
+autodetach on
+altscreen on
+defscrollback 10000
+vbell off
+term screen-256color
+mousetrack on
+defmousetrack on
+
+# --- Prefix: Ctrl+b, like tmux (Ctrl+b b sends a literal Ctrl+b) --------------
+escape ^Bb
+
+# --- Status line: tmux's green bar, in the terminal's own colors ----------------
+#  window list on the left (current one reversed), host and time on the right
+hardstatus off
+hardstatus alwayslastline
+hardstatus string '%{= gk} [%S] %-w%{+r}%n %t%{-r}%+w %=%H  %Y-%m-%d %c '
+
+# --- Panes ----------------------------------------------------------------------
+#  | or % splits side by side, - or " one above the other; each opens a shell.
+bind | eval 'split -v' 'focus right' 'screen'
+bind % eval 'split -v' 'focus right' 'screen'
+bind - eval 'split' 'focus down' 'screen'
+bind '"' eval 'split' 'focus down' 'screen'
+bind h focus left
+bind j focus down
+bind k focus up
+bind l focus right
+bind o focus next
+bind x remove
+bind z only
+
+# --- Windows --------------------------------------------------------------------
+#  c new, n/p next/previous, 0-9 by number and d detach are screen's own.
+bind , title
+bind & kill
+bind w windowlist -b
+bind r eval 'source $HOME/.screenrc' 'echo "reloaded ~/.screenrc"'

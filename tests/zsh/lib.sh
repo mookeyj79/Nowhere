@@ -9,6 +9,9 @@
 #             machine state touched)
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# The install plan counts a desktop by default, so it doesn't hang on the host
+# (VS Code is planned only with one); scenarios set NOWHERE_GUI=0 to test without.
+export NOWHERE_GUI=${NOWHERE_GUI:-1}
 ZSH_BIN=$(command -v zsh || true)
 # shared/core-tools.txt as a space list: SESSION_TOOLS for "every core tool present"
 CORE_TOOLS=$(grep -v '^#' "$REPO_ROOT/shared/core-tools.txt" | tr '\n' ' ')
@@ -130,6 +133,29 @@ echo "apt-get $*" >> "$FAKE_BIN/apt.log"
 exit 0
 EOF
     printf '#!/bin/sh\nexec "$@"\n' > "$BS_BIN/sudo"
+    # Fake code: a host VS Code must never install extensions from a test.
+    printf '#!/bin/sh\necho "code $*" >> "$FAKE_BIN/code.log"\n' > "$BS_BIN/code"
+    # Fake gsettings and xfconf-query: a host desktop's terminal settings are
+    # never touched. Each logs its calls; gsettings answers from gsettings.txt
+    # (key<TAB>value), xfconf-query from xfconf.txt (property<TAB>value).
+    cat > "$BS_BIN/gsettings" << 'SH'
+#!/bin/sh
+echo "gsettings $*" >> "$FAKE_BIN/gsettings.log"
+case "$1" in
+    get) v=$(awk -F'\t' -v k="$2 $3" '$1 == k { print $2; exit }' "$FAKE_BIN/gsettings.txt" 2> /dev/null)
+         [ -n "$v" ] && echo "$v" ;;
+    set) exit 0 ;;
+    *) exit 1 ;;
+esac
+SH
+    cat > "$BS_BIN/xfconf-query" << 'SH'
+#!/bin/sh
+echo "xfconf-query $*" >> "$FAKE_BIN/xfconf.log"
+case " $* " in *" -s "*) exit 0 ;; esac
+v=$(awk -F'\t' -v k="$4" '$1 == k { print $2; exit }' "$FAKE_BIN/xfconf.txt" 2> /dev/null)
+[ -n "$v" ] && echo "$v"
+SH
+    chmod +x "$BS_BIN/code" "$BS_BIN/gsettings" "$BS_BIN/xfconf-query"
     # Fake chsh/getent: the account's login shell lives in loginshell (bash to start).
     printf '#!/bin/sh\necho "chsh $*" >> "$FAKE_BIN/chsh.log"\necho "$2" > "$FAKE_BIN/loginshell"\n' > "$BS_BIN/chsh"
     printf '#!/bin/sh\necho "$2:x:1000:1000::/home/$2:$(cat "$FAKE_BIN/loginshell")"\n' > "$BS_BIN/getent"
@@ -241,7 +267,7 @@ for d, _, fs in os.walk("."):
 
     # A minimal clone: the real bootstrap, manifests and example, in a fresh git repo.
     local p
-    for p in bootstrap shared/tools.json shared/server-motd zsh/plugins.json zsh/local.zsh.example .githooks; do
+    for p in bootstrap shared/tools.json shared/server-motd shared/config zsh/plugins.json zsh/local.zsh.example .githooks; do
         mkdir -p "$BS_CLONE/$(dirname "$p")"
         cp -r "$REPO_ROOT/$p" "$BS_CLONE/$p"
     done
@@ -255,6 +281,17 @@ for d, _, fs in os.walk("."):
         jq --arg n "${kv%%=*}" --arg s "${kv#*=}" '(.tools[] | select(.name == $n) | .aptRepo.signer.sha256) |= $s' \
             "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
     done
+    # The Nerd Font: a fake release zip (a font and a Mono variant that must not be
+    # installed), served by the fake curl and pinned in the clone's manifest.
+    mkdir -p "$BS_ROOT/fontsrc"
+    echo regular > "$BS_ROOT/fontsrc/FiraCodeNerdFont-Regular.ttf"
+    echo mono > "$BS_ROOT/fontsrc/FiraCodeNerdFontMono-Regular.ttf"
+    python3 -I -c 'import sys, zipfile, pathlib
+z = zipfile.ZipFile(sys.argv[1], "w")
+for f in sorted(pathlib.Path(sys.argv[2]).iterdir()): z.write(f, f.name)
+z.close()' "$BS_BIN/rel/FiraCode.zip" "$BS_ROOT/fontsrc"
+    jq --arg s "$(sha256sum "$BS_BIN/rel/FiraCode.zip" | cut -d' ' -f1)" '.font.sha256 = $s' \
+        "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
     # Plugins: local one-commit repos instead of GitHub, same names, pinned by real SHA.
     local names n repo sha
     names=$(jq -r '.plugins[].name' "$REPO_ROOT/zsh/plugins.json")
@@ -300,7 +337,7 @@ bs_run() {
     local script=$1; shift
     BS_CODE=0
     BS_OUT=$(env -i HOME="$BS_HOME" PATH="$BS_BIN:$(host_bin)" FAKE_BIN="$BS_BIN" GIT_CONFIG_NOSYSTEM=1 \
-        NOWHERE_ROLE="${BS_ROLE:-server}" \
+        NOWHERE_ROLE="${BS_ROLE:-server}" NOWHERE_GUI="$NOWHERE_GUI" \
         NOWHERE_MOTD_DIR="$BS_MOTD_DIR" NOWHERE_MOTD_CONFIG_DIR="$BS_MOTD_CONF" \
         NOWHERE_UVTOOL_DIR="$BS_UVTOOL_DIR" NOWHERE_UVTOOL_BIN_DIR="$BS_UVTOOL_BIN" \
         NOWHERE_APT_DIR="$BS_APT_DIR" NOWHERE_OS_RELEASE="$BS_OS_RELEASE" \

@@ -1,0 +1,13 @@
+# VS Code extensions bootstrap installs on a DevBox (one id per line), for the
+# languages and tools Nowhere sets up. Extensions you add yourself stay.
+ms-python.python
+charliermarsh.ruff
+ms-vscode.powershell
+timonwong.shellcheck
+redhat.vscode-yaml
+tamasfe.even-better-toml
+editorconfig.editorconfig
+opentofu.vscode-opentofu
+ms-azuretools.vscode-containers
+ms-kubernetes-tools.vscode-kubernetes-tools
+github.vscode-pull-request-github
