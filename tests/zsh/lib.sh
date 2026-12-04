@@ -116,7 +116,7 @@ session() {
 new_bootstrap_sandbox() {
     BS_ROOT=$(new_dir); BS_BIN=$BS_ROOT/fakebin; BS_CLONE=$BS_ROOT/clone; BS_HOME=$BS_ROOT/home
     mkdir -p "$BS_BIN" "$BS_HOME" "$BS_CLONE"
-    BS_FAKE_SHAS=()
+    BS_FAKE_SHAS=(); BS_FAKE_KEYS=()
 
     # Fake apt-get / dpkg: installed.txt is the "installed packages" database.
     cat > "$BS_BIN/dpkg" << 'EOF'
@@ -140,6 +140,9 @@ for a in "$@"; do
     prev=$a; url=$a
 done
 echo "$url" >> "$FAKE_BIN/curl.log"
+# keys.map (url<TAB>file) serves the vendor apt repositories' signing keys.
+key=$(awk -F'\t' -v u="$url" '$1 == u { print $2; exit }' "$FAKE_BIN/keys.map" 2> /dev/null)
+[ -n "$key" ] && { cp "$key" "$out"; exit 0; }
 case "$url" in
     *astral.sh*) printf 'cp "%s/uv.fake" "%s/uv"\n' "$FAKE_BIN" "$FAKE_BIN" > "$out" ;;
     *)
@@ -205,6 +208,27 @@ for d, _, fs in os.walk("."):
         BS_FAKE_SHAS+=("$rname=$(sha256sum "$BS_BIN/rel/$rname" | cut -d' ' -f1)")
     done
 
+    # The machine is Ubuntu 24.04 (the os-release a test may rewrite), with an
+    # empty /etc/apt under BS_ROOT. Each vendor repository's signing key is a
+    # fake key file served at its planned URL for both distro families; one
+    # armored, so both keyring extensions are exercised.
+    BS_OS_RELEASE=$BS_ROOT/os-release; BS_APT_DIR=$BS_ROOT/etc-apt
+    printf 'ID=ubuntu\nID_LIKE=debian\nVERSION_CODENAME=noble\nUBUNTU_CODENAME=noble\n' > "$BS_OS_RELEASE"
+    mkdir -p "$BS_APT_DIR/sources.list.d" "$BS_BIN/keys"
+    : > "$BS_BIN/keys.map"
+    local ktool kurl fam kc
+    for fam in "ubuntu noble" "debian trixie"; do
+        while IFS=$'\t' read -r kind ktool _ kurl _; do
+            [ "$kind" = aptrepo ] || continue
+            if [ ! -e "$BS_BIN/keys/$ktool" ]; then
+                if [ "$ktool" = gh ]; then printf 'binary key %s\n' "$ktool"
+                else printf -- '-----BEGIN PGP PUBLIC KEY BLOCK-----\nfake %s\n' "$ktool"; fi > "$BS_BIN/keys/$ktool"
+                BS_FAKE_KEYS+=("$ktool=$(sha256sum "$BS_BIN/keys/$ktool" | cut -d' ' -f1)")
+            fi
+            printf '%s\t%s\n' "$kurl" "$BS_BIN/keys/$ktool" >> "$BS_BIN/keys.map"
+        done < <(bash "$REPO_ROOT/bootstrap/lib/plan.sh" devbox --distro "${fam% *}" --codename "${fam#* }")
+    done
+
     # A minimal clone: the real bootstrap, manifests and example, in a fresh git repo.
     local p
     for p in bootstrap shared/tools.json shared/server-motd zsh/plugins.json zsh/local.zsh.example .githooks; do
@@ -215,6 +239,10 @@ for d, _, fs in os.walk("."):
     local kv
     for kv in "${BS_FAKE_SHAS[@]}"; do
         jq --arg n "${kv%%=*}" --arg s "${kv#*=}" '(.tools[] | select(.name == $n) | .release.sha256[]) |= $s' \
+            "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
+    done
+    for kv in "${BS_FAKE_KEYS[@]}"; do
+        jq --arg n "${kv%%=*}" --arg s "${kv#*=}" '(.tools[] | select(.name == $n) | .aptRepo.signer.sha256) |= $s' \
             "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
     done
     # Plugins: local one-commit repos instead of GitHub, same names, pinned by real SHA.
@@ -265,6 +293,7 @@ bs_run() {
         NOWHERE_ROLE="${BS_ROLE:-server}" \
         NOWHERE_MOTD_DIR="$BS_MOTD_DIR" NOWHERE_MOTD_CONFIG_DIR="$BS_MOTD_CONF" \
         NOWHERE_UVTOOL_DIR="$BS_UVTOOL_DIR" NOWHERE_UVTOOL_BIN_DIR="$BS_UVTOOL_BIN" \
+        NOWHERE_APT_DIR="$BS_APT_DIR" NOWHERE_OS_RELEASE="$BS_OS_RELEASE" \
         bash "$BS_CLONE/$script" "$@" 2>&1) || BS_CODE=$?
 }
 run_bootstrap() { bs_run bootstrap/bootstrap.sh "$@"; }

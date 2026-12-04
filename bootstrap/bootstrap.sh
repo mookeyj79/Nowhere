@@ -2,12 +2,14 @@
 # =============================================================================
 #  bootstrap.sh <devbox|user|server>
 #
-#  Readies a Debian/Ubuntu machine for Nowhere. Safe to re-run: every step
+#  Readies a Debian, Ubuntu or Linux Mint machine for Nowhere. Safe to re-run: every step
 #  checks state first and does nothing when already done.
 #
 #    0. prerequisites (jq, curl, ca-certificates, unzip) via apt
 #    1. apt packages from the install plan (lib/plan.sh: shared/tools.json,
-#       core always, dev on devbox)
+#       core always, dev on devbox), then the tools that come from a vendor's
+#       apt repository (kubectl, docker, gh, code), each repository added
+#       with its sha256-pinned signing key
 #    2. uv via Astral's official installer, only when not on PATH
 #    3. pins (lib/pins.sh --strict): pinned release binaries (starship,
 #       carapace, gitleaks, eza, hexyl, and on a devbox helm, terraform, tofu) into
@@ -21,8 +23,9 @@
 #
 #  Everything is rooted at $HOME and the clone this script lives in, so the
 #  sandbox tests only need a throwaway HOME and a fake package manager on PATH.
-#  NOWHERE_MOTD_DIR, NOWHERE_MOTD_CONFIG_DIR and NOWHERE_UVTOOL_BIN_DIR move
-#  the root-owned paths for those tests.
+#  NOWHERE_MOTD_DIR, NOWHERE_MOTD_CONFIG_DIR, NOWHERE_UVTOOL_BIN_DIR and
+#  NOWHERE_APT_DIR move the root-owned paths for those tests, and
+#  NOWHERE_OS_RELEASE stands in for /etc/os-release.
 # =============================================================================
 set -euo pipefail
 
@@ -73,6 +76,59 @@ planned() { awk -F'\t' -v k="$1" '$1 == k { print $2 }' <<< "$PLAN"; }
 # --- 1. apt packages ------------------------------------------------------------
 mapfile -t APT_IDS < <(planned apt)
 apt_ensure "${APT_IDS[@]}"
+
+# --- 1b. Vendor apt repositories --------------------------------------------------
+# Tools the distro does not package, or packages too old, come from their
+# vendor's repository: its signing key (sha256-pinned) in keyrings/, a deb822
+# sources file signed by it, then the package. A tool whose distro package
+# (replaces) is installed is left alone: removing it could take more with it
+# (docker-cli takes docker.io, the engine). A repository whose URI another
+# sources file already lists keeps the owner's setup, since apt refuses two
+# entries for one URI with different keys.
+APT_DIR=${NOWHERE_APT_DIR:-/etc/apt}
+repo_listed() {
+    local f
+    for f in "$APT_DIR"/sources.list "$APT_DIR"/sources.list.d/*; do
+        { [ -f "$f" ] && [ "$f" != "$1" ]; } || continue
+        grep -qF -- "${2%/}" "$f" && return 0
+    done
+    return 1
+}
+while IFS=$'\t' read -r _ tool pkg key_url key_sha uris suites comps replaces; do
+    dpkg -s "$pkg" > /dev/null 2>&1 && continue
+    held=""
+    if [ "$replaces" != - ]; then
+        for r in ${replaces//,/ }; do dpkg -s "$r" > /dev/null 2>&1 && held=$r && break; done
+    fi
+    if [ -n "$held" ]; then
+        step "$tool: keeping the distro's $held (remove it to switch to $uris)"
+        continue
+    fi
+    [ "$uris" != - ] || die "$tool: no apt repository for this distro (supported: Debian, Ubuntu, Linux Mint)"
+    src=$APT_DIR/sources.list.d/nowhere-$tool.sources
+    if ! repo_listed "$src" "$uris"; then
+        curl -fsSL -o "$TMP/$tool.key" "$key_url" || die "$tool: key download failed: $key_url"
+        got=$(sha256sum "$TMP/$tool.key" | cut -d' ' -f1)
+        [ "$got" = "$key_sha" ] || die "$tool: signing key sha256 mismatch (expected $key_sha, got $got)"
+        ext=gpg
+        grep -q -- '-----BEGIN PGP PUBLIC KEY BLOCK-----' "$TMP/$tool.key" && ext=asc
+        keyring=$APT_DIR/keyrings/nowhere-$tool.$ext
+        {
+            echo "Types: deb"
+            echo "URIs: $uris"
+            echo "Suites: $suites"
+            [ "$comps" = - ] || echo "Components: $comps"
+            echo "Signed-By: $keyring"
+        } > "$TMP/$tool.sources"
+        if ! $SUDO cmp -s "$TMP/$tool.key" "$keyring" || ! $SUDO cmp -s "$TMP/$tool.sources" "$src"; then
+            $SUDO install -D -m 644 "$TMP/$tool.key" "$keyring"
+            $SUDO install -D -m 644 "$TMP/$tool.sources" "$src"
+            step "added the $tool apt repository ($src)"
+            APT_UPDATED=""
+        fi
+    fi
+    apt_ensure "$pkg"
+done < <(awk -F'\t' '$1 == "aptrepo"' <<< "$PLAN")
 
 # --- 2. uv (official installer, only when absent) -------------------------------
 if grep -qx uv <<< "$(planned installer)" && ! command -v uv > /dev/null 2>&1; then

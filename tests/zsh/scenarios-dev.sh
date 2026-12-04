@@ -59,7 +59,7 @@ scenario_dev_editor() {
     assert_line "$OUT" editor=nano
 }
 scenario_dev_boot_tools() {
-    local pkgs="kubernetes-client docker-cli gh"
+    local pkgs="kubectl docker-ce-cli gh code"
     new_bootstrap_sandbox
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
     local installed p; installed=$(bs_log installed.txt)
@@ -68,4 +68,62 @@ scenario_dev_boot_tools() {
     run_bootstrap server; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
     installed=$(bs_log installed.txt)
     for p in $pkgs; do assert_no_line "$installed" "$p"; done
+}
+scenario_dev_boot_repos() {
+    new_bootstrap_sandbox
+    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    local d=$BS_APT_DIR src
+    src=$(cat "$d/sources.list.d/nowhere-docker.sources")
+    assert_line "$src" 'URIs: https://download.docker.com/linux/ubuntu'
+    assert_line "$src" 'Suites: noble'; assert_line "$src" 'Components: stable'
+    assert_line "$src" "Signed-By: $d/keyrings/nowhere-docker.asc"
+    src=$(cat "$d/sources.list.d/nowhere-kubectl.sources")
+    assert_line "$src" 'Suites: /'; assert_no_line "$src" 'Components: -'
+    [ -f "$d/keyrings/nowhere-gh.gpg" ] || fail "gh's binary key should be a .gpg keyring"
+    [ -f "$d/keyrings/nowhere-code.asc" ] || fail "code's armored key should be a .asc keyring"
+    # apt-get update runs after the repositories are added, before their packages
+    assert_eq "$(grep -B1 -xF 'apt-get install -y kubectl' "$BS_BIN/apt.log" | head -n 1)" 'apt-get update' \
+        'kubectl installed without an apt-get update after its repository'
+    local curl1; curl1=$(bs_log curl.log)
+    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "second bootstrap failed: $BS_OUT"
+    assert_eq "$(bs_log curl.log)" "$curl1" 'keys fetched again on a bootstrapped machine'
+    ! grep -q 'added the .* apt repository' <<< "$BS_OUT" || fail 'repositories rewritten on a bootstrapped machine'
+}
+scenario_dev_boot_repo_debian() {
+    new_bootstrap_sandbox
+    printf 'ID=debian\nVERSION_CODENAME=trixie\n' > "$BS_OS_RELEASE"
+    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    local src; src=$(cat "$BS_APT_DIR/sources.list.d/nowhere-docker.sources")
+    assert_line "$src" 'URIs: https://download.docker.com/linux/debian'; assert_line "$src" 'Suites: trixie'
+}
+scenario_dev_boot_repo_held() {
+    new_bootstrap_sandbox
+    echo docker.io > "$BS_BIN/installed.txt"
+    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    assert_match "$BS_OUT" "docker: keeping the distro's docker.io"
+    assert_no_file "$BS_APT_DIR/sources.list.d/nowhere-docker.sources"
+    assert_no_line "$(bs_log installed.txt)" docker-ce-cli
+    assert_line "$(bs_log installed.txt)" kubectl
+}
+scenario_dev_boot_repo_existing() {
+    new_bootstrap_sandbox
+    echo 'deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable' > "$BS_APT_DIR/sources.list.d/docker.list"
+    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    assert_no_file "$BS_APT_DIR/sources.list.d/nowhere-docker.sources"
+    assert_line "$(bs_log installed.txt)" docker-ce-cli
+}
+scenario_dev_boot_repo_badkey() {
+    new_bootstrap_sandbox
+    echo tampered >> "$BS_BIN/keys/kubectl"
+    run_bootstrap devbox
+    [ "$BS_CODE" -ne 0 ] || fail 'a bad key should stop bootstrap'
+    assert_match "$BS_OUT" 'kubectl: signing key sha256 mismatch'
+    assert_no_file "$BS_APT_DIR/sources.list.d/nowhere-kubectl.sources"
+}
+scenario_dev_boot_repo_unknown() {
+    new_bootstrap_sandbox
+    printf 'ID=fedora\nVERSION_ID=41\n' > "$BS_OS_RELEASE"
+    run_bootstrap devbox
+    [ "$BS_CODE" -ne 0 ] || fail 'an unknown distro should stop bootstrap'
+    assert_match "$BS_OUT" 'no apt repository for this distro'
 }

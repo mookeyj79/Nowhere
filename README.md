@@ -40,14 +40,14 @@ Six roles: DevBox, User and Server, each on Windows or Linux. A **core** layer i
 | Linux User | ZSH | core | `bootstrap/bootstrap.sh user` | `nano` | the same `update` as every Linux role |
 | Linux Server | ZSH | core | `bootstrap/bootstrap.sh server` | `nano` | `server-motd` via the root `update-motd.d` hook |
 
-The role is set by the stub (below). A missing or unknown role behaves as `server`. Linux support: Debian 13+ and Ubuntu 24.04+.
+The role is set by the stub (below). A missing or unknown role behaves as `server`. Linux support: Debian 13+, Ubuntu 24.04+ and Linux Mint 22+ (LMDE too).
 
 ## Setup
 
 On a fresh machine, one line installs git (and PowerShell 7 on Windows) with apt or winget, clones the repo to `~/Nowhere` (set `NOWHERE_DIR` to put it elsewhere, or re-run to fast-forward it), and runs bootstrap for the role. On Linux it also makes zsh the login shell.
 
 ```sh
-# Linux (Debian/Ubuntu)
+# Linux (Debian, Ubuntu, Linux Mint)
 curl -fsSL https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.sh | bash -s -- devbox   # or: user, server
 ```
 
@@ -64,17 +64,17 @@ pwsh -File bootstrap/bootstrap.ps1 devbox     # or: user, server
 ```
 
 ```sh
-# Linux (Debian/Ubuntu, from the clone)
+# Linux (Debian, Ubuntu, Linux Mint, from the clone)
 bash bootstrap/bootstrap.sh devbox            # or: user, server
 ```
 
-Bootstrap installs tools from `shared/tools.json` (winget on Windows, apt plus checksum-pinned release binaries on Linux: starship, carapace, gitleaks, eza and hexyl, and on a devbox helm, terraform and tofu; core always, dev tools on a devbox). It installs `uv` with Astral's official installer if absent, installs pinned PowerShell modules or ZSH plugins, writes the **stub**, seeds the **local override**, points `core.hooksPath` at `.githooks` (the gitleaks pre-commit hook), and on a server installs `server-motd`. The header of each bootstrap script lists its exact steps. Open a new shell afterwards.
+Bootstrap installs tools from `shared/tools.json` (winget on Windows, apt plus checksum-pinned release binaries on Linux: starship, carapace, gitleaks, eza and hexyl, and on a devbox helm, terraform and tofu; core always, dev tools on a devbox). On a Linux DevBox, kubectl, docker, gh and code come from their vendors' apt repositories (Kubernetes, Docker, GitHub, Microsoft), which bootstrap adds under `/etc/apt/sources.list.d/nowhere-<tool>.sources` with a checksum-pinned signing key, so `update` keeps them current. If the distro's own package of the tool is already installed (`kubernetes-client`, `docker.io`, `docker-cli`), bootstrap keeps it and says so; remove it and re-run bootstrap to switch. If you already added one of those repositories yourself, bootstrap uses yours. It installs `uv` with Astral's official installer if absent, installs pinned PowerShell modules or ZSH plugins, writes the **stub**, seeds the **local override**, points `core.hooksPath` at `.githooks` (the gitleaks pre-commit hook), and on a server installs `server-motd`. The header of each bootstrap script lists its exact steps. Open a new shell afterwards.
 
 Bootstrap stops at the first install that fails; `update` reports each failure and carries on.
 
 If a tool, module or plugin is missing, the profile starts silently and prints one hint to run bootstrap.
 
-`code` (VS Code) has no headless Linux install route, so on a Linux DevBox it is **devbox-manual**: install it by hand. The dev layer skips it when absent, and the `EDITOR` default of `code --wait` only makes sense once it is there. Every core tool has a route, so the "run bootstrap" hint clears after bootstrap.
+Every tool has a Linux route, so the "run bootstrap" hint clears after bootstrap.
 
 Windows Server 2022 and older have no winget: bootstrap warns, skips only the core tool install, and carries on; install the listed tools by hand or use a Server 2025 image.
 
