@@ -69,7 +69,7 @@ export VISUAL=$EDITOR
 
 # --- Pager ----------------------------------------------------------------------------
 export PAGER=less
-export LESS='-R -F -X'   # -R color passthrough, -F quit if one screen, -X no init
+export LESS='-R -F -X -i'   # -R color passthrough, -F quit if one screen, -X no init, -i smart-case search
 
 # Central virtualenv store, same convention as the PowerShell profile
 export WORKON_HOME=$HOME/.venvs

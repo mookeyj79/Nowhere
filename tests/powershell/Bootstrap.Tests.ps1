@@ -176,3 +176,125 @@ Describe 'idempotence' {
         Get-ChildItem (Split-Path $sb.Profile) -Filter '*.bak-*' | Should -BeNullOrEmpty
     }
 }
+
+Describe 'tool settings' {
+    BeforeAll {
+        function Read-Lf($Path) { ([IO.File]::ReadAllText($Path) -replace "\r", '').TrimEnd("`n") }
+    }
+    It 'wires every tool on a fresh home' {
+        $sb = New-BootstrapSandbox
+        (Invoke-Configs $sb).ExitCode | Should -Be 0
+        $cfg = (Join-Path $sb.Clone 'shared/config') -replace '\\', '/'
+        (Read-Lf (Join-Path $sb.Home '.gitconfig')) | Should -Be "[include]`n`tpath = $cfg/gitconfig"
+        $nano = @((Read-Lf (Join-Path $sb.Home '.nanorc')) -split "`n")
+        $nano[0] | Should -Be '# >>> nowhere config >>>'
+        $nano | Should -Contain 'set linenumbers'
+        $nano[-1] | Should -Be '# <<< nowhere config <<<'
+        (Read-Lf (Join-Path $sb.Home '.config/nvim/init.lua')) -split "`n" | Should -Contain "dofile('$cfg/nvim.lua')"
+        Read-Lf (Join-Path $sb.Home '.config/btop/btop.conf') | Should -Be 'update_ms = 500'
+    }
+    It 'keeps what is already there' {
+        $sb = New-BootstrapSandbox
+        Set-Content (Join-Path $sb.Home '.gitconfig') "[user]`n`tname = Me" -NoNewline
+        Set-Content (Join-Path $sb.Home '.nanorc') "set nowrap`n# >>> nowhere theme >>>`nset titlecolor red`n# <<< nowhere theme <<<`n" -NoNewline
+        New-Item -ItemType Directory -Path (Join-Path $sb.Home '.config/nvim'), (Join-Path $sb.Home '.config/btop') -Force | Out-Null
+        Set-Content (Join-Path $sb.Home '.config/nvim/init.lua') 'vim.o.number = false'
+        Set-Content (Join-Path $sb.Home '.config/btop/btop.conf') "color_theme = `"x`"`nupdate_ms = 1000"
+        $r = Invoke-Configs $sb
+        $r.ExitCode | Should -Be 0
+        (Read-Lf (Join-Path $sb.Home '.gitconfig')) | Should -Match "`n\[user\]`n`tname = Me$"
+        $nano = Read-Lf (Join-Path $sb.Home '.nanorc')
+        $nano | Should -Match 'set linenumbers'
+        $nano | Should -Match "# <<< nowhere config <<<`nset nowrap`n# >>> nowhere theme >>>`nset titlecolor red`n# <<< nowhere theme <<<$"
+        Read-Lf (Join-Path $sb.Home '.config/nvim/init.lua') | Should -Be 'vim.o.number = false'
+        ($r.Output -join "`n") | Should -Match 'init.lua is yours, so it was left alone'
+        (Read-Lf (Join-Path $sb.Home '.config/btop/btop.conf')) -split "`n" | Should -Contain 'update_ms = 1000'
+        Set-Content (Join-Path $sb.Home '.config/btop/btop.conf') 'update_ms = 2000'
+        (Invoke-Configs $sb).ExitCode | Should -Be 0
+        Read-Lf (Join-Path $sb.Home '.config/btop/btop.conf') | Should -Be 'update_ms = 500'
+    }
+    It 'a second run changes nothing' {
+        $sb = New-BootstrapSandbox
+        (Invoke-Configs $sb).ExitCode | Should -Be 0
+        # PowerShell keeps its own startup cache under LOCALAPPDATA, which the sandbox puts in its home
+        $snap = { Get-ChildItem $sb.Home -Recurse -File | Where-Object FullName -notmatch '[\\/]Microsoft[\\/]PowerShell[\\/]' | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" } }
+        $before = & $snap
+        $r = Invoke-Configs $sb
+        $r.ExitCode | Should -Be 0
+        $r.Output | Should -BeNullOrEmpty
+        & $snap | Should -Be $before
+    }
+    It 'installs missing VS Code extensions on a devbox only' {
+        $sb = New-BootstrapSandbox
+        (Invoke-Configs $sb -Role server).ExitCode | Should -Be 0
+        Read-Log $sb 'code.log' | Should -BeNullOrEmpty
+        (Invoke-Configs $sb -Role devbox).ExitCode | Should -Be 0
+        $log = Read-Log $sb 'code.log'
+        $log | Should -Not -Contain 'code --install-extension ms-python.python'
+        $log | Should -Contain 'code --install-extension charliermarsh.ruff'
+        $log | Should -Contain 'code --install-extension github.vscode-pull-request-github'
+    }
+}
+
+Describe 'font' {
+    It 'installs the pinned font for the user, once' {
+        $sb = New-BootstrapSandbox
+        (Invoke-Font $sb).ExitCode | Should -Be 0
+        $d = Get-FontDir $sb
+        (Get-Content (Join-Path $d 'FiraCodeNerdFont-Regular.ttf')) | Should -Be 'regular'
+        Join-Path $d 'FiraCodeNerdFontMono-Regular.ttf' | Should -Not -Exist
+        if ($IsWindows) {
+            (Get-ItemProperty $sb.FontRegistry).'FiraCode Nerd Font Regular (TrueType)' | Should -Be (Join-Path $d 'FiraCodeNerdFont-Regular.ttf')
+        }
+        Read-Log $sb 'iwr.log' | Should -HaveCount 1
+        $r = Invoke-Font $sb
+        $r.ExitCode | Should -Be 0
+        $r.Output | Should -BeNullOrEmpty
+        Read-Log $sb 'iwr.log' | Should -HaveCount 1
+    }
+    It 'refuses a download that does not match its checksum' {
+        $sb = New-BootstrapSandbox
+        $tools = Join-Path $sb.Clone 'shared/tools.json'
+        $sum = (Get-Content $tools -Raw | ConvertFrom-Json).font.sha256
+        Set-Content $tools ((Get-Content $tools -Raw).Replace($sum, ('0' * 64))) -NoNewline
+        $r = Invoke-Font $sb
+        $r.ExitCode | Should -Not -Be 0
+        ($r.Output -join "`n") | Should -Match 'sha256 mismatch'
+        Join-Path (Get-FontDir $sb) 'FiraCodeNerdFont-Regular.ttf' | Should -Not -Exist
+    }
+    It 'skips a server' {
+        $sb = New-BootstrapSandbox
+        (Invoke-Font $sb -Role server).ExitCode | Should -Be 0
+        Read-Log $sb 'iwr.log' | Should -BeNullOrEmpty
+    }
+    It 'sets it in the terminals still on their default font' {
+        $sb = New-BootstrapSandbox
+        $vs = Join-Path $sb.Home $(if ($IsWindows) { 'AppData/Roaming/Code/User/settings.json' } else { '.config/Code/User/settings.json' })
+        $wt = Join-Path $sb.Home 'AppData/Local/Microsoft/Windows Terminal/settings.json'
+        New-Item -ItemType Directory -Path (Split-Path $wt) -Force | Out-Null
+        Set-Content $wt '{ "profiles": { "defaults": {}, "list": [] } }'
+        (Invoke-Font $sb).ExitCode | Should -Be 0
+        (Get-Content $vs -Raw | ConvertFrom-Json).'terminal.integrated.fontFamily' | Should -Be "'FiraCode Nerd Font'"
+        if ($IsWindows) {
+            (Get-Content $wt -Raw | ConvertFrom-Json).profiles.defaults.font.face | Should -Be 'FiraCode Nerd Font'
+            Get-ChildItem (Split-Path $wt) -Filter 'settings.json.bak-*' | Should -HaveCount 1
+        }
+
+        # Chosen by hand: Windows Terminal's own font, VS Code's own fontFamily,
+        # or a VS Code settings file with comments.
+        $sb = New-BootstrapSandbox
+        $vs = Join-Path $sb.Home $(if ($IsWindows) { 'AppData/Roaming/Code/User/settings.json' } else { '.config/Code/User/settings.json' })
+        $wt = Join-Path $sb.Home 'AppData/Local/Microsoft/Windows Terminal/settings.json'
+        New-Item -ItemType Directory -Path (Split-Path $wt), (Split-Path $vs) -Force | Out-Null
+        Set-Content $wt '{ "profiles": { "defaults": { "font": { "face": "Cascadia Code" } }, "list": [] } }'
+        Set-Content $vs '{ "editor.fontSize": 14, "terminal.integrated.fontFamily": "Hack" }'
+        (Invoke-Font $sb).ExitCode | Should -Be 0
+        (Get-Content $wt -Raw | ConvertFrom-Json).profiles.defaults.font.face | Should -Be 'Cascadia Code'
+        (Get-Content $vs -Raw | ConvertFrom-Json).'terminal.integrated.fontFamily' | Should -Be 'Hack'
+        Set-Content $vs "{`n  // mine`n  `"editor.fontSize`": 14`n}"
+        $r = Invoke-Font $sb
+        $r.ExitCode | Should -Be 0
+        ($r.Output -join "`n") | Should -Match 'has comments or is not plain JSON'
+        Get-Content $vs -Raw | Should -Match '// mine'
+    }
+}

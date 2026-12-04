@@ -1,0 +1,16 @@
+set linenumbers
+set autoindent
+set tabsize 4
+set tabstospaces
+set softwrap
+set atblanks
+set smarthome
+set mouse
+set zap
+set afterends
+set constantshow
+set indicator
+set stateflags
+set trimblanks
+set historylog
+set positionlog

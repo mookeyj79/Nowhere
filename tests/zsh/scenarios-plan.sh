@@ -105,3 +105,10 @@ scenario_plan_python() {
         assert_line "$(plan "$role" --tools "$d/tools.json" --plugins "$d/plugins.json")" "$(printf 'python\t3.12')"
     done
 }
+
+scenario_plan_gui() {
+    assert_match "$(NOWHERE_GUI=1 plan devbox --distro debian --codename trixie)" $'^aptrepo\tcode\t'
+    local out; out=$(NOWHERE_GUI=0 plan devbox --distro debian --codename trixie)
+    ! grep -q $'\tcode\t' <<< "$out" || fail "code planned without a desktop"
+    assert_match "$out" $'^aptrepo\tgh\t'
+}

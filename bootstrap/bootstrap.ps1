@@ -11,7 +11,11 @@
 #       tool at the manifest pin, its config.toml seeded from
 #       shared/server-motd/config.toml.example; PowerShell modules from
 #       powershell/modules.json at exact versions
-#    4. stub at the profile path (a different existing stub is backed up)
+#    4. stub at the profile path (a different existing stub is backed up),
+#       then the tool settings (lib/Configs.ps1: git include, a block in
+#       ~/.nanorc, the nvim stub, btop's update interval, VS Code extensions
+#       on a devbox), and except on a server the pinned Nerd Font, set in
+#       the terminals still on their default font (lib/Font.ps1)
 #    5. local override seeded from local.ps1.example if missing, owner-only
 #    6. git core.hooksPath = .githooks in this clone
 #
@@ -110,6 +114,10 @@ if ($null -eq $current -or $current.TrimEnd() -ne $stub.TrimEnd()) {
     Set-Content -LiteralPath $ProfilePath -Value $stub
     Step "wrote stub $ProfilePath"
 }
+
+# --- 4b. Tool settings ---------------------------------------------------------
+& (Join-Path $RepoRoot 'bootstrap/lib/Configs.ps1') -Role $Role -RepoRoot $RepoRoot
+& (Join-Path $RepoRoot 'bootstrap/lib/Font.ps1') -Role $Role -RepoRoot $RepoRoot
 
 # --- 5. Local override -------------------------------------------------------
 $override = Join-Path $ConfigDir 'local.ps1'

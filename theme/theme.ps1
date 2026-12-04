@@ -247,6 +247,8 @@ function Build-Theme([string]$Name, [bool]$Editors, [string]$Dir) {
         if (-not $rc) { Stop-Theme 'the ripgrep port has no --colors lines' }
         Write-Text (Join-Path $Dir 'ripgreprc') (Join-Lines $rc); $script:Ported.Add('ripgrep')
     } else { Write-Text (Join-Path $Dir 'ripgreprc') (Format-Template 'ripgreprc' $colors); $script:Fell.Add('ripgrep') }
+    # ripgrep reads one config file, so the theme's repeats Nowhere's settings first.
+    Write-Text (Join-Path $Dir 'ripgreprc') ((Read-Text (Join-Path $Repo 'shared/config/ripgreprc')) + (Read-Text (Join-Path $Dir 'ripgreprc')))
     $tf.Add((Format-Env RIPGREP_CONFIG_PATH (Join-Path $ThemeDir 'ripgreprc')))
 
     # less: the port's --use-color options added to LESS, else LESS_TERMCAP_*.

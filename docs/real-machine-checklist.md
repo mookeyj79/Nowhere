@@ -85,6 +85,21 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] Debian 13+, Ubuntu 24.04+ or Linux Mint 22+: the apt installs succeeded, and starship, carapace, gitleaks, eza and hexyl are in `~/.local/bin` from the pinned releases (`eza --version` 0.23.5, `hexyl --version` 0.17.0). A new shell prints no "run bootstrap" hint.
 - [ ] `update` runs apt, the pins (release binaries, server-motd, plugins) and `uv self update`.
 
+## Tool settings (every role, both shells)
+
+- [ ] `less` on a source file shows syntax colors; on a binary file it shows the file as before. On Windows, check that the Windows `less` runs `LESSOPEN` at all.
+- [ ] `man ls` is colored by bat (Linux, with `col` installed).
+- [ ] Ctrl+t previews files with bat and Alt+c previews directories with eza, in zsh and in PowerShell (PSFzf); Ctrl+r searches history in both.
+- [ ] `git config --get init.defaultBranch` is `main`, and a value you set lower in `~/.gitconfig` wins over Nowhere's.
+- [ ] nano opens with line numbers and the scroll bar, and with no "Mistakes in .nanorc" line; with `theme <name> --editors` it also takes the theme's colors.
+- [ ] nvim opens with relative numbers; space is the leader key; a yank flashes.
+- [ ] Linux: `screen` shows the green status bar; Ctrl+b `|` and Ctrl+b `-` split and open a shell, Ctrl+b `h`/`j`/`k`/`l` move between panes.
+- [ ] btop refreshes twice a second.
+- [ ] Esc Esc puts `sudo` in front of the line (or the last command); Ctrl+x Ctrl+e opens the line in the editor.
+- [ ] `copypath` puts the current directory on the clipboard, locally and over SSH.
+- [ ] DevBox and User with a desktop: FiraCode Nerd Font is installed (Windows: Settings > Fonts; Linux: `fc-list | grep FiraCode`), and Windows Terminal, GNOME Terminal or Xfce Terminal and VS Code's terminal use it after a restart, with the prompt's icons drawn. A terminal whose font you had set keeps it. Servers get no font.
+- [ ] Linux DevBox without a desktop: VS Code is not installed. With one, it is, along with the extensions in `shared/config/vscode-extensions.txt`.
+
 ## Cross-role feel check
 
 Open one shell per role side by side and compare: prompt look, `ll` output, `gst`, `goto`, Tab completion behaviour, history search, `update` name, `EDITOR`. Anything that differs without a role reason is a parity bug: add it to `tests/parity.txt` if it is a command or env value.

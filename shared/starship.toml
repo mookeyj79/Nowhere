@@ -10,6 +10,7 @@
 format = """
 [](red)\
 $os\
+$container\
 $username\
 $hostname\
 [](bg:blue fg:red)\
@@ -17,28 +18,21 @@ $directory\
 [](bg:yellow fg:blue)\
 $git_branch\
 $git_status\
+$git_state\
 [](fg:yellow bg:green)\
-$kubernetes\
-$docker_context\
-$c\
-$rust\
-$golang\
-$nodejs\
-$bun\
-$php\
-$java\
-$kotlin\
-$haskell\
 $python\
+$kubernetes\
 $helm\
+$docker_context\
 $terraform\
-$aws\
 [](fg:green bg:purple)\
 $time\
 [ ](fg:purple)\
 [](reset)\
+$jobs\
 $cmd_duration\
 $line_break\
+$status\
 $character"""
 
 # =============================================================================
@@ -80,6 +74,12 @@ format      = '[ $user]($style)'
 show_always = true
 style_user  = "bg:red fg:black"
 style_root  = "bg:red fg:black"
+
+# Inside a container (Docker, Podman, a dev container): its name
+[container]
+format = '[ $symbol$name]($style)'
+style  = "bg:red fg:black"
+symbol = "󰡨 "
 
 [hostname]
 format   = "[@]($style)[$hostname]($style)"
@@ -130,14 +130,19 @@ style      = "bg:yellow"
 up_to_date = '[󰘽 up-to-date](fg:black bg:yellow) '
 untracked  = '[󰋗 untracked=${count}](fg:black bg:yellow) '
 
+# A rebase, merge or cherry-pick in progress, with its step
+[git_state]
+format = '[[ $state( $progress_current/$progress_total) ](fg:black bg:yellow)]($style)'
+style  = "bg:yellow"
+
 # =============================================================================
 #  Kubernetes
 # =============================================================================
 
 [kubernetes]
 disabled          = false
-detect_files      = ["*.yaml", "*.yml", "helmfile.yaml", "kustomization.yaml",
-                     "Chart.yaml", ".helmignore"]
+detect_files      = ["helmfile.yaml", "kustomization.yaml", "kustomization.yml",
+                     "skaffold.yaml", "Chart.yaml", ".helmignore"]
 detect_folders    = [".kube", "k8s", "kubernetes", "helm", "charts", "manifests"]
 format            = '[[ $symbol$context( \($namespace\)) ](fg:black bg:green)]($style)'
 style             = "bg:green"
@@ -151,7 +156,7 @@ symbol            = "󱃾 "
 [helm]
 detect_files   = ["helmfile.yaml", "Chart.yaml", "Chart.lock"]
 detect_folders = ["charts"]
-format         = "[ $symbol$version]($style) "
+format         = '[[ $symbol($version) ](fg:black bg:green)]($style)'
 style          = "bg:green"
 symbol         = "⎈ "
 
@@ -166,85 +171,27 @@ style           = "bg:cyan"
 symbol          = ""
 
 # =============================================================================
-#  Terraform
+#  OpenTofu (Starship's terraform module; Nowhere installs tofu, not terraform)
+#  The format leaves out $version, which would run a terraform binary that
+#  isn't there; the workspace comes from .terraform/environment, which tofu
+#  writes too.
 # =============================================================================
 
 [terraform]
-format = '[[ $symbol$workspace ](fg:black bg:green)]($style)'
-style  = "bg:green"
-symbol = "󱁢 "
-
-# =============================================================================
-#  AWS
-# =============================================================================
-
-[aws]
-force_display = false
-format        = "[[ $symbol$profile(\\($region\\))](fg:black bg:green)]($style) "
-style         = "bg:green"
-symbol        = " "
-
-# =============================================================================
-#  Languages
-# =============================================================================
-
-[nodejs]
-detect_extensions = ["js", "mjs", "cjs", "ts", "mts", "cts"]
-detect_files      = ["package.json", ".nvmrc", ".node-version"]
-detect_folders    = ["node_modules"]
-format            = '[[ $symbol( $version) ](fg:black bg:green)]($style)'
+detect_extensions = ["tf", "tfplan", "tfstate", "tofu"]
+detect_folders    = [".terraform"]
+format            = '[[ $symbol$workspace ](fg:black bg:green)]($style)'
 style             = "bg:green"
-symbol            = ""
+symbol            = "󱁢 "
 
-[bun]
-format = '[[ $symbol( $version) ](fg:black bg:green)]($style)'
-style  = "bg:green"
-symbol = ""
-
-[c]
-format = '[[ $symbol( $version) ](fg:black bg:green)]($style)'
-style  = "bg:green"
-symbol = " "
-
-[rust]
-detect_extensions = ["rs"]
-detect_files      = ["Cargo.toml", "Cargo.lock"]
-format            = '[[ $symbol( $version) ](fg:black bg:green)]($style)'
-style             = "bg:green"
-symbol            = ""
-
-[golang]
-detect_extensions = ["go"]
-detect_files      = ["go.mod", "go.sum", "go.work"]
-format            = '[[ $symbol( $version) ](fg:black bg:green)]($style)'
-style             = "bg:green"
-symbol            = ""
-
-[php]
-format = '[[ $symbol( $version) ](fg:black bg:green)]($style)'
-style  = "bg:green"
-symbol = ""
-
-[java]
-format = '[[ $symbol( $version) ](fg:black bg:green)]($style)'
-style  = "bg:green"
-symbol = " "
-
-[kotlin]
-format = '[[ $symbol( $version) ](fg:black bg:green)]($style)'
-style  = "bg:green"
-symbol = ""
-
-[haskell]
-format = '[[ $symbol( $version) ](fg:black bg:green)]($style)'
-style  = "bg:green"
-symbol = ""
+# =============================================================================
+#  Python (uv's interpreters and virtualenvs)
+# =============================================================================
 
 [python]
-pyenv_version_name = true
 detect_extensions  = ["py"]
 detect_files       = [".python-version", "requirements.txt", "pyproject.toml",
-                      "setup.py", "setup.cfg", "Pipfile", "tox.ini"]
+                      "uv.lock", "setup.py", "setup.cfg", "Pipfile", "tox.ini"]
 detect_folders     = [".venv", "venv", ".tox"]
 format             = '[[ $symbol( $version)(\(#$virtualenv\)) ](fg:black bg:green)]($style)'
 style              = "bg:green"
@@ -259,6 +206,19 @@ disabled    = false
 format      = '[[  $time ](fg:black bg:purple)]($style)'
 style       = "bg:purple"
 time_format = "%R"
+
+# Background jobs, after the bar
+[jobs]
+format = '[ $symbol$number]($style)'
+style  = "fg:cyan"
+symbol = "󰜎 "
+
+# The last command's exit code, when it failed
+[status]
+disabled = false
+format   = '[$symbol$status]($style) '
+style    = "fg:red"
+symbol   = "✘ "
 
 [line_break]
 disabled = false

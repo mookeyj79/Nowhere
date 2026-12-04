@@ -37,6 +37,17 @@ unset _dump _recent
 
 # Tab opens a selectable menu (Tab/Shift+Tab cycle it; bindings in 10-line-editor.zsh).
 zstyle ':completion:*' menu select
+# Case-insensitive, and a partial word matches at - _ . boundaries (f-b -> foo-bar)
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*' 'l:|=* r:|=*'
+# Grouped and headed by kind, colored like ls, with . and .. offered
+zstyle ':completion:*' group-name ''
+zstyle ':completion:*:descriptions' format '%F{yellow}-- %d --%f'
+zstyle ':completion:*' list-colors ''
+zstyle ':completion:*' special-dirs true
+# Slow completers (apt, dpkg) cache their lists
+zstyle ':completion:*' use-cache yes
+zstyle ':completion:*' cache-path $NOWHERE_CACHE_DIR/zcompcache
+setopt COMPLETE_IN_WORD ALWAYS_TO_END
 
 # --- Carapace, then the native completers (which override it) -------------------------
 #  Each generated script is cached by nowhere_cached_init (00-environment.zsh).

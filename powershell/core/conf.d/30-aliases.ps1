@@ -26,6 +26,10 @@ if (Test-NowhereTool git) {
     function gcmsg { git commit -m @args }
     function gca   { git commit -v --amend @args }
     function gco   { git checkout @args }
+    function gsw   { git switch @args }
+    function gswc  { git switch -c @args }
+    function grs   { git restore @args }
+    function grst  { git restore --staged @args }
     function gcb   { git checkout -b @args }
     function gcm   { git checkout main @args }
     function gd    { git diff @args }
@@ -40,6 +44,11 @@ if (Test-NowhereTool git) {
     function gloga { git log --oneline --decorate --graph --all @args }
     function grb   { git rebase @args }
     function grbi  { git rebase -i @args }
+    function grbc  { git rebase --continue @args }
+    function grba  { git rebase --abort @args }
+    function gcp   { git cherry-pick @args }
+    function grv   { git remote -v @args }
+    function glo   { git log --oneline --decorate @args }
     function gsta  { git stash push @args }
     function gstp  { git stash pop @args }
 }

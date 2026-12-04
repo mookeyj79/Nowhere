@@ -20,6 +20,9 @@
 #  manifest has no binary or checksum for gives '-' for url and sha256. No
 #  field is ever empty, so a tab IFS reads every line field for field.
 #
+#  A tool with "gui": true (VS Code) is left out unless the machine has a
+#  desktop (NOWHERE_GUI=1 or 0 overrides the check).
+#
 #  aptrepo fields are resolved for --distro and --codename (default: read from
 #  /etc/os-release, or NOWHERE_OS_RELEASE): Ubuntu and Mint publish as ubuntu
 #  and UBUNTU_CODENAME, Debian and LMDE as debian and DEBIAN_CODENAME or
@@ -70,12 +73,23 @@ done
 DEV=false
 [ "$ROLE" = devbox ] && DEV=true
 
-# shellcheck disable=SC2016  # $dev, $arch, $role, $distro, $codename are jq variables
-jq -r --argjson dev "$DEV" --arg arch "$ARCH" --arg role "$ROLE" --arg distro "$DISTRO" --arg codename "$CODENAME" '
+# A tool marked "gui" (VS Code) is planned only on a machine with a desktop:
+# a graphical session now, or systemd booting to graphical.target.
+# NOWHERE_GUI=1 or 0 decides instead (the tests set it).
+GUI=false
+case "${NOWHERE_GUI:-}" in
+    1) GUI=true ;;
+    0) ;;
+    *) if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] ||
+          [ "$(systemctl get-default 2> /dev/null || true)" = graphical.target ]; then GUI=true; fi ;;
+esac
+
+# shellcheck disable=SC2016  # $dev, $gui, $arch, $role, $distro, $codename are jq variables
+jq -r --argjson dev "$DEV" --argjson gui "$GUI" --arg arch "$ARCH" --arg role "$ROLE" --arg distro "$DISTRO" --arg codename "$CODENAME" '
     def fill($v; $a): gsub("\\{version\\}"; $v) | gsub("\\{arch\\}"; $a);
     def repofill($v): gsub("\\{version\\}"; $v) | gsub("\\{distro\\}"; $distro) | gsub("\\{codename\\}"; $codename);
     def known: $distro != "-" and $codename != "-";
-    (.tools[] | select(.layer == "core" or ($dev and .layer == "dev")) |
+    (.tools[] | select(.layer == "core" or ($dev and .layer == "dev")) | select($gui or (.gui | not)) |
         (select(.aptRepo | not) | .packages.apt // empty | ["apt", .]),
         (select(.aptRepo and .packages.apt) | .aptRepo as $r | ($r.version // "-") as $v |
             ["aptrepo", .name, .packages.apt,
