@@ -22,21 +22,21 @@ BeforeAll {
 
 Describe 'Resolve-UpdateSteps' {
     It 'a bare update on a devbox runs every step, in order' {
-        Resolve-UpdateSteps -Role devbox | Should -Be @('Windows', 'Winget', 'Store', 'Tools', 'WSL', 'DiskCleanup')
+        Resolve-UpdateSteps -Role devbox | Should -Be @('Windows', 'Winget', 'Store', 'Tools', 'WSL', 'Modules', 'DiskCleanup')
     }
     It 'a bare update on a user machine runs every step but WSL' {
-        Resolve-UpdateSteps -Role user | Should -Be @('Windows', 'Winget', 'Store', 'Tools', 'DiskCleanup')
+        Resolve-UpdateSteps -Role user | Should -Be @('Windows', 'Winget', 'Store', 'Tools', 'Modules', 'DiskCleanup')
     }
-    It 'a bare update on a server runs Windows Update, winget and Tools' {
-        Resolve-UpdateSteps -Role server -HaveWinget $true -HaveStore $false | Should -Be @('Windows', 'Winget', 'Tools')
+    It 'a bare update on a server runs Windows Update, winget, Tools and Modules' {
+        Resolve-UpdateSteps -Role server -HaveWinget $true -HaveStore $false | Should -Be @('Windows', 'Winget', 'Tools', 'Modules')
     }
     It 'a server without winget skips the winget step' {
-        Resolve-UpdateSteps -Role server -HaveWinget $false -HaveStore $false | Should -Be @('Windows', 'Tools')
+        Resolve-UpdateSteps -Role server -HaveWinget $false -HaveStore $false | Should -Be @('Windows', 'Tools', 'Modules')
     }
     It 'a bare update runs Store only when the Microsoft Store is installed' {
-        Resolve-UpdateSteps -Role devbox -HaveStore $false | Should -Be @('Windows', 'Winget', 'Tools', 'WSL', 'DiskCleanup')
-        Resolve-UpdateSteps -Role user -HaveStore $false | Should -Be @('Windows', 'Winget', 'Tools', 'DiskCleanup')
-        Resolve-UpdateSteps -Role server -HaveStore $true | Should -Be @('Windows', 'Winget', 'Store', 'Tools')
+        Resolve-UpdateSteps -Role devbox -HaveStore $false | Should -Be @('Windows', 'Winget', 'Tools', 'WSL', 'Modules', 'DiskCleanup')
+        Resolve-UpdateSteps -Role user -HaveStore $false | Should -Be @('Windows', 'Winget', 'Tools', 'Modules', 'DiskCleanup')
+        Resolve-UpdateSteps -Role server -HaveStore $true | Should -Be @('Windows', 'Winget', 'Store', 'Tools', 'Modules')
     }
     It 'explicit switches pick exactly those steps on any role' {
         Resolve-UpdateSteps -Role server -Requested 'WSL' | Should -Be @('WSL')
@@ -130,5 +130,38 @@ Describe 'Invoke-NowhereToolsUpdate' {
     It 'a devbox gets no server-only uv tools' {
         Invoke-NowhereToolsUpdate -Role devbox -RepoRoot $script:Fx 6> $null
         (Get-Content (Join-Path $script:UvDir 'uv.log')) -join "`n" | Should -Not -Match 'server-motd'
+    }
+}
+
+Describe 'Invoke-NowhereUpdateModules' {
+    BeforeEach {
+        $script:Mods = Join-Path ([IO.Path]::GetTempPath()) ('nowhere-mods-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $script:Mods | Out-Null
+        $mod = { param($name, $body) Set-Content (Join-Path $script:Mods "$name.ps1") $body }
+        & $mod 'Alpha' "Write-Output 'alpha noise'; exit 0"
+        & $mod 'Bravo' 'exit 100'
+        & $mod 'Charlie' 'exit 101'
+        Set-Content (Join-Path $script:Mods 'notes.txt') 'not a module'
+    }
+    AfterEach { Remove-Item $script:Mods -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'reports each module by its exit code, in name order, hiding its output' {
+        $out = (Invoke-NowhereUpdateModules -Dir $script:Mods 6>&1 | Where-Object { $_ -isnot [bool] }) -join ''
+        $out | Should -Be '[*] Updating Alpha...done.[*] Updating Bravo...Already latest.[*] Updating Charlie...Not installed.'
+    }
+    It 'returns true when no module failed' {
+        Invoke-NowhereUpdateModules -Dir $script:Mods 6> $null | Should -BeTrue
+    }
+    It 'shows a failed module''s output, runs the rest and returns false' {
+        Set-Content (Join-Path $script:Mods 'Able.ps1') "Write-Output 'download refused'; exit 2"
+        $all = @(Invoke-NowhereUpdateModules -Dir $script:Mods 6>&1)
+        $all[-1] | Should -BeFalse
+        $text = ($all | Where-Object { $_ -isnot [bool] }) -join ''
+        $text | Should -Match 'Updating Able\.\.\.failed \(exit 2\)\.\s*download refused'
+        $text | Should -Match 'Updating Charlie\.\.\.Not installed\.'
+    }
+    It 'does nothing without a module folder' {
+        $all = @(Invoke-NowhereUpdateModules -Dir (Join-Path $script:Mods 'absent') 6>&1)
+        $all | Should -Be @($true)
     }
 }

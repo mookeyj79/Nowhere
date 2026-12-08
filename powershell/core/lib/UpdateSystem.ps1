@@ -6,9 +6,9 @@
 #
 #    Resolve-UpdateSteps -Role -Requested -HaveWinget -HaveStore
 #      which steps a run performs, in order: Windows, Winget, Store, Tools,
-#      WSL, DiskCleanup. Nothing requested means every step on a devbox; on a
+#      WSL, Modules, DiskCleanup. Nothing requested means every step on a devbox; on a
 #      user machine every step but WSL (a family computer has no distro to
-#      update; -WSL still runs it); on a server, Windows Update and Tools,
+#      update; -WSL still runs it); on a server, Windows Update, Tools and Modules,
 #      plus Winget when winget exists (WSL is not a server feature and
 #      cleanmgr needs Desktop Experience). On every role a bare run has Store
 #      only when the Microsoft Store app is installed (servers and LTSC
@@ -26,9 +26,17 @@
 #
 #    Invoke-NowhereToolsUpdate -Role -RepoRoot
 #      the Tools step: uv self update and uv python upgrade, then the pins (bootstrap/lib/Sync-Pins.ps1).
+#
+#    Invoke-NowhereUpdateModules -Dir
+#      the Modules step: each .ps1 in ~/.config/nowhere/update.d, in name
+#      order, in its own pwsh. One module is one tool, named by its file name.
+#      It checks for a newer version itself and answers with its exit code:
+#      0 updated, 100 already the latest, 101 not installed, anything else
+#      failed. Its output is shown only when it fails. Returns $false when a
+#      module failed.
 # =============================================================================
 
-$script:UpdateStepOrder = 'Windows', 'Winget', 'Store', 'Tools', 'WSL', 'DiskCleanup'
+$script:UpdateStepOrder = 'Windows', 'Winget', 'Store', 'Tools', 'WSL', 'Modules', 'DiskCleanup'
 
 function Resolve-UpdateSteps {
     param(
@@ -38,7 +46,7 @@ function Resolve-UpdateSteps {
         [bool]$HaveStore = $true
     )
     if ($Requested.Count) { return @($script:UpdateStepOrder | Where-Object { $_ -in $Requested }) }
-    $want = if ($Role -eq 'server') { @('Windows', 'Tools') + @(if ($HaveWinget) { 'Winget' }) }
+    $want = if ($Role -eq 'server') { @('Windows', 'Tools', 'Modules') + @(if ($HaveWinget) { 'Winget' }) }
             elseif ($Role -eq 'user') { @($script:UpdateStepOrder | Where-Object { $_ -ne 'WSL' }) }
             else { $script:UpdateStepOrder }
     $want = @($want | Where-Object { $_ -ne 'Store' }) + @(if ($HaveStore) { 'Store' })
@@ -99,4 +107,29 @@ function Invoke-NowhereToolsUpdate {
         Write-Host 'uv not found, skipping uv self update (run bootstrap)'
     }
     & (Join-Path $RepoRoot 'bootstrap/lib/Sync-Pins.ps1') -Role $Role -RepoRoot $RepoRoot
+}
+
+$script:UpdateModuleLatest = 100
+$script:UpdateModuleAbsent = 101
+
+function Invoke-NowhereUpdateModules {
+    param([string]$Dir = (Join-Path $HOME '.config/nowhere/update.d'))
+    if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return $true }
+    $pwsh = (Get-Process -Id $PID).Path
+    $ok = $true
+    foreach ($mod in Get-ChildItem -LiteralPath $Dir -Filter '*.ps1' -File | Sort-Object Name) {
+        Write-Host -ForegroundColor Green -NoNewline '[*]'
+        Write-Host -NoNewline " Updating $($mod.BaseName)..."
+        $out = & $pwsh -NoProfile -NonInteractive -File $mod.FullName 2>&1 | ForEach-Object { "$_" }
+        $rc = $LASTEXITCODE
+        if ($rc -eq 0) { Write-Host 'done.' }
+        elseif ($rc -eq $script:UpdateModuleLatest) { Write-Host 'Already latest.' }
+        elseif ($rc -eq $script:UpdateModuleAbsent) { Write-Host 'Not installed.' }
+        else {
+            Write-Host "failed (exit $rc)."
+            $out | ForEach-Object { Write-Host "    $_" }
+            $ok = $false
+        }
+    }
+    $ok
 }

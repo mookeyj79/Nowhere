@@ -44,6 +44,10 @@ _Avoid_: required tools, hint list
 The per-machine file, kept outside the repo, holding values that differ on one machine, such as paths, a WSL distro or a token. Never committed; the repo ships only an `.example` of it.
 _Avoid_: local config, env file
 
+**Update module**:
+One file in `~/.config/nowhere/update.d/` that keeps one of a machine's own tools current, which `update` runs after its own steps. It checks for a newer version itself and answers with its exit code. Nowhere ships none.
+_Avoid_: update hook, plugin, extra
+
 **Default colors**:
 How Nowhere looks with no theme applied: every color is one of the terminal's sixteen, by name, so the shell follows whatever scheme the terminal has. What bootstrap gives and what the theme script returns to.
 _Avoid_: no theme, stock colors, base theme
@@ -89,5 +93,6 @@ _Avoid_: banner script, motd profile
 - A **role** is one of six; it decides which layers load (**core** always, **dev layer** on a DevBox only) and whether the **Server MOTD** shows.
 - **Bootstrap** installs from a **manifest**, writes the **stub** and seeds the **local override**; the stub sets the role.
 - The **install plan** is read from the **manifests** for a **role**; **pins** apply it, from bootstrap and from `update`.
+- `update` runs the machine's **update modules** after the **pins**.
 - The **parity list** is how the shells are proven to agree on **core**.
 - The **theme script** applies one **theme** at a time by writing the **theme file** from each tool's **port**, or its **fallback** where there is no port; with none applied, a machine has the **default colors**.

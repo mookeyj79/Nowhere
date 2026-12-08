@@ -149,3 +149,38 @@ scenario_update_idempotent() {
     after=$(git -C "$(plugin_dir zsh-autosuggestions)" rev-parse HEAD)
     assert_eq "$BS_CODE" 0 "$BS_OUT"; assert_eq "$after" "$before"
 }
+# update modules in the sandbox home: name, exit code, and what it prints
+add_module() {
+    local dir=$BS_HOME/.config/nowhere/update.d
+    mkdir -p "$dir"
+    printf '#!/bin/sh\necho "%s"\nexit %s\n' "$3" "$2" > "$dir/$1"
+    chmod +x "$dir/$1"
+}
+scenario_update_modules() {
+    new_update_sandbox
+    add_module Alpha 0 'alpha noise'
+    add_module Bravo.sh 100 'bravo noise'
+    add_module Charlie 101 ''
+    printf 'shared helpers\n' > "$BS_HOME/.config/nowhere/update.d/lib.sh"
+    run_update
+    assert_eq "$BS_CODE" 0 "$BS_OUT"
+    assert_eq "$(grep '^\[\*\]' <<< "$BS_OUT")" '[*] Updating Alpha...done.
+[*] Updating Bravo...Already latest.
+[*] Updating Charlie...Not installed.'
+    assert_no_match "$BS_OUT" 'noise|lib'
+}
+scenario_update_modules_fail() {
+    new_update_sandbox
+    add_module Able 2 'download refused'
+    add_module Bravo 100 ''
+    run_update
+    [ "$BS_CODE" -ne 0 ] || fail "a failed module should fail update: $BS_OUT"
+    assert_line "$BS_OUT" '[*] Updating Able...failed (exit 2).'
+    assert_line "$BS_OUT" '    download refused'
+    assert_line "$BS_OUT" '[*] Updating Bravo...Already latest.'
+}
+scenario_update_modules_none() {
+    new_update_sandbox; run_update
+    assert_eq "$BS_CODE" 0 "$BS_OUT"
+    assert_no_match "$BS_OUT" 'update modules|\[\*\]'
+}
