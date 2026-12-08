@@ -4,6 +4,7 @@ param(
     [switch]$Winget,
     [switch]$Store,
     [switch]$WSL,
+    [switch]$Modules,
     [switch]$DiskCleanup,
     [switch]$Tools
 )
@@ -133,6 +134,16 @@ if ('WSL' -in $steps) {
     wsl --update
     wsl.exe --user root -- bash -lc "apt update && apt upgrade -y"
     Write-Host -NoNewline "`n"
+}
+
+if ('Modules' -in $steps) {
+    $moduleDir = Join-Path $HOME '.config/nowhere/update.d'
+    if (Get-ChildItem -LiteralPath $moduleDir -Filter '*.ps1' -File -ErrorAction SilentlyContinue) {
+        Write-Host -ForegroundColor Green -NoNewline "[*]"
+        Write-Host " Running update modules..."
+        if (-not (Invoke-NowhereUpdateModules -Dir $moduleDir)) { Write-Warning 'An update module failed' }
+        Write-Host -NoNewline "`n"
+    }
 }
 
 if ('DiskCleanup' -in $steps) {

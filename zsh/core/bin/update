@@ -15,7 +15,9 @@
 #       on a server) and zsh plugins moved to their pins, installed if missing;
 #       never floats past a pin
 #    5. uv self update, then uv python upgrade (skipped when uv is not on PATH)
-#    6. disk cleanup: packages nothing needs any more (apt autoremove --purge)
+#    6. update modules: each executable in ~/.config/nowhere/update.d, one
+#       line per module (see update_modules below)
+#    7. disk cleanup: packages nothing needs any more (apt autoremove --purge)
 #       and apt's download cache, unused Flatpak runtimes, the disabled
 #       revisions snap keeps of each snap, and uv's cache of unused entries.
 #       Logs, Downloads and the Trash are never touched.
@@ -83,7 +85,44 @@ update_uv() {
     uv python upgrade || warn "uv python upgrade failed"
 }
 
-# --- 6. Disk cleanup -------------------------------------------------------------------
+# --- 6. Update modules ---------------------------------------------------------------
+# A machine's own tools that apt, Flatpak and the pins don't reach. Each module
+# is one executable in ~/.config/nowhere/update.d, run in name order, as the
+# user (it calls sudo itself when it needs to), with no arguments. Its file
+# name, less a .sh extension, is the name shown. It checks for a newer version
+# itself and answers with its exit code:
+#   0 updated   100 already the latest   101 not installed   anything else failed
+# Its output is shown only when it fails. Files that aren't executable are
+# skipped, so a module folder can hold a shared library next to its modules.
+UPDATE_MODULE_LATEST=100
+UPDATE_MODULE_ABSENT=101
+update_modules() {
+    local dir=$HOME/.config/nowhere/update.d mod name log rc header=0 mark='[*]'
+    [ -d "$dir" ] || return 0
+    [ -t 1 ] && mark=$'\e[32m[*]\e[0m'
+    for mod in "$dir"/*; do
+        { [ -f "$mod" ] && [ -x "$mod" ]; } || continue
+        [ "$header" -eq 1 ] || { step "update modules"; header=1; }
+        name=$(basename "$mod" .sh)
+        printf '%s Updating %s...' "$mark" "$name"
+        log=$(mktemp)
+        rc=0
+        "$mod" < /dev/null > "$log" 2>&1 || rc=$?
+        case $rc in
+            0) echo "done." ;;
+            "$UPDATE_MODULE_LATEST") echo "Already latest." ;;
+            "$UPDATE_MODULE_ABSENT") echo "Not installed." ;;
+            *)
+                echo "failed (exit $rc)."
+                sed 's/^/    /' "$log"
+                FAILED=1
+                ;;
+        esac
+        rm -f "$log"
+    done
+}
+
+# --- 7. Disk cleanup -------------------------------------------------------------------
 clean_disk() {
     step "cleaning disk"
     if command -v apt-get > /dev/null 2>&1; then
@@ -111,6 +150,7 @@ update_flatpak
 update_snap
 update_pins
 update_uv
+update_modules
 clean_disk
 
 if [ "$FAILED" -eq 0 ]; then step "update complete"; else echo "update: finished with errors" >&2; fi
