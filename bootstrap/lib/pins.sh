@@ -3,7 +3,8 @@
 #  pins.sh <devbox|user|server> [--strict]
 #
 #  Brings a Linux machine to the pins in its plan (plan.sh):
-#    release   binaries at their pinned version and sha256, into ~/.local/bin
+#    release   binaries at their pinned version and sha256, into ~/.local/bin,
+#              with their file capabilities (bandwhich's) via sudo setcap
 #    python    uv's Python at the pinned minor version, as the default python
 #              and python3 (links in ~/.local/bin)
 #    uvtool    uv tools at their pinned spec, machine-wide
@@ -49,26 +50,44 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 # --- release binaries -----------------------------------------------------------
-# Skipped when the installed binary already reports the pinned version.
+# Skipped when the installed binary already reports the pinned version. The
+# capabilities are checked either way: a replaced binary (a new pin, or one
+# put back) has lost them.
 pin_release() {
-    local name=$1 version=$2 url=$3 want=$4 archive=$5 member=$6 vargs=$7 have got
+    local name=$1 version=$2 vargs=$7 caps=$8 have
     # shellcheck disable=SC2086  # versionArgs is a space-separated argument list
     have=$("$BIN_DIR/$name" $vargs 2>&1 || true)
-    if printf '%s\n' "$have" | grep -qE "(^|[^0-9.])${version//./\.}([^0-9.]|\$)"; then return 0; fi
-    [ "$url" != - ] || { fail "no pinned $name release binary for $(uname -m)"; return; }
+    if ! printf '%s\n' "$have" | grep -qE "(^|[^0-9.])${version//./\.}([^0-9.]|\$)"; then
+        fetch_release "$@" || return
+    fi
+    [ "$caps" = - ] || pin_caps "$name" "$caps"
+}
+fetch_release() {
+    local name=$1 version=$2 url=$3 want=$4 archive=$5 member=$6 got
+    [ "$url" != - ] || { fail "no pinned $name release binary for $(uname -m)"; return 1; }
     step "installing $name $version (release binary)"
     mkdir -p "$TMP/$name"
-    curl -fsSL -o "$TMP/$name.$archive" "$url" || { fail "download failed: $url"; return; }
+    curl -fsSL -o "$TMP/$name.$archive" "$url" || { fail "download failed: $url"; return 1; }
     got=$(sha256sum "$TMP/$name.$archive" | cut -d' ' -f1)
-    [ "$got" = "$want" ] || { fail "checksum mismatch for $name (expected $want, got $got)"; return; }
+    [ "$got" = "$want" ] || { fail "checksum mismatch for $name (expected $want, got $got)"; return 1; }
     case "$archive" in
-        none) { mkdir -p "$TMP/$name/$(dirname "$member")" && mv "$TMP/$name.$archive" "$TMP/$name/$member"; } || { fail "cannot stage $name binary"; return; } ;;
-        tar.gz) tar -xzf "$TMP/$name.$archive" -C "$TMP/$name" "$member" || { fail "cannot extract $member from $name archive"; return; } ;;
-        zip) unzip -oq "$TMP/$name.$archive" "$member" -d "$TMP/$name" || { fail "cannot extract $member from $name archive"; return; } ;;
-        *) fail "unknown archive type $archive for $name"; return ;;
+        none) { mkdir -p "$TMP/$name/$(dirname "$member")" && mv "$TMP/$name.$archive" "$TMP/$name/$member"; } || { fail "cannot stage $name binary"; return 1; } ;;
+        tar.gz) tar -xzf "$TMP/$name.$archive" -C "$TMP/$name" "$member" || { fail "cannot extract $member from $name archive"; return 1; } ;;
+        zip) unzip -oq "$TMP/$name.$archive" "$member" -d "$TMP/$name" || { fail "cannot extract $member from $name archive"; return 1; } ;;
+        *) fail "unknown archive type $archive for $name"; return 1 ;;
     esac
     mkdir -p "$BIN_DIR"
-    install -m 755 "$TMP/$name/$member" "$BIN_DIR/$name" || fail "cannot install $name into $BIN_DIR"
+    install -m 755 "$TMP/$name/$member" "$BIN_DIR/$name" || { fail "cannot install $name into $BIN_DIR"; return 1; }
+}
+# pin_caps <name> <caps>: grant the capabilities when the binary lacks them
+# (setcap -v checks without root). Run as the user, the tool then sees what it
+# needs without sudo, whose secure_path would not find ~/.local/bin anyway.
+pin_caps() {
+    local name=$1 caps=$2 setcap
+    setcap=$(PATH="$PATH:/usr/sbin:/sbin" command -v setcap) || { fail "setcap not found, so $name cannot get its capabilities (install libcap2-bin)"; return; }
+    "$setcap" -v "$caps" "$BIN_DIR/$name" > /dev/null 2>&1 && return 0
+    step "granting $name its capabilities ($caps)"
+    $SUDO "$setcap" "$caps" "$BIN_DIR/$name" || fail "setcap failed for $name"
 }
 
 # --- uv tools -------------------------------------------------------------------
@@ -125,9 +144,9 @@ PLAN=$(bash "$HERE/plan.sh" "$ROLE") || { fail "cannot read the install plan"; e
 HAVE_GIT=true
 command -v git > /dev/null 2>&1 || HAVE_GIT=false
 
-while IFS=$'\t' read -r kind a b c d e f g; do
+while IFS=$'\t' read -r kind a b c d e f g h; do
     case "$kind" in
-        release) pin_release "$a" "$b" "$c" "$d" "$e" "$f" "$g" ;;
+        release) pin_release "$a" "$b" "$c" "$d" "$e" "$f" "$g" "$h" ;;
         python) pin_python "$a" ;;
         uvtool) pin_uvtool "$a" "$b" ;;
         plugin)

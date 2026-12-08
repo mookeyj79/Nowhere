@@ -24,7 +24,11 @@ plan_fixture() {
                    "sha256": { "x64": "ccc" } } },
     { "name": "bare",    "layer": "dev",  "packages": {},
       "release": { "version": "7.8.9", "url": "https://x/bare-{version}.{arch}", "archive": "none",
-                   "sha256": { "x64": "ddd" } } }
+                   "sha256": { "x64": "ddd" } } },
+    { "name": "capped",  "layer": "core", "packages": {},
+      "release": { "version": "0.1.0", "url": "https://x/capped-{arch}.tar.gz", "caps": "cap_net_raw+ep",
+                   "sha256": { "x64": "eee" } } },
+    { "name": "gputool", "layer": "core", "gpu": true, "packages": { "apt": "gpu-tool" } }
   ],
   "python": "3.12",
   "uvTools": [
@@ -53,16 +57,18 @@ scenario_plan_release() {
     local d out; d=$(plan_fixture)
     out=$(plan devbox --arch x64 --tools "$d/tools.json" --plugins "$d/plugins.json")
     # defaults: tar.gz, member = tool name, versionArgs = version; {arch} as given
-    assert_line "$out" "$(printf 'release\tplain\t1.2.3\thttps://x/plain-1.2.3-x64.tar.gz\taaa\ttar.gz\tplain\tversion')"
+    assert_line "$out" "$(printf 'release\tplain\t1.2.3\thttps://x/plain-1.2.3-x64.tar.gz\taaa\ttar.gz\tplain\tversion\t-')"
     # arch map, zip, templated member, versionArgs with a space
-    assert_line "$out" "$(printf 'release\tfancy\t4.5.6\thttps://x/fancy_4.5.6_amd64.zip\tccc\tzip\tfancy-amd64/fancy\tversion --short')"
+    assert_line "$out" "$(printf 'release\tfancy\t4.5.6\thttps://x/fancy_4.5.6_amd64.zip\tccc\tzip\tfancy-amd64/fancy\tversion --short\t-')"
     # a bare binary download: archive none
-    assert_line "$out" "$(printf 'release\tbare\t7.8.9\thttps://x/bare-7.8.9.x64\tddd\tnone\tbare\tversion')"
+    assert_line "$out" "$(printf 'release\tbare\t7.8.9\thttps://x/bare-7.8.9.x64\tddd\tnone\tbare\tversion\t-')"
+    # caps: the file capabilities setcap grants, as written
+    assert_line "$out" "$(printf 'release\tcapped\t0.1.0\thttps://x/capped-x64.tar.gz\teee\ttar.gz\tcapped\tversion\tcap_net_raw+ep')"
     # an arch with no checksum, or an unknown arch, gives '-' for url and sha256
     out=$(plan devbox --arch arm64 --tools "$d/tools.json" --plugins "$d/plugins.json")
-    assert_line "$out" "$(printf 'release\tfancy\t4.5.6\t-\t-\tzip\tfancy-arm64/fancy\tversion --short')"
+    assert_line "$out" "$(printf 'release\tfancy\t4.5.6\t-\t-\tzip\tfancy-arm64/fancy\tversion --short\t-')"
     out=$(plan devbox --arch - --tools "$d/tools.json" --plugins "$d/plugins.json")
-    assert_line "$out" "$(printf 'release\tplain\t1.2.3\t-\t-\ttar.gz\tplain\tversion')"
+    assert_line "$out" "$(printf 'release\tplain\t1.2.3\t-\t-\ttar.gz\tplain\tversion\t-')"
 }
 scenario_plan_uvtools() {
     local d out; d=$(plan_fixture)
@@ -131,4 +137,15 @@ scenario_plan_gui() {
     local out; out=$(NOWHERE_GUI=0 plan devbox --distro debian --codename trixie)
     ! grep -q $'\tcode\t' <<< "$out" || fail "code planned without a desktop"
     assert_match "$out" $'^aptrepo\tgh\t'
+}
+
+scenario_plan_gpu() {
+    local d out; d=$(plan_fixture)
+    assert_line "$(NOWHERE_GPU=1 plan server --tools "$d/tools.json" --plugins "$d/plugins.json")" "$(printf 'apt\tgpu-tool')"
+    out=$(NOWHERE_GPU=0 plan server --tools "$d/tools.json" --plugins "$d/plugins.json")
+    assert_no_line "$out" "$(printf 'apt\tgpu-tool')"
+    assert_line "$out" "$(printf 'apt\tapt-core')"
+    # the shipped manifest: nvtop is the GPU tool, on every role
+    assert_line "$(NOWHERE_GPU=1 plan server)" "$(printf 'apt\tnvtop')"
+    assert_no_match "$(NOWHERE_GPU=0 plan devbox)" $'\tnvtop$'
 }

@@ -12,6 +12,8 @@ REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # The install plan counts a desktop by default, so it doesn't hang on the host
 # (VS Code is planned only with one); scenarios set NOWHERE_GUI=0 to test without.
 export NOWHERE_GUI=${NOWHERE_GUI:-1}
+# Likewise a GPU (nvtop is planned only with one); NOWHERE_GPU=0 tests without.
+export NOWHERE_GPU=${NOWHERE_GPU:-1}
 ZSH_BIN=$(command -v zsh || true)
 # shared/core-tools.txt as a space list: SESSION_TOOLS for "every core tool present"
 CORE_TOOLS=$(grep -v '^#' "$REPO_ROOT/shared/core-tools.txt" | tr '\n' ' ')
@@ -163,6 +165,18 @@ SH
     printf '#!/bin/sh\necho "$2:x:1000:1000::/home/$2:$(cat "$FAKE_BIN/loginshell")"\n' > "$BS_BIN/getent"
     echo /bin/bash > "$BS_BIN/loginshell"
     chmod +x "$BS_BIN/chsh" "$BS_BIN/getent"
+    # Fake setcap: caps.txt holds "<file> <caps> <mtime>" per grant, so a file
+    # replaced since (a new mtime) has lost them, as on a real filesystem.
+    # setcap.log has the grants only, not the -v checks.
+    cat > "$BS_BIN/setcap" << 'EOF'
+#!/bin/sh
+if [ "$1" = -v ]; then
+    grep -qxF "$3 $2 $(stat -c %y "$3" 2> /dev/null)" "$FAKE_BIN/caps.txt" 2> /dev/null; exit
+fi
+echo "setcap $*" >> "$FAKE_BIN/setcap.log"
+echo "$2 $1 $(stat -c %y "$2")" >> "$FAKE_BIN/caps.txt"
+EOF
+    chmod +x "$BS_BIN/setcap"
     # Fake curl: a fake archive per release tool (matched by tool name in the URL),
     # a tiny script for the uv installer.
     cat > "$BS_BIN/curl" << 'EOF'
@@ -357,7 +371,7 @@ bs_run() {
     local script=$1; shift
     BS_CODE=0
     BS_OUT=$(env -i HOME="$BS_HOME" PATH="$BS_BIN:$(host_bin)" FAKE_BIN="$BS_BIN" GIT_CONFIG_NOSYSTEM=1 \
-        NOWHERE_ROLE="${BS_ROLE:-server}" NOWHERE_GUI="$NOWHERE_GUI" \
+        NOWHERE_ROLE="${BS_ROLE:-server}" NOWHERE_GUI="$NOWHERE_GUI" NOWHERE_GPU="$NOWHERE_GPU" \
         NOWHERE_MOTD_DIR="$BS_MOTD_DIR" NOWHERE_MOTD_CONFIG_DIR="$BS_MOTD_CONF" \
         NOWHERE_UVTOOL_DIR="$BS_UVTOOL_DIR" NOWHERE_UVTOOL_BIN_DIR="$BS_UVTOOL_BIN" \
         NOWHERE_APT_DIR="$BS_APT_DIR" NOWHERE_OS_RELEASE="$BS_OS_RELEASE" \

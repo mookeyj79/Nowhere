@@ -36,8 +36,9 @@ boot-hooks|both|Bootstrap.Tests: git hooks|core.hooksPath set
 boot-idempotent|both|Bootstrap.Tests: idempotence|second run changes nothing
 boot-gitleaks-release|zsh|n/a (winget carries gitleaks)|pinned gitleaks release binary installed once
 boot-gitleaks-badsum|zsh|n/a|checksum mismatch aborts and installs nothing
-boot-release-core|zsh|n/a (winget carries them)|starship, carapace, gitleaks, eza and hexyl come from pinned releases, each downloaded once
+boot-release-core|zsh|n/a (winget carries them)|starship, carapace, gitleaks, eza, hexyl and bandwhich come from pinned releases, each downloaded once
 boot-release-dev|zsh|n/a (winget carries them)|devbox adds helm, tofu, sops and age (with age-keygen) from pinned releases; server does not
+boot-release-caps|zsh|n/a (bandwhich is Linux only)|bandwhich is granted its capabilities (setcap, with libcap2-bin) once, and again when a new pin replaces it
 boot-linux-routes|zsh|n/a|every core and dev tool has an apt, release or installer route on Linux; every vendor repository is pinned
 boot-plugins-pinned|zsh|n/a (pinned modules instead)|plugins cloned at pinned SHAs; drift corrected
 core-eza-aliases|zsh|n/a (parity list: guard-eza-*)|ls ll la lt llt exist only with eza

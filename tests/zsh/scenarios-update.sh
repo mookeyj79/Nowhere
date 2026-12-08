@@ -123,6 +123,17 @@ scenario_update_release_missing() {
     assert_eq "$(bs_log curl.log | grep -c gitleaks)" 1 'gitleaks not downloaded once'
     assert_eq "$(bs_log curl.log | grep -c starship)" 0 'starship downloaded though at its pin'
 }
+scenario_update_release_caps() {
+    new_update_sandbox
+    rm -f "$BS_BIN/setcap.log"
+    run_update
+    assert_eq "$BS_CODE" 0 "$BS_OUT"
+    assert_empty "$(bs_log setcap.log)" 'capabilities granted though bandwhich kept them'
+    rm -f "$BS_HOME/.local/bin/bandwhich"
+    run_update
+    assert_eq "$BS_CODE" 0 "$BS_OUT"
+    assert_match "$(bs_log setcap.log)" '^setcap cap_[a-z_,]+\+ep .*/\.local/bin/bandwhich$'
+}
 scenario_update_continues() {
     new_update_sandbox
     printf '#!/bin/sh\nexit 1\n' > "$BS_BIN/apt-get"
