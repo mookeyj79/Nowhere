@@ -41,6 +41,7 @@ boot-release-dev|zsh|n/a (winget carries them)|devbox adds helm, tofu, sops and 
 boot-release-caps|zsh|n/a (bandwhich is Linux only)|bandwhich is granted its capabilities (setcap, with libcap2-bin) once, and again when a new pin replaces it
 boot-linux-routes|zsh|n/a|every core and dev tool has an apt, release or installer route on Linux; every vendor repository is pinned
 boot-plugins-pinned|zsh|n/a (pinned modules instead)|plugins cloned at pinned SHAs; drift corrected
+core-duf-ansi|both|Profile.Tests: duf / runs with the ansi theme|duf runs with --theme ansi, so it draws in the terminal's sixteen colors
 core-eza-aliases|zsh|n/a (parity list: guard-eza-*)|ls ll la lt llt exist only with eza
 core-git-aliases|zsh|30-aliases.ps1: git aliases|every g* alias present with the PowerShell flags
 core-dot-up|zsh|n/a (parity list: core-up1 to core-up4)|.. through ..... go up

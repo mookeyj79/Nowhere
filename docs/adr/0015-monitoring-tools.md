@@ -26,7 +26,13 @@ nvtop 3 reads NVIDIA, AMD and Intel GPUs, so one tool covers every vendor, but i
 
 None of the five gets settings (ADR 0012): their defaults are right.
 
-None of them is themed either. s-tui, bandwhich and nvtop draw only in the terminal's sixteen colors, so they already follow the terminal. duf and gdu are added to ADR 0013's "Still out":
+None of them is themed by the theme script. s-tui, bandwhich and nvtop draw only in the terminal's sixteen colors, so they already follow the terminal.
 
-- **duf** has fixed dark and light palettes and an `ansi` one, chosen only by a `--theme` flag. There is no file or variable to give it a theme's colors.
-- **gdu** reads its colors from the `style` section of `~/.gdu.yaml`, a file the owner may already have, and has no variable to point it at another. Theming it would mean a new fallback and one more file outside `~/.config/nowhere` that the script edits in place, which is more than its header, footer and row colors are worth for now.
+**duf** picks between fixed dark and light truecolor palettes by the background, and has an `ansi` palette of the terminal's sixteen. Only the `--theme` flag chooses it: there is no file or variable. Both shells therefore wrap `duf` to run `duf --theme ansi` (an alias in zsh; a function calling the application in PowerShell), so it follows the terminal like the rest. Debian's duf 0.8.1 already has the `ansi` palette. A `--theme` given on the command line comes later and wins.
+
+**gdu** stays out, added to ADR 0013's "Still out". Its table colors are tview's built-in truecolor (a blue title, a gray selection), overridden only by the `style` section of a config file. Every way in is someone else's file:
+
+- `~/.config/gdu/gdu.yaml` or `~/.gdu.yaml` are the owner's. A Nowhere block in them can't sit beside an owner's own `style:` (YAML refuses a repeated key), and `gdu --write-config` rewrites the file, dropping any marker.
+- `--config-file` points gdu at another file, but only one: a wrapper using it would hide the owner's own gdu settings.
+
+A theme would only change its header, footer and selected row, which is not worth either cost.

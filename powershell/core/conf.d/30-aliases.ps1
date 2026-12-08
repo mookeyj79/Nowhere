@@ -1,6 +1,6 @@
 # =============================================================================
 #  30-aliases.ps1
-#  One-liner wrappers for eza and git, navigation, which. One-liners only,
+#  One-liner wrappers for eza, git and duf, navigation, which. One-liners only,
 #  each group guarded by tool presence; anything with logic lives in
 #  35-helpers. PS aliases can't pass arguments, so functions are used.
 # =============================================================================
@@ -51,6 +51,11 @@ if (Test-NowhereTool git) {
     function glo   { git log --oneline --decorate @args }
     function gsta  { git stash push @args }
     function gstp  { git stash pop @args }
+}
+
+# --- duf: the terminal's sixteen colors, not its own fixed palettes (ADR 0015)
+if (Test-NowhereTool duf) {
+    function duf { & (Get-Command duf -CommandType Application -TotalCount 1) --theme ansi @args }
 }
 
 # --- Navigation -------------------------------------------------------------

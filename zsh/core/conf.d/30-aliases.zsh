@@ -58,6 +58,9 @@ if nowhere_tool eza; then
     alias llt='eza -l --tree --icons --level=2 --git'
 fi
 
+# --- duf: the terminal's sixteen colors, not its own fixed palettes (ADR 0015) ---
+nowhere_tool duf && alias duf='duf --theme ansi'
+
 # --- Debian names -----------------------------------------------------------------
 #  apt installs bat as batcat and fd as fdfind; keep the upstream names working.
 nowhere_tool bat || { nowhere_tool batcat && alias bat='batcat'; }
