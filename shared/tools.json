@@ -28,6 +28,7 @@
     { "name": "nvtop",    "layer": "core", "gpu": true, "packages": { "apt": "nvtop" } },
     { "name": "gitleaks", "layer": "core", "packages": { "winget": "Gitleaks.Gitleaks" },
       "release": { "version": "8.30.1", "url": "https://github.com/gitleaks/gitleaks/releases/download/v{version}/gitleaks_{version}_linux_{arch}.tar.gz", "sha256": { "x64": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb", "arm64": "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080" } } },
+    { "name": "dos2unix", "layer": "core", "packages": { "winget": "waterlan.dos2unix", "apt": "dos2unix" } },
     { "name": "zsh", "layer": "core", "packages": { "apt": "zsh" } },
     { "name": "screen", "layer": "core", "packages": { "apt": "screen" } },
 
@@ -56,6 +57,7 @@
   "python": "3.14",
   "uvTools": [
     { "name": "server-motd", "source": "git+https://github.com/mookeyj79/Server-MOTD@6de531da320f93007e1994b133847550b116106b", "roles": ["server"] },
-    { "name": "ansible-core", "version": "2.22.1", "roles": ["devbox"], "platforms": ["linux"] }
+    { "name": "ansible-core", "version": "2.22.1", "roles": ["devbox"], "platforms": ["linux"] },
+    { "name": "prek", "version": "0.6.1", "roles": ["devbox"] }
   ]
 }

@@ -101,6 +101,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `copypath` puts the current directory on the clipboard, locally and over SSH.
 - [ ] DevBox and User with a desktop: FiraCode Nerd Font is installed (Windows: Settings > Fonts; Linux: `fc-list | grep FiraCode`), and Windows Terminal, GNOME Terminal or Xfce Terminal and VS Code's editor and terminal use it after a restart (VS Code shows ligatures, such as `=>` drawn as one glyph), with the prompt's icons drawn. A terminal whose font you had set keeps it. Servers get no font.
 - [ ] Linux DevBox without a desktop: VS Code is not installed. With one, it is, along with the extensions in `shared/config/vscode-extensions.txt` (WSL on Windows only) and the settings in `shared/config/vscode-settings.json`; renaming an HTML opening tag renames its closing tag.
+- [ ] Any role: `dos2unix --version` runs. Any DevBox: `prek --version` shows the prek pin from `tools.json`.
 - [ ] Linux DevBox (and the WSL distro of a Windows DevBox): `ansible --version` shows the ansible-core pin from `tools.json`, and `pwsh --version` prints PowerShell 7 (on x64, and arm64 Debian; Ubuntu arm64 has none).
 
 ## Cross-role feel check
