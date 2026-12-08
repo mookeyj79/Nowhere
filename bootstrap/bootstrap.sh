@@ -7,15 +7,18 @@
 #
 #    0. prerequisites (jq, curl, ca-certificates, unzip) via apt
 #    1. apt packages from the install plan (lib/plan.sh: shared/tools.json,
-#       core always, dev on devbox), then the tools that come from a vendor's
+#       core always, dev on devbox; nvtop only with a GPU; libcap2-bin for
+#       setcap), then the tools that come from a vendor's
 #       apt repository (kubectl, docker, gh, and code on a desktop), each repository added
 #       with its sha256-pinned signing key
 #    2. uv via Astral's official installer, only when not on PATH
 #    3. pins (lib/pins.sh --strict): pinned release binaries (starship,
-#       carapace, gitleaks, eza, hexyl, and on a devbox helm, tofu) into
-#       ~/.local/bin, sha256-checked; uv's Python at the pinned minor
-#       version as the default python and python3; on a server, server-motd
-#       as a system-wide uv tool; zsh plugins at their pinned SHAs
+#       carapace, gitleaks, eza, hexyl, bandwhich, and on a devbox helm, tofu,
+#       sops, age) into ~/.local/bin, sha256-checked, bandwhich with the
+#       capabilities it needs to see traffic (sudo setcap); uv's Python at
+#       the pinned minor version as the default python and python3; on a
+#       server, server-motd as a system-wide uv tool; zsh plugins at their
+#       pinned SHAs
 #    4. server only: server-motd config seeded (no overwrite, 600) and the
 #       root-owned update-motd.d hook
 #    5. ~/.zshrc stub (a different existing stub is backed up), then the tool
@@ -81,6 +84,8 @@ planned() { awk -F'\t' -v k="$1" '$1 == k { print $2 }' <<< "$PLAN"; }
 
 # --- 1. apt packages ------------------------------------------------------------
 mapfile -t APT_IDS < <(planned apt)
+# setcap, for a release binary that carries capabilities (bandwhich)
+awk -F'\t' '$1 == "release" && $9 != "-" { found = 1 } END { exit !found }' <<< "$PLAN" && APT_IDS+=(libcap2-bin)
 apt_ensure "${APT_IDS[@]}"
 
 # --- 1b. Vendor apt repositories --------------------------------------------------

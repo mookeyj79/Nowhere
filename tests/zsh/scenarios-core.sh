@@ -16,6 +16,11 @@ scenario_core_eza_aliases() {
     session server "$KIND_PROBE"'; k ls; k ll'
     assert_empty "$ERR"; assert_line "$OUT" ls=none; assert_line "$OUT" ll=none
 }
+scenario_core_duf_ansi() {
+    reset_session; SESSION_TOOLS="duf"
+    session server 'eval "duf /"'   # eval: the alias exists only after the profile loads
+    assert_empty "$ERR"; assert_line "$OUT" 'duf --theme ansi /'
+}
 scenario_core_git_aliases() {
     reset_session; SESSION_TOOLS="git"
     local names='g gst gss ga gaa gc gcmsg gca gco gcb gcm gd gds gp gpf gl gf gb gbd glog gloga grb grbi gsta gstp'

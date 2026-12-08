@@ -11,17 +11,20 @@
 #    apt       <package>
 #    aptrepo   <tool> <package> <key-url> <key-sha256> <uris> <suites> <components> <replaces>
 #    installer <tool> <installer>                 (uv: astral)
-#    release   <tool> <version> <url> <sha256> <archive> <member> <versionArgs>
+#    release   <tool> <version> <url> <sha256> <archive> <member> <versionArgs> <caps>
 #    python    <minor version>                    (uv's default python, every role)
 #    uvtool    <tool> <spec>                      (name==version or name @ source)
 #    plugin    <name> <repo> <sha>
 #
 #  Release fields are resolved for --arch (default: this machine). An arch the
-#  manifest has no binary or checksum for gives '-' for url and sha256. No
+#  manifest has no binary or checksum for gives '-' for url and sha256; caps
+#  (file capabilities for setcap, bandwhich's) is '-' when there are none. No
 #  field is ever empty, so a tab IFS reads every line field for field.
 #
 #  A tool with "gui": true (VS Code) is left out unless the machine has a
-#  desktop (NOWHERE_GUI=1 or 0 overrides the check).
+#  desktop (NOWHERE_GUI=1 or 0 overrides the check). A tool with "gpu": true
+#  (nvtop) is left out unless the machine has an NVIDIA, AMD or Intel GPU
+#  (NOWHERE_GPU=1 or 0 overrides the check).
 #
 #  aptrepo fields are resolved for --distro and --codename (default: read from
 #  /etc/os-release, or NOWHERE_OS_RELEASE): Ubuntu and Mint publish as ubuntu
@@ -84,12 +87,25 @@ case "${NOWHERE_GUI:-}" in
           [ "$(systemctl get-default 2> /dev/null || true)" = graphical.target ]; then GUI=true; fi ;;
 esac
 
-# shellcheck disable=SC2016  # $dev, $gui, $arch, $role, $distro, $codename are jq variables
-jq -r --argjson dev "$DEV" --argjson gui "$GUI" --arg arch "$ARCH" --arg role "$ROLE" --arg distro "$DISTRO" --arg codename "$CODENAME" '
+# A tool marked "gpu" (nvtop) is planned only on a machine with a GPU it can
+# read: a DRM card whose PCI vendor is NVIDIA, AMD or Intel (a VM's virtual
+# display adapter is none of these). NOWHERE_GPU=1 or 0 decides instead.
+GPU=false
+case "${NOWHERE_GPU:-}" in
+    1) GPU=true ;;
+    0) ;;
+    *) for v in /sys/class/drm/card*/device/vendor; do
+           [ -r "$v" ] || continue
+           case "$(cat "$v")" in 0x10de | 0x1002 | 0x8086) GPU=true; break ;; esac
+       done ;;
+esac
+
+# shellcheck disable=SC2016  # $dev, $gui, $gpu, $arch, $role, $distro, $codename are jq variables
+jq -r --argjson dev "$DEV" --argjson gui "$GUI" --argjson gpu "$GPU" --arg arch "$ARCH" --arg role "$ROLE" --arg distro "$DISTRO" --arg codename "$CODENAME" '
     def fill($v; $a): gsub("\\{version\\}"; $v) | gsub("\\{arch\\}"; $a);
     def repofill($v): gsub("\\{version\\}"; $v) | gsub("\\{distro\\}"; $distro) | gsub("\\{codename\\}"; $codename);
     def known: $distro != "-" and $codename != "-";
-    (.tools[] | select(.layer == "core" or ($dev and .layer == "dev")) | select($gui or (.gui | not)) |
+    (.tools[] | select(.layer == "core" or ($dev and .layer == "dev")) | select($gui or (.gui | not)) | select($gpu or (.gpu | not)) |
         (select(.aptRepo | not) | .packages.apt // empty | ["apt", .]),
         (select(.aptRepo and .packages.apt) | select((.aptRepo.noArch[$distro] // []) | index($arch) | not) |
             .aptRepo as $r | ($r.version // "-") as $v |
@@ -108,7 +124,8 @@ jq -r --argjson dev "$DEV" --argjson gui "$GUI" --arg arch "$ARCH" --arg role "$
              $sum,
              ($r.archive // "tar.gz"),
              (($r.member // $n) | fill($r.version; $a)),
-             ($r.versionArgs // "version")])),
+             ($r.versionArgs // "version"),
+             ($r.caps // "-")])),
     (.python // empty | ["python", .]),
     (.uvTools[]? | select(.roles | index($role)) | select((.platforms // ["linux"]) | index("linux")) |
         ["uvtool", .name, (if .source then "\(.name) @ \(.source)" else "\(.name)==\(.version)" end)])

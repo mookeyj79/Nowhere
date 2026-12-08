@@ -85,6 +85,14 @@ Describe 'line editor keys' {
     It 'Esc Esc toggles sudo in front of the line' { $script:Keys | Should -Contain 'Escape,Escape=SudoToggle' }
 }
 
+Describe 'duf' {
+    It 'runs with the ansi theme' {
+        $r = Invoke-NowhereSession -Role server -Tools duf -Probe 'duf /'
+        $r.Errors | Should -BeNullOrEmpty
+        $r.Output | Should -Contain 'duf --theme ansi /'
+    }
+}
+
 Describe 'extract and copypath' {
     It 'extract unpacks a zip into the current directory' {
         $probe = @'

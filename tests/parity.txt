@@ -57,6 +57,7 @@ guard-git-grbc|both|server|git|-|cmd|grbc|present
 guard-git-grba|both|server|git|-|cmd|grba|present
 guard-git-glo|both|server|git|-|cmd|glo|present
 guard-git-gsw-absent|both|server|-|-|cmd|gsw|absent
+guard-duf-absent|both|server|-|-|cmd|duf|absent
 guard-eza-present|both|server|eza|-|cmd|ll|present
 guard-eza-la|both|server|eza|-|cmd|la|present
 guard-eza-lt|both|server|eza|-|cmd|lt|present

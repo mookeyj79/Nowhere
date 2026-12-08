@@ -228,14 +228,14 @@ scenario_boot_release_core() {
     new_bootstrap_sandbox
     run_bootstrap server; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
     local t ver
-    for t in starship carapace gitleaks eza hexyl; do
+    for t in starship carapace gitleaks eza hexyl bandwhich; do
         ver=$(jq -r --arg n "$t" '.tools[] | select(.name == $n) | .release.version' "$BS_CLONE/shared/tools.json")
         [ -x "$BS_HOME/.local/bin/$t" ] || fail "$t not installed"
         assert_match "$("$BS_HOME/.local/bin/$t" --version)" "$t $ver"
     done
     assert_no_file "$BS_HOME/.local/bin/helm"
     run_bootstrap server; assert_eq "$BS_CODE" 0 "rerun failed: $BS_OUT"
-    for t in starship carapace gitleaks eza hexyl; do
+    for t in starship carapace gitleaks eza hexyl bandwhich; do
         assert_eq "$(bs_log curl.log | grep -c "$t")" 1 "$t downloaded twice"
     done
 }
@@ -248,6 +248,24 @@ scenario_boot_release_dev() {
         assert_match "$("$BS_HOME/.local/bin/$t" version)" "^$t "
     done
     [ ! -e "$BS_HOME/.local/bin/terraform" ] || fail 'terraform installed (OpenTofu only)'
+}
+scenario_boot_release_caps() {
+    # bandwhich gets its capabilities once, and again only when it is replaced
+    new_bootstrap_sandbox
+    local bin=$BS_HOME/.local/bin/bandwhich caps
+    caps=$(jq -r '.tools[] | select(.name == "bandwhich") | .release.caps' "$BS_CLONE/shared/tools.json")
+    assert_match "$caps" '^cap_[a-z_,]+\+ep$'
+    run_bootstrap server; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    assert_eq "$(bs_log setcap.log)" "setcap $caps $bin"
+    assert_line "$(bs_log installed.txt)" libcap2-bin
+    run_bootstrap server; assert_eq "$BS_CODE" 0 "rerun failed: $BS_OUT"
+    assert_eq "$(bs_log setcap.log | wc -l)" 1 'capabilities granted again'
+    # a new pin replaces the binary (the fake archive still prints the old
+    # version, which is all this needs): it is granted them again
+    jq '(.tools[] | select(.name == "bandwhich") | .release.version) = "0.99.0"' \
+        "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
+    run_bootstrap server; assert_eq "$BS_CODE" 0 "repin run failed: $BS_OUT"
+    assert_eq "$(bs_log setcap.log | wc -l)" 2 'replaced binary not granted its capabilities'
 }
 scenario_boot_linux_routes() {
     local m=$REPO_ROOT/shared/tools.json miss

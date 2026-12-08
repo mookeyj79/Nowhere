@@ -10,3 +10,4 @@ update-continues|zsh|n/a|a failed step does not stop the rest; exit is non-zero
 update-idempotent|zsh|n/a|second run changes nothing
 update-uvtool-repin|zsh|UpdateSystem.Tests: Invoke-NowhereToolsUpdate / runs uv self update|a moved uv tool pin (server-motd) is reinstalled by update, once
 update-release-missing|zsh|n/a|a missing release binary is reinstalled; binaries at their pin are not downloaded
+update-release-caps|zsh|n/a (bandwhich is Linux only)|a release binary update puts back is granted its capabilities again
