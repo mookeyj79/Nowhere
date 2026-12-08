@@ -21,13 +21,13 @@ My personal shell environment: one setup that feels the same on every machine I 
 
 The same commands in both shells, on every role:
 
-- **Prompt and tools:** a Starship prompt, zoxide, fzf, eza, bat, ripgrep, fd, less, hexyl, btop, nvim, nano, carapace completions, and syntax highlighting with autosuggestions.
+- **Prompt and tools:** a Starship prompt, zoxide, fzf, eza, bat, ripgrep, fd, less, hexyl, btop, nvim, nano, dos2unix, carapace completions, and syntax highlighting with autosuggestions.
 - **Monitoring:** duf (disk space, in the terminal's colors) and gdu (disk usage), and on Linux s-tui (CPU clocks, temperatures, power and a stress test), bandwhich (bandwidth per process and connection, without sudo) and, on a machine with a GPU, nvtop (GPU load, memory and processes; NVIDIA, AMD and Intel).
 - **Profile commands:** `reload`, `editp` (open the clone in `EDITOR`), `aliases [pattern]`, `update` and `theme` (see [Colors and themes](#colors-and-themes)).
 - **Navigation:** `goto <bookmark>` (`goto` alone lists them; add your own in the local override), `mkcd <dir>`, and `..` up to `.....`.
 - **Helpers:** `gcl` (git clone and cd), a curl-backed `wget` where the real one is missing, and git and eza aliases such as `gst`, `gco`, `glog`, `ll`, `la` and `lt`, each only when its tool is installed.
 - **Python virtualenvs (uv-backed):** `mkvirtualenv`, `workon`, `lsvirtualenv`, `rmvirtualenv`, `cdvirtualenv`, `seedvenv`, `pipinstall` and `activate` for project-local `.venv` folders.
-- **DevBox only:** gh, sops and age, PowerShell 7 on Linux, plus kubectl, helm, docker compose and OpenTofu aliases (`kgp`, `dcup`, `topl`, ...), each guarded by its tool. A Linux DevBox gets Ansible (`ansible-core`, a pinned uv tool); PowerShell runs `ansible`, `ansible-playbook` and the other Ansible commands through WSL, so bootstrap the WSL distro as a Linux DevBox too.
+- **DevBox only:** gh, sops and age, PowerShell 7 on Linux, plus kubectl, helm, docker compose and OpenTofu aliases (`kgp`, `dcup`, `topl`, ...), each guarded by its tool. Every DevBox gets prek (git hooks from `.pre-commit-config.yaml`, a pinned uv tool), and a Linux DevBox gets Ansible (`ansible-core`, also a pinned uv tool); PowerShell runs `ansible`, `ansible-playbook` and the other Ansible commands through WSL, so bootstrap the WSL distro as a Linux DevBox too.
 
 ## Roles
 
