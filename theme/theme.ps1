@@ -22,7 +22,8 @@
 #  in shared/config/gitconfig. Outside ~/.config/nowhere it touches only btop
 #  (themes/nowhere.theme and the color_theme key of btop.conf: btop4win keeps
 #  both next to its binary, btop on Linux in ~/.config/btop), carapace
-#  (styles.json, only while it has none of its own), and with --editors
+#  (styles.json, only while it has none of its own), k9s (skins/nowhere.yaml,
+#  picked by K9S_SKIN, never config.yaml), and with --editors
 #  nvim (plugin/nowhere-theme.lua, under %LOCALAPPDATA%\nvim on Windows) and nano
 #  (a marked block in ~/.nanorc); 'default' undoes each. Bootstrap and update
 #  never run it.
@@ -47,6 +48,9 @@ $Xdg       = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path
 $NvimFile  = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'nvim/plugin/nowhere-theme.lua' } else { Join-Path $Xdg 'nvim/plugin/nowhere-theme.lua' }
 $Nanorc    = Join-Path $HOME '.nanorc'
 $CarapaceFile = Join-Path $(if ($IsWindows) { $env:APPDATA } else { $Xdg }) 'carapace/styles.json'
+# k9s's config directory: K9S_CONFIG_DIR, else XDG_CONFIG_HOME, else %LOCALAPPDATA% on Windows.
+$K9sDir    = if ($env:K9S_CONFIG_DIR) { $env:K9S_CONFIG_DIR } elseif ($env:XDG_CONFIG_HOME) { Join-Path $env:XDG_CONFIG_HOME 'k9s' } elseif ($IsWindows) { Join-Path $env:LOCALAPPDATA 'k9s' } else { Join-Path $HOME '.config/k9s' }
+$K9sSkin   = Join-Path $K9sDir 'skins/nowhere.yaml'
 $Marker    = '# nowhere-theme:'
 $NanoBegin = '# >>> nowhere theme >>>'
 $NanoEnd   = '# <<< nowhere theme <<<'
@@ -317,6 +321,15 @@ function Build-Theme([string]$Name, [bool]$Editors, [string]$Dir) {
         Write-Text (Join-Path $Dir 'carapace.json') $text; $script:Ported.Add('carapace')
     } else { Write-Text (Join-Path $Dir 'carapace.json') (Format-Template 'carapace.json' $colors); $script:Fell.Add('carapace') }
 
+    # k9s: a skin, put in its skins directory after the swap and picked by K9S_SKIN.
+    $f = Get-PortPath $t k9s
+    if ($f) {
+        $text = Read-Text $f
+        if ($text -notmatch '(?m)^k9s:') { Stop-Theme 'the k9s port is not a k9s skin' }
+        Write-Text (Join-Path $Dir 'k9s.yaml') $text; $script:Ported.Add('k9s')
+    } else { Write-Text (Join-Path $Dir 'k9s.yaml') (Format-Template 'k9s.yaml' $colors); $script:Fell.Add('k9s') }
+    $tf.Add((Format-Env K9S_SKIN nowhere))
+
     # PSReadLine: always the fallback.
     $tf.Add('Set-PSReadLineOption -Colors @{')
     foreach ($p in Get-Pairs (Format-Template 'psreadline.txt' $colors)) { $tf.Add("    $($p[0]) = $(Format-Value $p[1] -Escapes)") }
@@ -420,6 +433,28 @@ function Restore-Carapace([string]$Was) {
     $dir = Split-Path $CarapaceFile -Parent
     if ((Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir -Force }
 }
+# k9s: skins/nowhere.yaml in its config directory, marked on its first line.
+# One the script did not write is left alone.
+function Test-K9sOurs {
+    if (-not (Test-Path -LiteralPath $K9sSkin)) { return $false }
+    $first = Get-Content -LiteralPath $K9sSkin -TotalCount 1
+    [bool]($first -and $first.StartsWith("$Marker "))
+}
+function Set-K9s([string]$Name) {
+    if (-not (Test-Tool k9s)) { return }
+    if ((Test-Path -LiteralPath $K9sSkin) -and -not (Test-K9sOurs)) {
+        "theme: left $K9sSkin alone: the theme script did not write it"
+        return
+    }
+    Write-Text $K9sSkin ("$Marker $Name" + $LF + (Read-Text (Join-Path $ThemeDir 'k9s.yaml')))
+}
+function Remove-K9s {
+    if (-not (Test-K9sOurs)) { return }
+    Remove-Item -LiteralPath $K9sSkin -Force
+    foreach ($dir in (Split-Path $K9sSkin -Parent), $K9sDir) {
+        if ((Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir -Force }
+    }
+}
 function Remove-NanoBlock {
     if (-not (Test-Path -LiteralPath $Nanorc)) { return }
     $skip = $false
@@ -486,6 +521,7 @@ function Invoke-Apply([string]$Name, [bool]$Editors, [bool]$Force) {
 
     Set-Btop
     Set-Carapace
+    Set-K9s $Name
     if ($Editors) { Set-Editors $Name } else { Remove-NvimFile; Remove-NanoBlock }
 
     "theme: applied $Name."
@@ -498,6 +534,7 @@ function Invoke-Apply([string]$Name, [bool]$Editors, [bool]$Force) {
 function Invoke-Default {
     Restore-Btop (Get-State btop)
     Restore-Carapace (Get-State carapace)
+    Remove-K9s
     Remove-NvimFile; Remove-NanoBlock
     if (Test-Path -LiteralPath $ThemeDir) { Remove-Item -LiteralPath $ThemeDir -Recurse -Force }
     if (Test-Ours) { Remove-Item -LiteralPath $ThemeFile -Force }

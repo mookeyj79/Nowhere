@@ -10,9 +10,14 @@ ADR 0005 limited the theme script to the shell, the prompt and the tools around 
 | gh | `GLAMOUR_STYLE`, a Markdown style for gh's pager |
 | Docker | `BUILDKIT_COLORS`, the colors of `docker build`'s progress output |
 | carapace | its `styles.json` (`~/.config/carapace` on Linux, `%APPDATA%\carapace` on Windows), written only while carapace has none of its own; `default` removes the one it wrote |
+| k9s | `skins/nowhere.yaml` in k9s's config directory (`K9S_CONFIG_DIR`, else `$XDG_CONFIG_HOME/k9s`, else `~/.config/k9s` on Linux and `%LOCALAPPDATA%\k9s` on Windows), picked by `K9S_SKIN`; `default` removes it |
 | zsh's completion list | `zstyle ':completion:*' list-colors`, always the fallback, colored by file kind as eza colors them |
 
 carapace has no variable for its styles file, so it becomes the fourth file outside `~/.config/nowhere` the script writes, after `btop.conf`, `.nanorc` and nvim's plugin file. Unlike those three, a `styles.json` the owner wrote is never touched: the script says so and leaves carapace on it.
+
+## k9s
+
+k9s (a DevBox tool) reads a skin only from its own skins directory, by name, chosen by `k9s.ui.skin` in `config.yaml`, by a context's own config, or by the `K9S_SKIN` variable, which wins over both (k9s 0.50.8 and later). The script takes the variable route, as carapace's precedent asks: it writes its skin as `nowhere.yaml` beside the owner's skins and sets `K9S_SKIN=nowhere` in the theme file, so `config.yaml` and the context configs are never touched. Like `BAT_THEME` over bat's config, the theme wins over the owner's skin while it is applied; `default` gives it back. The skin's first line is the theme file's marker, so a `nowhere.yaml` the owner wrote is left alone by apply and by `default`. The theme's own k9s port is used where it has one (Inglenook, Catppuccin); the rest get Nowhere's fallback skin, filled from the terminal colors.
 
 ## Still out
 

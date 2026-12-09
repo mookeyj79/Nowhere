@@ -22,7 +22,8 @@
 #  (sourced by profile.zsh). git reads theme/gitconfig through the include in
 #  shared/config/gitconfig. Outside ~/.config/nowhere it touches only btop
 #  (themes/nowhere.theme and the color_theme key of btop.conf), carapace
-#  (styles.json, only while it has none of its own), and with
+#  (styles.json, only while it has none of its own), k9s (skins/nowhere.yaml,
+#  picked by K9S_SKIN, never config.yaml), and with
 #  --editors nvim (plugin/nowhere-theme.lua) and nano (a marked block in
 #  ~/.nanorc); 'default' undoes each. Bootstrap and update never run it.
 #
@@ -46,6 +47,7 @@ btop_dir=$xdg/btop
 nvim_file=$xdg/nvim/plugin/nowhere-theme.lua
 nanorc=$HOME/.nanorc
 carapace_file=$xdg/carapace/styles.json
+k9s_skin=${K9S_CONFIG_DIR:-$xdg/k9s}/skins/nowhere.yaml
 marker='# nowhere-theme:'
 nano_begin='# >>> nowhere theme >>>'
 nano_end='# <<< nowhere theme <<<'
@@ -319,6 +321,15 @@ build() {
         cp "$f" "$dir/carapace.json"; PORTED+=(carapace)
     else fill "$fallback/carapace.json" > "$dir/carapace.json"; FALLBACK+=(carapace); fi
 
+    # k9s: a skin, put in its skins directory after the swap and picked by K9S_SKIN.
+    f=$(port_file "$t" k9s)
+    if [ -n "$f" ]; then
+        tr -d '\r' < "$f" > "$dir/k9s.yaml"
+        grep -q '^k9s:' "$dir/k9s.yaml" || die "the k9s port is not a k9s skin"
+        PORTED+=(k9s)
+    else fill "$fallback/k9s.yaml" > "$dir/k9s.yaml"; FALLBACK+=(k9s); fi
+    env_line K9S_SKIN nowhere >> "$tf"
+
     # zsh-syntax-highlighting and zsh-autosuggestions: always the fallback.
     fill "$fallback/zsh-highlight.txt" > "$tmp/zsh-highlight.txt"
     while IFS='=' read -r key val; do
@@ -418,6 +429,28 @@ carapace_restore() { # <recorded state>
     rm -f "$carapace_file"
     rmdir "$(dirname "$carapace_file")" 2> /dev/null || true
 }
+# k9s: skins/nowhere.yaml in its config directory, marked on its first line.
+# One the script did not write is left alone.
+k9s_ours() {
+    local first=""
+    [ -f "$k9s_skin" ] || return 1
+    IFS= read -r first < "$k9s_skin" || true
+    case "$first" in "$marker "*) return 0 ;; *) return 1 ;; esac
+}
+k9s_apply() { # <name>
+    have k9s || return 0
+    if [ -f "$k9s_skin" ] && ! k9s_ours; then
+        echo "theme: left $k9s_skin alone: the theme script did not write it"
+        return 0
+    fi
+    mkdir -p "$(dirname "$k9s_skin")"
+    { echo "$marker $1"; cat "$theme_dir/k9s.yaml"; } > "$k9s_skin"
+}
+k9s_remove() {
+    k9s_ours || return 0
+    rm -f "$k9s_skin"
+    rmdir "$(dirname "$k9s_skin")" "$(dirname "$(dirname "$k9s_skin")")" 2> /dev/null || true
+}
 nano_remove() {
     [ -f "$nanorc" ] || return 0
     awk -v b="$nano_begin" -v e="$nano_end" '$0 == b { skip = 1; next } $0 == e { skip = 0; next } !skip' "$nanorc" > "$nanorc.nowhere"
@@ -480,6 +513,7 @@ apply() { # <name> <editors 0|1> <force 0|1>
 
     btop_apply
     carapace_apply
+    k9s_apply "$name"
     if [ "$editors" = 1 ]; then editors_apply "$name"; else nvim_remove; nano_remove; fi
 
     echo "theme: applied $name."
@@ -492,6 +526,7 @@ apply() { # <name> <editors 0|1> <force 0|1>
 to_default() {
     btop_restore "$(state_get btop)"
     carapace_restore "$(state_get carapace)"
+    k9s_remove
     nvim_remove; nano_remove
     rm -rf "$theme_dir"
     if ours; then rm -f "$theme_file"

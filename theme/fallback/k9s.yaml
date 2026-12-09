@@ -1,0 +1,118 @@
+# Nowhere's k9s fallback skin, filled from the theme's terminal colors.
+k9s:
+  body:
+    fgColor: '{{fg}}'
+    bgColor: '{{bg}}'
+    logoColor: '{{c5}}'
+    logoColorMsg: '{{fg}}'
+    logoColorInfo: '{{c4}}'
+    logoColorWarn: '{{c3}}'
+    logoColorError: '{{c1}}'
+  prompt:
+    fgColor: '{{fg}}'
+    bgColor: '{{bg}}'
+    suggestColor: '{{c8}}'
+    border:
+      command: '{{c3}}'
+      default: '{{c4}}'
+  help:
+    fgColor: '{{fg}}'
+    bgColor: '{{bg}}'
+    sectionColor: '{{c2}}'
+    keyColor: '{{c4}}'
+    numKeyColor: '{{c5}}'
+  frame:
+    title:
+      fgColor: '{{c6}}'
+      bgColor: '{{bg}}'
+      highlightColor: '{{c5}}'
+      counterColor: '{{c3}}'
+      filterColor: '{{c2}}'
+    border:
+      fgColor: '{{c8}}'
+      focusColor: '{{c4}}'
+    menu:
+      fgColor: '{{fg}}'
+      keyColor: '{{c4}}'
+      numKeyColor: '{{c5}}'
+    crumbs:
+      fgColor: '{{bg}}'
+      bgColor: '{{c4}}'
+      activeColor: '{{c6}}'
+    status:
+      newColor: '{{c4}}'
+      modifyColor: '{{c5}}'
+      addColor: '{{c2}}'
+      pendingColor: '{{c3}}'
+      errorColor: '{{c1}}'
+      highlightColor: '{{c6}}'
+      killColor: '{{c1}}'
+      completedColor: '{{c8}}'
+  info:
+    fgColor: '{{c3}}'
+    sectionColor: '{{fg}}'
+    cpuColor: '{{c2}}'
+    memColor: '{{c2}}'
+    k9sRevColor: '{{c5}}'
+  views:
+    table:
+      fgColor: '{{fg}}'
+      bgColor: '{{bg}}'
+      cursorFgColor: '{{bg}}'
+      cursorBgColor: '{{c4}}'
+      markColor: '{{c3}}'
+      header:
+        fgColor: '{{c3}}'
+        bgColor: '{{bg}}'
+        sorterColor: '{{c6}}'
+        selectedSortColumnColor: '{{fg}}'
+    xray:
+      fgColor: '{{fg}}'
+      bgColor: '{{bg}}'
+      cursorColor: '{{c4}}'
+      cursorTextColor: '{{bg}}'
+      graphicColor: '{{c5}}'
+    charts:
+      bgColor: '{{bg}}'
+      chartBgColor: '{{bg}}'
+      dialBgColor: '{{bg}}'
+      focusFgColor: '{{bg}}'
+      focusBgColor: '{{c4}}'
+      defaultDialColors:
+        - '{{c2}}'
+        - '{{c1}}'
+      defaultChartColors:
+        - '{{c2}}'
+        - '{{c1}}'
+      resourceColors:
+        cpu:
+          - '{{c5}}'
+          - '{{c4}}'
+        mem:
+          - '{{c3}}'
+          - '{{c6}}'
+    yaml:
+      keyColor: '{{c4}}'
+      valueColor: '{{fg}}'
+      colonColor: '{{c8}}'
+    picker:
+      mainColor: '{{fg}}'
+      focusColor: '{{c4}}'
+      shortcutColor: '{{c5}}'
+    logs:
+      fgColor: '{{fg}}'
+      bgColor: '{{bg}}'
+      indicator:
+        fgColor: '{{c4}}'
+        bgColor: '{{bg}}'
+        toggleOnColor: '{{c2}}'
+        toggleOffColor: '{{c8}}'
+  dialog:
+    fgColor: '{{fg}}'
+    bgColor: '{{bg}}'
+    buttonFgColor: '{{bg}}'
+    buttonBgColor: '{{c8}}'
+    buttonFocusFgColor: '{{bg}}'
+    buttonFocusBgColor: '{{c4}}'
+    labelFgColor: '{{c3}}'
+    fieldFgColor: '{{fg}}'

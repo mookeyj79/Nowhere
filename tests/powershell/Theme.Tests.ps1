@@ -14,7 +14,7 @@ BeforeAll {
     $script:Esc = [string][char]27
 
     # A throwaway HOME, the fixture tarballs and manifest, and shims: btop, nvim,
-    # nano and carapace only exist; bat logs its cache build and makes the target.
+    # nano, carapace and k9s only exist; bat logs its cache build and makes the target.
     function New-ThemeSandbox {
         $sb = Join-Path ([IO.Path]::GetTempPath()) ('nowhere-theme-test-' + [guid]::NewGuid().ToString('N'))
         $s = [pscustomobject]@{
@@ -24,6 +24,7 @@ BeforeAll {
         $s | Add-Member Cfg (Join-Path $s.Home '.config/nowhere')
         $s | Add-Member BtopDir $(if ($IsWindows) { $s.Bin } else { Join-Path $s.Home '.config/btop' })
         $s | Add-Member CarapaceFile $(if ($IsWindows) { Join-Path $s.Home 'AppData/Roaming/carapace/styles.json' } else { Join-Path $s.Home '.config/carapace/styles.json' })
+        $s | Add-Member K9sSkin (Join-Path $s.Home '.config/k9s/skins/nowhere.yaml')
         $s | Add-Member NvimFile $(if ($IsWindows) { Join-Path $s.Home 'AppData/Local/nvim/plugin/nowhere-theme.lua' } else { Join-Path $s.Home '.config/nvim/plugin/nowhere-theme.lua' })
         $null = New-Item -ItemType Directory -Force -Path $s.Cfg, $s.Bin, $s.Base, (Join-Path $s.Home 'AppData/Local')
         $m = Get-Content (Join-Path $script:Fixtures 'themes.json') -Raw | ConvertFrom-Json
@@ -44,7 +45,7 @@ BeforeAll {
         Set-Content $batPs1 @(
             ("Add-Content -LiteralPath '$batLog' -Value (" + '$args' + " -join ' ')"),
             '$i = [array]::IndexOf($args, ''--target''); if ($i -ge 0) { $null = New-Item -ItemType Directory -Force $args[$i + 1]; Set-Content (Join-Path $args[$i + 1] ''themes.bin'') x }')
-        foreach ($t in 'btop', 'nvim', 'nano', 'carapace', 'bat') {
+        foreach ($t in 'btop', 'nvim', 'nano', 'carapace', 'k9s', 'bat') {
             if ($IsWindows) {
                 $body = if ($t -eq 'bat') { "@""$script:Pwsh"" -NoProfile -File ""$batPs1"" %*" } else { '@exit /b 0' }
                 Set-Content (Join-Path $s.Bin "$t.cmd") $body
@@ -102,10 +103,13 @@ Describe 'theme script' {
         $r.Output[-1] | Should -Be "Terminal colors are not changed: match the terminal with fixture-dark's terminal port, https://example.invalid/fixture-dark-terminal"
         Get-FirstLine (Get-ThemeFile $s) | Should -Be '# nowhere-theme: fixture-dark'
         $d = Join-Path $s.Cfg 'theme'
-        $probe = '"fzf=$env:FZF_DEFAULT_OPTS"; "bat=$env:BAT_THEME"; "less=$env:LESS"; "hexyl=$env:HEXYL_COLOR_OFFSET $env:HEXYL_COLOR_NONASCII"; "path=$env:PATH"; "eza=$env:EZA_CONFIG_DIR"; "rg=$env:RIPGREP_CONFIG_PATH"; "starship=$env:STARSHIP_CONFIG"; "glamour=$env:GLAMOUR_STYLE"; "buildkit=$env:BUILDKIT_COLORS"'
+        $probe = '"fzf=$env:FZF_DEFAULT_OPTS"; "bat=$env:BAT_THEME"; "less=$env:LESS"; "hexyl=$env:HEXYL_COLOR_OFFSET $env:HEXYL_COLOR_NONASCII"; "path=$env:PATH"; "eza=$env:EZA_CONFIG_DIR"; "rg=$env:RIPGREP_CONFIG_PATH"; "starship=$env:STARSHIP_CONFIG"; "glamour=$env:GLAMOUR_STYLE"; "buildkit=$env:BUILDKIT_COLORS"; "k9s=$env:K9S_SKIN"'
         $e = Invoke-NowhereSession -Role server -ThemeFile (Get-Content -Raw (Get-ThemeFile $s)) -Probe $probe
         $e.Errors | Should -BeNullOrEmpty
         $e.Output | Should -Contain 'fzf=--color=bg:#0a0a0a,fg:#f0f0f0 --color=hl:#ff0000'
+        # k9s: the port as skins/nowhere.yaml, marked, and picked by K9S_SKIN
+        $e.Output | Should -Contain 'k9s=nowhere'
+        Read-Raw $s.K9sSkin | Should -Be ('# nowhere-theme: fixture-dark' + [char]10 + (Read-Raw (Join-Path $script:Ports 'k9s/dark.yaml')))
         $e.Output | Should -Contain "glamour=$(Join-Path $d 'gh-markdown.json')"
         Read-Raw (Join-Path $d 'gh-markdown.json') | Should -Be (Read-Raw (Join-Path $script:Ports 'gh/markdown.json'))
         $e.Output | Should -Contain 'buildkit=run=green:error=red'
@@ -156,6 +160,8 @@ Describe 'theme script' {
         (Get-Content -Raw (Join-Path $d 'gh-markdown.json') | ConvertFrom-Json).document.color | Should -Be '#0a0a0a'
         Get-Content (Get-ThemeFile $s) | Should -Contain ('$' + "env:BUILDKIT_COLORS = 'run=32,100,200:cancel=48,100,200:warning=48,100,200:error=16,100,200'")
         (Get-Content -Raw $s.CarapaceFile | ConvertFrom-Json).carapace.Value | Should -Be '#0a0a0a'
+        Get-Content $s.K9sSkin | Should -Contain "    bgColor: '#fafafa'"
+        Get-Content $s.K9sSkin | Should -Contain "      cursorBgColor: '#4064c8'"
         # every token both shells color takes the slot tests/syntax-colors.txt names
         $names = 'black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'
         foreach ($l in Get-Content (Join-Path $script:RepoRoot 'tests/syntax-colors.txt')) {
@@ -198,6 +204,7 @@ Describe 'theme script' {
         Get-ThemeFile $s | Should -Not -Exist
         Join-Path $s.Cfg 'theme' | Should -Not -Exist
         Split-Path $s.CarapaceFile -Parent | Should -Not -Exist
+        Join-Path $s.Home '.config/k9s' | Should -Not -Exist
     }
 
     It 'leaves carapace''s own styles alone' {
@@ -210,6 +217,18 @@ Describe 'theme script' {
         Read-Raw $s.CarapaceFile | Should -Be '{"carapace": {"Value": "mine"}}'
         (Invoke-Theme $s 'default').ExitCode | Should -Be 0
         Read-Raw $s.CarapaceFile | Should -Be '{"carapace": {"Value": "mine"}}'
+    }
+
+    It 'leaves a k9s skin of its own name alone' {
+        $script:S = $s = New-ThemeSandbox
+        $null = New-Item -ItemType Directory -Force (Split-Path $s.K9sSkin -Parent)
+        Set-Content $s.K9sSkin 'k9s: {}'
+        $r = Invoke-Theme $s 'fixture-dark'
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $r.Text | Should -Match 'left .*nowhere.yaml alone'
+        Read-Raw $s.K9sSkin | Should -Be 'k9s: {}'
+        (Invoke-Theme $s 'default').ExitCode | Should -Be 0
+        Read-Raw $s.K9sSkin | Should -Be 'k9s: {}'
     }
 
     It 'default removes a btop.conf it created' {
@@ -325,7 +344,7 @@ Describe 'themes manifest' {
             $t.link | Should -Match '^https://' -Because $t.name
             $t.terminal.source | Should -BeIn $ids -Because $t.name
             foreach ($p in $t.ports.PSObject.Properties) {
-                $p.Name | Should -BeIn 'fzf', 'bat', 'eza', 'btop', 'less', 'hexyl', 'ripgrep', 'nano', 'nvim', 'git', 'gh', 'docker', 'carapace' -Because $t.name
+                $p.Name | Should -BeIn 'fzf', 'bat', 'eza', 'btop', 'less', 'hexyl', 'ripgrep', 'nano', 'nvim', 'git', 'gh', 'docker', 'carapace', 'k9s' -Because $t.name
                 $p.Value.source | Should -BeIn $ids -Because "$($t.name) $($p.Name)"
             }
             if ($t.ports.PSObject.Properties['nvim']) { $t.ports.nvim.colorscheme | Should -Not -BeNullOrEmpty -Because $t.name }
