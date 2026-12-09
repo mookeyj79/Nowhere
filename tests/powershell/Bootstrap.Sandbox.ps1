@@ -37,7 +37,7 @@ function Remove-BootstrapSandboxes {
 }
 
 function New-BootstrapSandbox {
-    param([switch]$WithUv, [switch]$NoWinget)
+    param([switch]$WithUv, [switch]$NoWinget, [switch]$NoMachineScope)
     $root = Join-Path ([IO.Path]::GetTempPath()) ('nowhere-bs-' + [guid]::NewGuid().ToString('N'))
     $bin  = Join-Path $root 'fakebin'
     $clone = Join-Path $root 'clone'
@@ -52,10 +52,15 @@ $id = if ($i -ge 0) { $args[$i + 1] }
 $state = Join-Path $dir 'installed.txt'
 switch ($args[0]) {
     'list'    { if ((Test-Path $state) -and ((Get-Content $state) -contains $id)) { exit 0 } else { exit 1 } }
-    'install' { Add-Content $state $id; exit 0 }
+    'install' {
+        # An unelevated shell: a machine-wide install fails (ADR 0017).
+        if ((Test-Path (Join-Path $dir 'no-machine-scope')) -and $args -contains '--scope') { exit 1 }
+        Add-Content $state $id; exit 0
+    }
     default   { exit 0 }
 }
 '@ }
+    if ($NoMachineScope) { Set-Content (Join-Path $bin 'no-machine-scope') '' }
     if ($WithUv) { Set-Content (Join-Path $bin 'uv.ps1') $script:FakeUv }
     # Fake code: a host VS Code must never install extensions from a test.
     Set-Content (Join-Path $bin 'code.ps1') 'Add-Content (Join-Path $PSScriptRoot ''code.log'') ("code " + ($args -join '' ''))'

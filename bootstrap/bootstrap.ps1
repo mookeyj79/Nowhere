@@ -67,12 +67,18 @@ if (-not $haveWinget) {
     $names = ($winget | ForEach-Object Name) -join ', '
     Write-Warning "winget not found; skipping tool install. Install by hand: $names (Windows Server 2025 ships winget; on 2022 and older install App Installer or use Repair-WinGetPackageManager)."
 }
+# Machine-wide, so the elevated `update` can upgrade it (ADR 0017). When that fails
+# (not elevated, or the package has no machine installer), for this user instead.
 foreach ($tool in $winget) {
     if (-not $haveWinget) { break }
     & winget list --id $tool.Id --exact --accept-source-agreements *> $null
     if ($LASTEXITCODE -eq 0) { continue }
     Step "installing $($tool.Name) ($($tool.Id))"
-    & winget install --id $tool.Id --exact --silent --accept-package-agreements --accept-source-agreements
+    & winget install --id $tool.Id --exact --scope machine --silent --accept-package-agreements --accept-source-agreements
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "$($tool.Id) could not be installed machine-wide (exit $LASTEXITCODE); installing it for this user. Run bootstrap from an elevated PowerShell so update can upgrade it."
+        & winget install --id $tool.Id --exact --silent --accept-package-agreements --accept-source-agreements
+    }
     if ($LASTEXITCODE -ne 0) { throw "winget failed to install $($tool.Id) (exit $LASTEXITCODE)" }
 }
 
