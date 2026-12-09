@@ -42,7 +42,12 @@ if ($need.Count) {
     }
     foreach ($id in $need) {
         Step "installing $id"
-        & winget install --id $id --exact --silent --accept-package-agreements --accept-source-agreements
+        # Machine-wide when it can be, as bootstrap does (ADR 0017).
+        & winget install --id $id --exact --scope machine --silent --accept-package-agreements --accept-source-agreements
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "$id could not be installed machine-wide; installing it for this user"
+            & winget install --id $id --exact --silent --accept-package-agreements --accept-source-agreements
+        }
         if ($LASTEXITCODE -ne 0) { throw "winget failed to install $id (exit $LASTEXITCODE)" }
     }
     # The installers add themselves to the persistent PATH, not this session's.

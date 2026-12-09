@@ -35,6 +35,19 @@ Describe 'tool install' {
             $installed | Should -Contain $t.packages.winget
         }
     }
+    It 'installs each tool machine-wide (ADR 0017)' {
+        $sb = New-BootstrapSandbox
+        (Invoke-Bootstrap $sb -Role devbox).ExitCode | Should -Be 0
+        $calls = @(Read-Log $sb 'winget.log' | Where-Object { $_ -like 'install *' })
+        $calls.Count | Should -BeGreaterThan 0
+        foreach ($c in $calls) { $c | Should -Match '--scope machine' }
+    }
+    It 'falls back to a per-user install when machine-wide fails' {
+        $sb = New-BootstrapSandbox -NoMachineScope
+        (Invoke-Bootstrap $sb -Role server).ExitCode | Should -Be 0
+        Read-Log $sb 'installed.txt' | Should -Contain 'Starship.Starship'
+        @(Read-Log $sb 'winget.log' | Where-Object { $_ -like 'install --id Starship.Starship*' -and $_ -notmatch '--scope' }).Count | Should -Be 1
+    }
     It 'server installs core tools only' {
         $sb = New-BootstrapSandbox
         (Invoke-Bootstrap $sb -Role server).ExitCode | Should -Be 0

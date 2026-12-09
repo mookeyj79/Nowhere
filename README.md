@@ -58,7 +58,7 @@ curl -fsSL https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.sh |
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.ps1))) devbox   # or: user, server
 ```
 
-To do it by hand, clone the repo anywhere, then run the bootstrap for the machine's role. It is idempotent: re-running changes nothing that is already done.
+To do it by hand, clone the repo anywhere, then run the bootstrap for the machine's role. It is idempotent: re-running changes nothing that is already done. On Windows, run it (or the one-liner) from an elevated PowerShell: winget then installs every tool machine-wide, where the elevated `update` can upgrade it. Unelevated, a tool that needs elevation installs for the current user instead, with a warning (ADR 0017).
 
 ```powershell
 # Windows (PowerShell 7, from the clone)
