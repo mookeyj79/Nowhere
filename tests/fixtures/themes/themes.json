@@ -79,6 +79,10 @@
         "carapace": {
           "source": "fixture-ports",
           "path": "carapace/styles.json"
+        },
+        "k9s": {
+          "source": "fixture-ports",
+          "path": "k9s/dark.yaml"
         }
       }
     },

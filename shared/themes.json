@@ -1,5 +1,5 @@
 {
-  "$comment": "Themes for the theme script (theme/theme.sh, theme/theme.ps1). Nothing upstream is committed: 'sources' pins each repo by full commit SHA and the sha256 of its codeload tarball (https://codeload.github.com/<repo>/tar.gz/<commit>), downloaded into a temporary directory that is always deleted. Each theme names its terminal colors ('terminal': a file in a source, format windows-terminal (a scheme object, or {schemes:[...]}; # comment lines are skipped) or mintty (Key=r,g,b)), the link to its terminal port, and its own ports by tool. A port is used as it is: fzf (the --color options of a shell file), bat (a .tmTheme), eza (a theme.yml), btop (a .theme), less (the --use-color options of a shell file), hexyl (its export HEXYL_COLOR_* lines), ripgrep (the --colors lines of a ripgreprc), nano (the set ...color lines of a nanorc), nvim (a directory whose colors/, lua/ and autoload/ go on the runtimepath, plus the colorscheme to load), git (a gitconfig of [color] sections), gh (a glamour Markdown style, .json), docker (its export BUILDKIT_COLORS line of a shell file), carapace (a styles.json). A tool with no port uses Nowhere's fallback (theme/fallback/), filled from the terminal colors; Starship, PSReadLine, the zsh plugins and zsh's completion list always do. A new theme is one entry in 'themes'. Bumping a pin changes nothing on a machine until `theme <name>` runs again.",
+  "$comment": "Themes for the theme script (theme/theme.sh, theme/theme.ps1). Nothing upstream is committed: 'sources' pins each repo by full commit SHA and the sha256 of its codeload tarball (https://codeload.github.com/<repo>/tar.gz/<commit>), downloaded into a temporary directory that is always deleted. Each theme names its terminal colors ('terminal': a file in a source, format windows-terminal (a scheme object, or {schemes:[...]}; # comment lines are skipped) or mintty (Key=r,g,b)), the link to its terminal port, and its own ports by tool. A port is used as it is: fzf (the --color options of a shell file), bat (a .tmTheme), eza (a theme.yml), btop (a .theme), less (the --use-color options of a shell file), hexyl (its export HEXYL_COLOR_* lines), ripgrep (the --colors lines of a ripgreprc), nano (the set ...color lines of a nanorc), nvim (a directory whose colors/, lua/ and autoload/ go on the runtimepath, plus the colorscheme to load), git (a gitconfig of [color] sections), gh (a glamour Markdown style, .json), docker (its export BUILDKIT_COLORS line of a shell file), carapace (a styles.json), k9s (a skin .yaml). A tool with no port uses Nowhere's fallback (theme/fallback/), filled from the terminal colors; Starship, PSReadLine, the zsh plugins and zsh's completion list always do. A new theme is one entry in 'themes'. Bumping a pin changes nothing on a machine until `theme <name>` runs again.",
   "sources": {
     "catppuccin-windows-terminal": {
       "repo": "catppuccin/windows-terminal",
@@ -35,6 +35,12 @@
       "repo": "catppuccin/nvim",
       "commit": "edefef779ab08ce1a4a404713e3012b0d202bd35",
       "sha256": "92a674e334d9d3905316815fd977af9e127b7bc476b9b7d3798f8a61b8da54e1",
+      "license": "MIT"
+    },
+    "catppuccin-k9s": {
+      "repo": "catppuccin/k9s",
+      "commit": "fdbec82284744a1fc2eb3e2d24cb92ef87ffb8b4",
+      "sha256": "4d8ea72d6ac898d288ec39510fa093f65d41253f67596ac64ffe57422a485f3b",
       "license": "MIT"
     },
     "tokyonight": {
@@ -124,6 +130,10 @@
         "carapace": {
           "source": "inglenook",
           "path": "Ports/carapace/dist/day/styles.json"
+        },
+        "k9s": {
+          "source": "inglenook",
+          "path": "Ports/k9s/dist/day/inglenook-day.yaml"
         }
       }
     },
@@ -188,6 +198,10 @@
         "carapace": {
           "source": "inglenook",
           "path": "Ports/carapace/dist/night/styles.json"
+        },
+        "k9s": {
+          "source": "inglenook",
+          "path": "Ports/k9s/dist/night/inglenook-night.yaml"
         }
       }
     },
@@ -220,6 +234,10 @@
           "source": "catppuccin-nvim",
           "path": ".",
           "colorscheme": "catppuccin-latte"
+        },
+        "k9s": {
+          "source": "catppuccin-k9s",
+          "path": "dist/catppuccin-latte.yaml"
         }
       }
     },
@@ -252,6 +270,10 @@
           "source": "catppuccin-nvim",
           "path": ".",
           "colorscheme": "catppuccin-frappe"
+        },
+        "k9s": {
+          "source": "catppuccin-k9s",
+          "path": "dist/catppuccin-frappe.yaml"
         }
       }
     },
@@ -284,6 +306,10 @@
           "source": "catppuccin-nvim",
           "path": ".",
           "colorscheme": "catppuccin-macchiato"
+        },
+        "k9s": {
+          "source": "catppuccin-k9s",
+          "path": "dist/catppuccin-macchiato.yaml"
         }
       }
     },
@@ -316,6 +342,10 @@
           "source": "catppuccin-nvim",
           "path": ".",
           "colorscheme": "catppuccin-mocha"
+        },
+        "k9s": {
+          "source": "catppuccin-k9s",
+          "path": "dist/catppuccin-mocha.yaml"
         }
       }
     },
