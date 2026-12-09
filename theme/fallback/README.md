@@ -17,3 +17,18 @@ higher WCAG contrast with it.
 
 `psreadline.txt` and `zsh-highlight.txt` color each token kind with the slot named in
 `tests/syntax-colors.txt`, so both shells still match under a theme.
+
+`server-motd.toml` is the `[colors]` table the login banner's hooks pass with `--colors`.
+Its statuses keep their meaning, and its other parts follow the other fallbacks: lines
+in bright black (btop's dividers, k9s's borders), labels in blue and values in the
+foreground (k9s's keys and values), titles in the foreground.
+
+| Key | Slot |
+| --- | --- |
+| `border` | bright black (`c8`) |
+| `title`, `heading` | foreground |
+| `label` | blue (`c4`) |
+| `info` | foreground |
+| `ok` | green (`c2`) |
+| `warn` | yellow (`c3`) |
+| `crit`, `unavailable` | red (`c1`) |

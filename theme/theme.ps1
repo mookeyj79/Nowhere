@@ -19,7 +19,9 @@
 #
 #  Writes ~/.config/nowhere/theme/ and the theme file ~/.config/nowhere/theme.ps1
 #  (dot-sourced by profile.ps1). git reads theme/gitconfig through the include
-#  in shared/config/gitconfig. Outside ~/.config/nowhere it touches only btop
+#  in shared/config/gitconfig. server-motd's login hook (conf.d/60-motd.ps1)
+#  passes theme/server-motd.toml (a [colors] table) with --colors when it
+#  exists. Outside ~/.config/nowhere it touches only btop
 #  (themes/nowhere.theme and the color_theme key of btop.conf: btop4win keeps
 #  both next to its binary, btop on Linux in ~/.config/btop), carapace
 #  (styles.json, only while it has none of its own), k9s (skins/nowhere.yaml,
@@ -329,6 +331,15 @@ function Build-Theme([string]$Name, [bool]$Editors, [string]$Dir) {
         Write-Text (Join-Path $Dir 'k9s.yaml') $text; $script:Ported.Add('k9s')
     } else { Write-Text (Join-Path $Dir 'k9s.yaml') (Format-Template 'k9s.yaml' $colors); $script:Fell.Add('k9s') }
     $tf.Add((Format-Env K9S_SKIN nowhere))
+
+    # server-motd: a [colors] table in theme/server-motd.toml, which the login
+    # hooks pass with --colors. Written on every role; config.toml is never touched.
+    $f = Get-PortPath $t server-motd
+    if ($f) {
+        $text = Read-Text $f
+        if ($text -notmatch '(?m)^\[colors\][ \t]*$') { Stop-Theme 'the server-motd port has no [colors] table' }
+        Write-Text (Join-Path $Dir 'server-motd.toml') $text; $script:Ported.Add('server-motd')
+    } else { Write-Text (Join-Path $Dir 'server-motd.toml') (Format-Template 'server-motd.toml' $colors); $script:Fell.Add('server-motd') }
 
     # PSReadLine: always the fallback.
     $tf.Add('Set-PSReadLineOption -Colors @{')

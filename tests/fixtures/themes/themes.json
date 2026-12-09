@@ -83,6 +83,10 @@
         "k9s": {
           "source": "fixture-ports",
           "path": "k9s/dark.yaml"
+        },
+        "server-motd": {
+          "source": "fixture-ports",
+          "path": "server-motd/colors.toml"
         }
       }
     },

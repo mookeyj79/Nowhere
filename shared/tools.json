@@ -58,7 +58,7 @@
   "font": { "name": "FiraCode Nerd Font", "version": "3.5.1", "url": "https://github.com/ryanoasis/nerd-fonts/releases/download/v{version}/FiraCode.zip", "sha256": "239395baf60c89b2eaf4862b6b09db0ef95605cd3e8eef51c00345822a81a665", "files": "FiraCodeNerdFont-*.ttf", "size": 12 },
   "python": "3.14",
   "uvTools": [
-    { "name": "server-motd", "source": "git+https://github.com/mookeyj79/Server-MOTD@6de531da320f93007e1994b133847550b116106b", "roles": ["server"] },
+    { "name": "server-motd", "source": "git+https://github.com/mookeyj79/Server-MOTD@8e0830f46b940f6d98e70962c642c245eda3646e", "roles": ["server"] },
     { "name": "ansible-core", "version": "2.22.1", "roles": ["devbox"], "platforms": ["linux"] },
     { "name": "prek", "version": "0.6.1", "roles": ["devbox"] }
   ]

@@ -217,7 +217,7 @@ case "$1 $2" in
         esac
         grep -v "^$n v" "$UV_TOOL_DIR/uvtools.txt" > "$UV_TOOL_DIR/uvtools.new" 2> /dev/null
         { cat "$UV_TOOL_DIR/uvtools.new"; echo "$line"; } > "$UV_TOOL_DIR/uvtools.txt"
-        printf '#!/bin/sh\necho %s motd\n' "$n" > "$UV_TOOL_BIN_DIR/$n"; chmod +x "$UV_TOOL_BIN_DIR/$n" ;;
+        printf '#!/bin/sh\necho %s motd "$@"\n' "$n" > "$UV_TOOL_BIN_DIR/$n"; chmod +x "$UV_TOOL_BIN_DIR/$n" ;;
     "python install")
         # like `uv python install X --default`: python, python3 links in ~/.local/bin
         mkdir -p "$HOME/.local/bin"
