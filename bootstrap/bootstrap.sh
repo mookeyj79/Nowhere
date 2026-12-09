@@ -13,8 +13,8 @@
 #       with its sha256-pinned signing key
 #    2. uv via Astral's official installer, only when not on PATH
 #    3. pins (lib/pins.sh --strict): pinned release binaries (starship,
-#       carapace, gitleaks, eza, hexyl, bandwhich, and on a devbox helm, tofu,
-#       sops, age) into ~/.local/bin, sha256-checked, bandwhich with the
+#       carapace, gitleaks, eza, hexyl, bandwhich, and on a devbox helm, k9s,
+#       tofu, sops, age) into ~/.local/bin, sha256-checked, bandwhich with the
 #       capabilities it needs to see traffic (sudo setcap); uv's Python at
 #       the pinned minor version as the default python and python3; on a
 #       server, server-motd as a system-wide uv tool; zsh plugins at their
