@@ -50,7 +50,7 @@ core-helpers|zsh|n/a (parity list: mkcd, gcl, wget)|gcl mkcd touch wget which re
 core-wget-fallback|zsh|n/a (wget is Invoke-WebRequest, no curl fallback)|without wget, a curl fallback honours -O and -P
 core-profile-cmds|zsh|n/a (parity list: reload, editp, aliases, update)|reload editp aliases update exist; editp opens the clone; aliases filters
 core-reload|zsh|40-profile.ps1: Reload-Profile|reload re-sources the profile
-core-update|zsh|Contract.Tests: update / resolves to Update-System|update runs core/bin/update, or fails with a message when absent
+core-update|zsh|Contract.Tests: update / resolves to Update-System|update runs core/bin/update (even without the execute bit), or fails with a message when absent
 core-goto|zsh|Profile.Tests: local override / is sourced before conf.d|goto lists, jumps, honours local bookmarks, warns on unknown
 core-venv|zsh|42-venv.ps1: venv helpers|uv-backed helpers exist and call uv with the right arguments
 core-venv-activate|zsh|42-venv.ps1: venv helpers|workon, lsvirtualenv, cdvirtualenv, rmvirtualenv against WORKON_HOME
