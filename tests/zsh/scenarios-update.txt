@@ -6,11 +6,11 @@ update-uv|zsh|UpdateSystem.Tests: Invoke-NowhereToolsUpdate|uv self update runs;
 update-plugins-drift|zsh|n/a|drifted plugin returns to its pin
 update-plugins-repin|zsh|n/a|a new pin in plugins.json is fetched and checked out
 update-plugins-missing|zsh|n/a|missing plugin is cloned at its pin
-update-continues|zsh|n/a|a failed step does not stop the rest; exit is non-zero
+update-continues|both|UpdateSystem.Tests: Invoke-NowhereUpdate / a failed step does not stop the rest|a failed step does not stop the rest; exit is non-zero
 update-idempotent|zsh|n/a|second run changes nothing
 update-uvtool-repin|zsh|UpdateSystem.Tests: Invoke-NowhereToolsUpdate / runs uv self update|a moved uv tool pin (server-motd) is reinstalled by update, once
 update-release-missing|zsh|n/a|a missing release binary is reinstalled; binaries at their pin are not downloaded
 update-release-caps|zsh|n/a (bandwhich is Linux only)|a release binary update puts back is granted its capabilities again
 update-modules|both|UpdateSystem.Tests: Invoke-NowhereUpdateModules / reports each module by its exit code|each executable in ~/.config/nowhere/update.d runs in name order: 0 done, 100 already latest, 101 not installed; output hidden; non-executables skipped
-update-modules-fail|both|UpdateSystem.Tests: Invoke-NowhereUpdateModules / shows a failed module's output|a failed module's output is shown, the rest still run, and update exits non-zero
+update-modules-fail|both|UpdateSystem.Tests: Invoke-NowhereUpdate / a failed update module fails the run|a failed module's output is shown, the rest still run, and update exits non-zero
 update-modules-none|both|UpdateSystem.Tests: Invoke-NowhereUpdateModules / does nothing without a module folder|no module folder: no step and no error

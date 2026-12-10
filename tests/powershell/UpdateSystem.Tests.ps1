@@ -165,3 +165,123 @@ Describe 'Invoke-NowhereUpdateModules' {
         $all | Should -Be @($true)
     }
 }
+
+# The whole run, every external command mocked: winget, wsl, Windows
+# PowerShell, PSWindowsUpdate and cleanmgr are stubs here (they need Windows
+# and admin), uv is a fake on PATH and Sync-Pins.ps1 a fake in a fake clone.
+Describe 'Invoke-NowhereUpdate' {
+    BeforeAll {
+        # Mock needs a command to replace; these exist only on Windows.
+        foreach ($name in 'winget', 'wsl', 'wsl.exe', 'powershell.exe', 'Add-WUServiceManager', 'Install-WindowsUpdate') {
+            if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { Set-Item "function:global:$name" { } }
+        }
+        $script:Every = 'Windows', 'Winget', 'Store', 'Tools', 'WSL', 'Modules', 'DiskCleanup'
+        # Runs the orchestrator quietly and returns its {Step, Ok} results.
+        $script:Run = {
+            param([string[]]$Steps = $script:Every)
+            @(Invoke-NowhereUpdate -Steps $Steps -Role server -RepoRoot $script:Fx -ModuleDir $script:Mods -PinIds 'Valve.Steam' 3> $null 6> $null)
+        }
+        $script:Failed = { param($results) @($results | Where-Object { -not $_.Ok } | ForEach-Object Step) }
+    }
+    BeforeEach {
+        $script:Fx = Join-Path ([IO.Path]::GetTempPath()) ('nowhere-update-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $script:Fx 'bootstrap/lib'), (Join-Path $script:Fx 'uvbin') -Force | Out-Null
+        $script:Pins = Join-Path $script:Fx 'bootstrap/lib/Sync-Pins.ps1'
+        Set-Content $script:Pins 'param($Role, $RepoRoot) exit 0'
+        $script:Mods = Join-Path $script:Fx 'update.d'
+        New-Item -ItemType Directory -Path $script:Mods | Out-Null
+        Set-Content (Join-Path $script:Mods 'Alpha.ps1') 'exit 0'
+        # A uv that logs its arguments and exits with FAKE_UV_EXIT.
+        $uv = Join-Path $script:Fx 'uvbin/uv'
+        if ($IsWindows) { Set-Content "$uv.cmd" "@echo %*>> `"%~dp0uv.log`"`r`n@exit /b %FAKE_UV_EXIT%" }
+        else {
+            Set-Content $uv "#!/bin/sh`necho `"`$*`" >> `"`$(dirname `"`$0`")/uv.log`"`nexit `${FAKE_UV_EXIT:-0}"
+            chmod +x $uv
+        }
+        $script:SavedPath = $env:PATH
+        $env:PATH = (Join-Path $script:Fx 'uvbin') + [IO.Path]::PathSeparator + $env:PATH
+        $env:FAKE_UV_EXIT = '0'
+
+        Mock winget {
+            $global:LASTEXITCODE = 0
+            switch -Regex ("$args") {
+                '^pin list' { return }
+                '^list ' { $global:LASTEXITCODE = 1 }   # pinned app not installed
+                '^upgrade --source' { return }          # nothing to upgrade
+            }
+        }
+        Mock wsl { $global:LASTEXITCODE = 0 }
+        Mock wsl.exe { $global:LASTEXITCODE = 0 }
+        Mock powershell.exe { $global:LASTEXITCODE = 0 }
+        Mock Get-Module { [pscustomobject]@{ Name = 'PSWindowsUpdate' } } -ParameterFilter { $ListAvailable }
+        Mock Import-Module { } -ParameterFilter { "$Name" -eq 'PSWindowsUpdate' }
+        Mock Add-WUServiceManager { }
+        Mock Install-WindowsUpdate { [pscustomobject]@{ Title = 'Update'; Result = 'Installed' } }
+        Mock Start-Process { } -ParameterFilter { $FilePath -eq 'cleanmgr.exe' }    }
+    AfterEach {
+        $env:PATH = $script:SavedPath
+        Remove-Item Env:FAKE_UV_EXIT -ErrorAction SilentlyContinue
+        Remove-Item $script:Fx -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'all steps ok gives no failures and says the update is complete' {
+        $all = @(Invoke-NowhereUpdate -Steps $script:Every -Role server -RepoRoot $script:Fx -ModuleDir $script:Mods -PinIds 'Valve.Steam' 3>&1 6>&1)
+        $results = @($all | Where-Object { $_.PSObject.Properties['Step'] })
+        $results.Step | Should -Be $script:Every
+        & $script:Failed $results | Should -BeNullOrEmpty
+        ($all | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) | Should -BeNullOrEmpty
+        ($all | Where-Object { $_ -is [System.Management.Automation.InformationRecord] }) -join '' | Should -Match '\[\*\] Update complete$'
+        Should -Invoke Start-Process -Times 1 -Exactly
+    }
+    It 'a failed step does not stop the rest, and the run fails' {
+        Mock wsl { $global:LASTEXITCODE = 1 }
+        $results = & $script:Run
+        $results.Step | Should -Be $script:Every
+        & $script:Failed $results | Should -Be @('WSL')
+        Should -Invoke wsl.exe -Times 1 -Exactly
+        Should -Invoke Start-Process -Times 1 -Exactly
+    }
+    It 'warns that the update finished with errors, naming the failed steps' {
+        Mock wsl { $global:LASTEXITCODE = 1 }
+        Mock Install-WindowsUpdate { throw 'service unavailable' }
+        $warnings = @(Invoke-NowhereUpdate -Steps $script:Every -Role server -RepoRoot $script:Fx -ModuleDir $script:Mods 3>&1 6> $null |
+            Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object Message)
+        $warnings | Should -Contain 'Update finished with errors (Windows, WSL)'
+    }
+    It 'a pins failure fails the Tools step' {
+        Set-Content $script:Pins 'param($Role, $RepoRoot) Write-Warning "uv tool install server-motd failed"; exit 1'
+        $results = & $script:Run
+        & $script:Failed $results | Should -Be @('Tools')
+    }
+    It 'a failed uv self update fails the Tools step, and the pins still run' {
+        $env:FAKE_UV_EXIT = '1'
+        Set-Content $script:Pins ('param($Role, $RepoRoot) Set-Content "{0}" ran; exit 0' -f (Join-Path $script:Fx 'pins.ran'))
+        & $script:Failed (& $script:Run -Steps 'Tools') | Should -Be @('Tools')
+        Join-Path $script:Fx 'pins.ran' | Should -Exist
+    }
+    It 'a failed update module fails the run, after the other modules ran' {
+        Set-Content (Join-Path $script:Mods 'Able.ps1') "Write-Output 'download refused'; exit 2"
+        $results = & $script:Run
+        & $script:Failed $results | Should -Be @('Modules')
+        $results.Step | Should -Contain 'DiskCleanup'
+    }
+    It 'a winget package that fails to upgrade fails the Winget step' {
+        $row = { param($n, $i, $v, $a) '{0,-30}{1,-30}{2,-13}{3,-13}{4}' -f $n, $i, $v, $a, 'winget' }
+        $script:GitTable = @((& $row 'Name' 'Id' 'Version' 'Available'), ('-' * 92), (& $row 'Git' 'Git.Git' '2.44.0' '2.45.1'), '1 upgrade available.')
+        Mock winget {
+            $global:LASTEXITCODE = 0
+            switch -Regex ("$args") {
+                '^upgrade --source' { return $script:GitTable }
+                '^upgrade --id' { $global:LASTEXITCODE = 1; return 'Installer failed with exit code: 1603' }
+                '^list ' { $global:LASTEXITCODE = 1 }
+            }
+        }
+        & $script:Failed (& $script:Run -Steps 'Winget') | Should -Be @('Winget')
+    }
+    It 'a failed Store app fails the Store step; the agent''s fallback does not' {
+        Mock powershell.exe { $global:LASTEXITCODE = 1 }
+        & $script:Failed (& $script:Run -Steps 'Store') | Should -Be @('Store')
+        Mock powershell.exe { $global:LASTEXITCODE = 2 }
+        & $script:Failed (& $script:Run -Steps 'Store') | Should -BeNullOrEmpty
+    }
+}
