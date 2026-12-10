@@ -94,10 +94,11 @@ scenario_core_update() {
     reset_session; SESSION_TOOLS=""
     session server 'NowhereProfileDir=$HOME/nowhere-empty; update; echo "code=$?"'
     assert_line "$OUT" code=1; assert_match "$ERR" 'update'
-    # with the script present (ticket #19 provides it) update runs it
-    reset_session; SESSION_TOOLS=""; SESSION_REAL="mkdir chmod"
+    # with the script present (ticket #19 provides it) update runs it, even
+    # without the execute bit (a clone with core.fileMode off can lose it)
+    reset_session; SESSION_TOOLS=""; SESSION_REAL="mkdir bash"
     session server 'NowhereProfileDir=$HOME/fake; mkdir -p $NowhereProfileDir/core/bin; f=$NowhereProfileDir/core/bin/update
-        print "#!/bin/sh\necho updated \$*" > $f; command chmod +x $f; update --now'
+        print "#!/bin/sh\necho updated \$*" > $f; update --now'
     assert_line "$OUT" 'updated --now'
 }
 scenario_core_goto() {

@@ -32,6 +32,12 @@ scenario_completions_compinit() {
     assert_line "$OUT" compdef=1; assert_line "$OUT" mode=fresh; assert_empty "$ERR"
     assert_file "$CS_SB/$CS_DUMP/zcompdump"
 }
+scenario_completions_real_file_cmds() {
+    CS_TOOLS=""
+    csession 'for c in chmod ln mv rm; do [[ $(whence -w $c) == *builtin ]] && echo "builtin $c"; done; echo done'
+    assert_empty "$ERR"; assert_line "$OUT" done
+    assert_no_match "$OUT" builtin
+}
 scenario_completions_menu_select() {
     CS_TOOLS=""
     csession 'zstyle -s ":completion:*" menu m; echo "menu=$m"; bindkey "^I"; bindkey "^[[Z"'

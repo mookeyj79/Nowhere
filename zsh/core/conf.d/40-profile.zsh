@@ -18,11 +18,12 @@ aliases() {
     done
 }
 
-#  update is the script in core/bin (shared name with PowerShell's `update`)
+#  update is the script in core/bin (shared name with PowerShell's `update`).
+#  Run through bash, so a clone that lost the execute bit still works.
 update() {
     local script=$NowhereProfileDir/core/bin/update
-    if [[ -x $script ]]; then
-        $script "$@"
+    if [[ -r $script ]]; then
+        bash $script "$@"
     else
         print -u2 "update: $script not found"
         return 1

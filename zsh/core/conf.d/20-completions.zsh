@@ -19,7 +19,12 @@
 # =============================================================================
 
 typeset -g NowhereCompletionDir=$NOWHERE_CACHE_DIR/completions
-zmodload zsh/files 2> /dev/null   # builtin mkdir/mv/rm: compinit shells out to them otherwise
+# zsh/files' builtin mkdir/mv/rm spare compinit its forks. They stand in for
+# the real chmod, ln, mv and rm while loaded, with fewer options (chmod +x fails),
+# so the module is unloaded again at the end of this file unless it was loaded already.
+local _files_loaded=0
+zmodload -e zsh/files && _files_loaded=1
+zmodload zsh/files 2> /dev/null
 mkdir -p $NowhereCompletionDir 2> /dev/null
 
 # --- compinit with a dump cache ---------------------------------------------------
@@ -68,3 +73,6 @@ if nowhere_tool aws_completer; then
     autoload -Uz bashcompinit && bashcompinit
     complete -C aws_completer aws
 fi
+
+(( _files_loaded )) || zmodload -u zsh/files 2> /dev/null
+unset _files_loaded
