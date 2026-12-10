@@ -189,13 +189,14 @@ scenario_boot_hooks_copied() {
 scenario_boot_idempotent() {
     new_bootstrap_sandbox
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "first run failed: $BS_OUT"
-    local apt1 curl1 stub1 over1
-    apt1=$(bs_log apt.log); curl1=$(bs_log curl.log)
+    local apt1 curl1 fetched1 stub1 over1
+    apt1=$(bs_log apt.log); curl1=$(bs_log curl.log); fetched1=$(bs_fetched)
     stub1=$(stat -c %Y "$BS_HOME/.zshrc"); over1=$(stat -c %Y "$BS_HOME/.config/nowhere/local.zsh")
     sleep 1
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "second run failed: $BS_OUT"
     assert_eq "$(bs_log apt.log)" "$apt1" 'apt called again'
     assert_eq "$(bs_log curl.log)" "$curl1" 'curl called again'
+    assert_eq "$(bs_fetched)" "$fetched1" 'downloaded again'
     assert_eq "$(stat -c %Y "$BS_HOME/.zshrc")" "$stub1" 'stub rewritten'
     assert_eq "$(stat -c %Y "$BS_HOME/.config/nowhere/local.zsh")" "$over1" 'override rewritten'
     assert_eq "$(ls -A "$BS_HOME" | grep -c bak- || true)" 0 'backups made'
@@ -206,19 +207,18 @@ scenario_boot_gitleaks_release() {
     local ver; ver=$(jq -r '.tools[] | select(.name == "gitleaks") | .release.version' "$BS_CLONE/shared/tools.json")
     [ -x "$BS_HOME/.local/bin/gitleaks" ] || fail 'gitleaks not installed'
     assert_eq "$("$BS_HOME/.local/bin/gitleaks" version)" "gitleaks $ver"
-    assert_match "$(bs_log curl.log)" "download/v$ver/gitleaks_${ver}_linux_"
+    assert_match "$(bs_fetched)" "download/v$ver/gitleaks_${ver}_linux_"
     assert_no_line "$(bs_log installed.txt)" gitleaks
     run_bootstrap server
-    assert_eq "$(bs_log curl.log | grep -c gitleaks)" 1 'gitleaks downloaded twice'
+    assert_eq "$(bs_fetched | grep -c gitleaks)" 1 'gitleaks downloaded twice'
 }
 scenario_boot_gitleaks_badsum() {
     new_bootstrap_sandbox
-    local zeros; zeros=$(printf '0%.0s' $(seq 64))
-    jq --arg z "$zeros" '(.tools[] | select(.release) | .release.sha256[]) |= $z' \
-        "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
+    bs_tamper rel/gitleaks
     run_bootstrap server
     [ "$BS_CODE" -ne 0 ] || fail 'bad checksum accepted'
-    assert_match "$BS_OUT" 'checksum'
+    assert_match "$BS_OUT" 'sha256 mismatch for https://github.com/gitleaks/'
+    assert_match "$BS_OUT" 'pins: gitleaks .* not installed'
     assert_no_file "$BS_HOME/.local/bin/gitleaks"
 }
 scenario_boot_plugins_pinned() {
@@ -248,7 +248,7 @@ scenario_boot_release_core() {
     assert_no_file "$BS_HOME/.local/bin/helm"
     run_bootstrap server; assert_eq "$BS_CODE" 0 "rerun failed: $BS_OUT"
     for t in starship carapace gitleaks eza hexyl bandwhich; do
-        assert_eq "$(bs_log curl.log | grep -c "$t")" 1 "$t downloaded twice"
+        assert_eq "$(bs_fetched | grep -c "$t")" 1 "$t downloaded twice"
     done
 }
 scenario_boot_release_dev() {

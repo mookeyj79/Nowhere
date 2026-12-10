@@ -252,7 +252,7 @@ Describe 'theme script' {
         $before = Get-Snapshot $s
         $r = Invoke-Theme $s 'fixture-broken'
         $r.ExitCode | Should -Not -Be 0
-        $r.Text | Should -Match 'download failed: fixture/missing.*nothing changed'
+        $r.Text | Should -Match 'download failed: .*/fixture/missing/tar.gz/.*nothing changed'
         Get-Snapshot $s | Should -Be $before
         @(Get-ChildItem -LiteralPath $s.Cfg -Force -Filter '.theme-staging*') | Should -BeNullOrEmpty
     }
@@ -264,7 +264,7 @@ Describe 'theme script' {
         $m | ConvertTo-Json -Depth 10 | Set-Content $s.Manifest
         $r = Invoke-Theme $s 'fixture-light'
         $r.ExitCode | Should -Not -Be 0
-        $r.Text | Should -Match 'checksum mismatch for fixture/terminals'
+        $r.Text | Should -Match 'sha256 mismatch for .*/fixture/terminals/tar.gz/'
         Get-ThemeFile $s | Should -Not -Exist
         Join-Path $s.Cfg 'theme' | Should -Not -Exist
     }

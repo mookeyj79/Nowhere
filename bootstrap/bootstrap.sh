@@ -48,6 +48,8 @@ case "$ROLE" in devbox | user | server) ;; *) usage ;; esac
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 case "$REPO_ROOT" in *"'"*) echo "clone path must not contain a single quote" >&2; exit 1 ;; esac
 LIB=$REPO_ROOT/bootstrap/lib
+# shellcheck source=bootstrap/lib/fetch.sh
+. "$LIB/fetch.sh"
 BIN_DIR=$HOME/.local/bin
 CONFIG_DIR=$HOME/.config/nowhere
 ZSHRC=$HOME/.zshrc
@@ -147,9 +149,7 @@ while IFS=$'\t' read -r _ tool pkg key_url key_sha uris suites comps replaces; d
     fi
     [ "$uris" != - ] || die "$tool: no apt repository for this distro (supported: Debian, Ubuntu, Linux Mint)"
     if ! repo_listed "$src" "$uris"; then
-        curl -fsSL -o "$TMP/$tool.key" "$key_url" || die "$tool: key download failed: $key_url"
-        got=$(sha256sum "$TMP/$tool.key" | cut -d' ' -f1)
-        [ "$got" = "$key_sha" ] || die "$tool: signing key sha256 mismatch (expected $key_sha, got $got)"
+        nowhere_fetch_verified "$key_url" "$key_sha" "$TMP/$tool.key" || die "$tool: no signing key, so no apt repository"
         ext=gpg
         grep -q -- '-----BEGIN PGP PUBLIC KEY BLOCK-----' "$TMP/$tool.key" && ext=asc
         keyring=$APT_DIR/keyrings/nowhere-$tool.$ext

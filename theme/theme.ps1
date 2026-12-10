@@ -41,6 +41,7 @@ Set-StrictMode -Version 3
 $Self     = $PSCommandPath
 $Repo     = Split-Path (Split-Path $Self -Parent) -Parent
 $Fallback = Join-Path $Repo 'theme/fallback'
+. (Join-Path $Repo 'bootstrap/lib/Fetch.ps1')
 $Manifest = if ($env:NOWHERE_THEME_MANIFEST) { $env:NOWHERE_THEME_MANIFEST } else { Join-Path $Repo 'shared/themes.json' }
 $BaseUrl  = if ($env:NOWHERE_THEME_BASE_URL) { $env:NOWHERE_THEME_BASE_URL } else { 'https://codeload.github.com' }
 $Cfg       = Join-Path $HOME '.config/nowhere'
@@ -107,12 +108,8 @@ function Get-Source([string]$Id) {
     $dl = Join-Path $Tmp "dl/$Id.tar.gz"
     $null = [IO.Directory]::CreateDirectory((Split-Path $dl -Parent))
     $url = "$BaseUrl/$($src.repo)/tar.gz/$($src.commit)"
-    try {
-        if ($url.StartsWith('file://')) { Copy-Item -LiteralPath ([Uri]$url).LocalPath -Destination $dl }
-        else { Invoke-WebRequest -Uri $url -OutFile $dl -MaximumRetryCount 2 -UseBasicParsing | Out-Null }
-    } catch { Stop-Theme "download failed: $($src.repo) at $($src.commit); nothing changed" }
-    $got = (Get-FileHash -LiteralPath $dl -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($got -ne $src.sha256) { Stop-Theme "checksum mismatch for $($src.repo) (expected $($src.sha256), got $got); nothing changed" }
+    try { Get-NowhereVerifiedFile -Url $url -Sha256 $src.sha256 -Destination $dl }
+    catch { Stop-Theme "$($_.Exception.Message); nothing changed" }
     # Unpacked aside and renamed into place whole: fzf kills a preview when the
     # selection moves, and a half-unpacked source must never look downloaded.
     $part = Join-Path $script:SrcRoot ('.part.' + [guid]::NewGuid().ToString('N'))

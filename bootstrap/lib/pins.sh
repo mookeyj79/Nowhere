@@ -30,6 +30,8 @@ case "${1:-}" in --strict) STRICT=true ;; "") ;; *) usage ;; esac
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=bootstrap/lib/uvtool-pin.sh
 . "$HERE/uvtool-pin.sh"
+# shellcheck source=bootstrap/lib/fetch.sh
+. "$HERE/fetch.sh"
 BIN_DIR=$HOME/.local/bin
 PLUGIN_DIR=$HOME/.local/share/nowhere/plugins
 UVTOOL_DIR=${NOWHERE_UVTOOL_DIR:-/opt/nowhere/uv-tools}
@@ -63,13 +65,11 @@ pin_release() {
     [ "$caps" = - ] || pin_caps "$name" "$caps"
 }
 fetch_release() {
-    local name=$1 version=$2 url=$3 want=$4 archive=$5 member=$6 got
+    local name=$1 version=$2 url=$3 want=$4 archive=$5 member=$6
     [ "$url" != - ] || { fail "no pinned $name release binary for $(uname -m)"; return 1; }
     step "installing $name $version (release binary)"
     mkdir -p "$TMP/$name"
-    curl -fsSL -o "$TMP/$name.$archive" "$url" || { fail "download failed: $url"; return 1; }
-    got=$(sha256sum "$TMP/$name.$archive" | cut -d' ' -f1)
-    [ "$got" = "$want" ] || { fail "checksum mismatch for $name (expected $want, got $got)"; return 1; }
+    nowhere_fetch_verified "$url" "$want" "$TMP/$name.$archive" || { fail "$name $version not installed"; return 1; }
     case "$archive" in
         none) { mkdir -p "$TMP/$name/$(dirname "$member")" && mv "$TMP/$name.$archive" "$TMP/$name/$member"; } || { fail "cannot stage $name binary"; return 1; } ;;
         tar.gz) tar -xzf "$TMP/$name.$archive" -C "$TMP/$name" "$member" || { fail "cannot extract $member from $name archive"; return 1; } ;;

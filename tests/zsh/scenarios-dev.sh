@@ -84,24 +84,24 @@ scenario_dev_boot_repos() {
     # apt-get update runs after the repositories are added, before their packages
     assert_eq "$(grep -B1 -xF 'apt-get install -y kubectl' "$BS_BIN/apt.log" | head -n 1)" 'apt-get update' \
         'kubectl installed without an apt-get update after its repository'
-    local curl1; curl1=$(bs_log curl.log)
+    local fetched1; fetched1=$(bs_fetched)
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "second bootstrap failed: $BS_OUT"
-    assert_eq "$(bs_log curl.log)" "$curl1" 'keys fetched again on a bootstrapped machine'
+    assert_eq "$(bs_fetched)" "$fetched1" 'keys fetched again on a bootstrapped machine'
     ! grep -q 'added the .* apt repository' <<< "$BS_OUT" || fail 'repositories rewritten on a bootstrapped machine'
     ! grep -q 'updated the .* apt repository' <<< "$BS_OUT" || fail 'repositories updated on a bootstrapped machine'
 }
 scenario_dev_boot_repo_refresh() {
     new_bootstrap_sandbox
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
-    local f=$BS_APT_DIR/sources.list.d/nowhere-docker.sources curl1
+    local f=$BS_APT_DIR/sources.list.d/nowhere-docker.sources fetched1
     # an older bootstrap's file: no Architectures line
     grep -v '^Architectures:' "$f" > "$f.old"; mv "$f.old" "$f"
-    curl1=$(bs_log curl.log)
+    fetched1=$(bs_fetched)
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "second bootstrap failed: $BS_OUT"
     assert_match "$BS_OUT" 'updated the docker apt repository'
     assert_line "$(cat "$f")" 'Architectures: amd64'
     assert_line "$(cat "$f")" "Signed-By: $BS_APT_DIR/keyrings/nowhere-docker.asc"
-    assert_eq "$(bs_log curl.log)" "$curl1" 'key fetched again to refresh a sources file'
+    assert_eq "$(bs_fetched)" "$fetched1" 'key fetched again to refresh a sources file'
 }
 scenario_dev_boot_repo_debian() {
     new_bootstrap_sandbox
@@ -128,10 +128,11 @@ scenario_dev_boot_repo_existing() {
 }
 scenario_dev_boot_repo_badkey() {
     new_bootstrap_sandbox
-    echo tampered >> "$BS_BIN/keys/kubectl"
+    bs_tamper keys/kubectl
     run_bootstrap devbox
     [ "$BS_CODE" -ne 0 ] || fail 'a bad key should stop bootstrap'
-    assert_match "$BS_OUT" 'kubectl: signing key sha256 mismatch'
+    assert_match "$BS_OUT" 'sha256 mismatch for https://pkgs.k8s.io/'
+    assert_match "$BS_OUT" 'kubectl: no signing key'
     assert_no_file "$BS_APT_DIR/sources.list.d/nowhere-kubectl.sources"
 }
 scenario_dev_boot_repo_unknown() {
