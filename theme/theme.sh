@@ -46,14 +46,7 @@ cfg=$HOME/.config/nowhere
 theme_dir=$cfg/theme
 theme_file=$cfg/theme.zsh
 xdg=${XDG_CONFIG_HOME:-$HOME/.config}
-btop_dir=$xdg/btop
-nvim_file=$xdg/nvim/plugin/nowhere-theme.lua
-nanorc=$HOME/.nanorc
-carapace_file=$xdg/carapace/styles.json
-k9s_skin=${K9S_CONFIG_DIR:-$xdg/k9s}/skins/nowhere.yaml
 marker='# nowhere-theme:'
-nano_begin='# >>> nowhere theme >>>'
-nano_end='# <<< nowhere theme <<<'
 
 die() { echo "theme: $*" >&2; exit 1; }
 have() { command -v "$1" > /dev/null 2>&1; }
@@ -196,204 +189,216 @@ env_file() {
     while IFS='=' read -r key val; do [ -z "$key" ] || printf 'export %s=%s\n' "$key" "$(quote_esc "$val")"; done < "$1"
 }
 
-# --- Building a theme -------------------------------------------------------------------
-PORTED=(); FALLBACK=()
-# build <name> <editors 0|1> <dir>: every file of the theme in dir, plus dir/theme.zsh.
-build() {
-    local name=$1 editors=$2 dir=$3 t f opts key val
-    t=$(theme_json "$name")
-    load_colors "$t"
-    mkdir -p "$dir"
-    local tf=$dir/theme.zsh
-    {
-        echo "$marker $name"
-        echo "# Written by Nowhere's theme script (theme/theme.sh); 'theme default' removes it."
-    } > "$tf"
+# --- Tools ------------------------------------------------------------------------------
+# One unit per tool. TOOLS is their order: the theme is built, placed and undone
+# in it, and the ported and fallback lists name them in it. A tool <t> has these
+# functions (a dash in its name becomes _):
+#   tool_<t>_port      stage from the theme's port $f, validating it, or die.
+#                      A tool without one always takes the fallback.
+#   tool_<t>_fallback  stage Nowhere's template (theme/fallback/), filled.
+#   tool_<t>_stage     optional: staging common to both, after either.
+#   tool_<t>_place     optional: after the swap, what goes outside ~/.config/nowhere.
+#   tool_<t>_undo      optional: take that away again ('theme default').
+# They see the locals of stage_tool or place_tools: t (the theme's JSON), name,
+# editors, dir (the staging directory) and tf (dir/theme.zsh, the theme file).
+# A tool in EDITOR_TOOLS is staged and placed only with --editors, undone without.
+TOOLS=(starship fzf bat eza ripgrep less hexyl git gh docker carapace k9s server-motd
+       zsh-syntax-highlighting zsh-autosuggestions zsh-completion-list btop nvim nano)
+EDITOR_TOOLS=(nvim nano)
 
-    # Starship: a palette added to a copy of shared/starship.toml; the layout stays.
-    # Segment text (fg:black on bg:<fill>) becomes fg:on_<fill>, black or white per fill.
+# Starship: a palette added to a copy of shared/starship.toml; the layout stays.
+# Segment text (fg:black on bg:<fill>) becomes fg:on_<fill>, black or white per fill.
+tool_starship_fallback() {
     { echo "palette = 'nowhere'"
       sed -E 's/fg:black bg:([a-z]+)/fg:on_\1 bg:\1/g; s/bg:([a-z]+) fg:black/bg:\1 fg:on_\1/g' "$repo/shared/starship.toml"
       fill "$fallback/starship.toml"; } > "$dir/starship.toml"
-    env_line STARSHIP_CONFIG "$theme_dir/starship.toml" >> "$tf"
-    FALLBACK+=(starship)
+}
+tool_starship_stage() { env_line STARSHIP_CONFIG "$theme_dir/starship.toml" >> "$tf"; }
 
-    # fzf: the --color options of the port's shell file.
-    f=$(port_file "$t" fzf)
-    if [ -n "$f" ]; then
-        opts=$(grep -oE -- "--color=[^[:space:]\"'\\\\]+" "$f" | tr '\n' ' ') || true
-        opts=${opts% }
-        [ -n "$opts" ] || die "the fzf port has no --color options"
-        PORTED+=(fzf)
-    else
-        opts=$(fill "$fallback/fzf.txt" | tr -d '\n'); FALLBACK+=(fzf)
-    fi
+# fzf: the --color options of the port's shell file.
+tool_fzf_port() {
+    local opts
+    opts=$(grep -oE -- "--color=[^[:space:]\"'\\\\]+" "$f" | tr '\n' ' ') || true
+    opts=${opts% }
+    [ -n "$opts" ] || die "the fzf port has no --color options"
     env_line FZF_DEFAULT_OPTS "$opts" >> "$tf"
+}
+tool_fzf_fallback() {
+    local opts
+    opts=$(fill "$fallback/fzf.txt" | tr -d '\n')
+    env_line FZF_DEFAULT_OPTS "$opts" >> "$tf"
+}
 
-    # bat: a .tmTheme named after the theme, in a cache of its own.
-    mkdir -p "$dir/bat/themes"
-    f=$(port_file "$t" bat)
-    if [ -n "$f" ]; then cp "$f" "$dir/bat/themes/$name.tmTheme"; PORTED+=(bat)
-    else fill "$fallback/bat.tmTheme" > "$dir/bat/themes/$name.tmTheme"; FALLBACK+=(bat); fi
+# bat: a .tmTheme named after the theme, in a cache of its own.
+tool_bat_port() { mkdir -p "$dir/bat/themes"; cp "$f" "$dir/bat/themes/$name.tmTheme"; }
+tool_bat_fallback() { mkdir -p "$dir/bat/themes"; fill "$fallback/bat.tmTheme" > "$dir/bat/themes/$name.tmTheme"; }
+tool_bat_stage() {
     local batbin=""
     if have bat; then batbin=bat; elif have batcat; then batbin=batcat; fi
-    if [ -n "$batbin" ]; then
-        if "$batbin" cache --build --source "$dir/bat" --target "$dir/bat/cache" > /dev/null 2>&1; then
-            env_line BAT_THEME "$name" >> "$tf"
-            env_line BAT_CACHE_PATH "$theme_dir/bat/cache" >> "$tf"
-        else
-            echo "theme: bat could not build its theme cache, so bat keeps its own colors"
-        fi
+    [ -n "$batbin" ] || return 0
+    if "$batbin" cache --build --source "$dir/bat" --target "$dir/bat/cache" > /dev/null 2>&1; then
+        env_line BAT_THEME "$name" >> "$tf"
+        env_line BAT_CACHE_PATH "$theme_dir/bat/cache" >> "$tf"
+    else
+        echo "theme: bat could not build its theme cache, so bat keeps its own colors"
     fi
+}
 
-    # eza: theme.yml in a config directory of its own.
-    mkdir -p "$dir/eza"
-    f=$(port_file "$t" eza)
-    if [ -n "$f" ]; then cp "$f" "$dir/eza/theme.yml"; PORTED+=(eza)
-    else fill "$fallback/eza.yml" > "$dir/eza/theme.yml"; FALLBACK+=(eza); fi
-    env_line EZA_CONFIG_DIR "$theme_dir/eza" >> "$tf"
+# eza: theme.yml in a config directory of its own.
+tool_eza_port() { mkdir -p "$dir/eza"; cp "$f" "$dir/eza/theme.yml"; }
+tool_eza_fallback() { mkdir -p "$dir/eza"; fill "$fallback/eza.yml" > "$dir/eza/theme.yml"; }
+tool_eza_stage() { env_line EZA_CONFIG_DIR "$theme_dir/eza" >> "$tf"; }
 
-    # ripgrep: the --colors lines of the port's ripgreprc.
-    f=$(port_file "$t" ripgrep)
-    if [ -n "$f" ]; then
-        tr -d '\r' < "$f" | grep -E '^--colors=' > "$dir/ripgreprc" || die "the ripgrep port has no --colors lines"
-        PORTED+=(ripgrep)
-    else fill "$fallback/ripgreprc" > "$dir/ripgreprc"; FALLBACK+=(ripgrep); fi
-    # ripgrep reads one config file, so the theme's repeats Nowhere's settings first.
+# ripgrep: the --colors lines of the port's ripgreprc.
+tool_ripgrep_port() {
+    tr -d '\r' < "$f" | grep -E '^--colors=' > "$dir/ripgreprc" || die "the ripgrep port has no --colors lines"
+}
+tool_ripgrep_fallback() { fill "$fallback/ripgreprc" > "$dir/ripgreprc"; }
+# ripgrep reads one config file, so the theme's repeats Nowhere's settings first.
+tool_ripgrep_stage() {
     { cat "$repo/shared/config/ripgreprc"; cat "$dir/ripgreprc"; } > "$dir/ripgreprc.base" && mv "$dir/ripgreprc.base" "$dir/ripgreprc"
     env_line RIPGREP_CONFIG_PATH "$theme_dir/ripgreprc" >> "$tf"
+}
 
-    # less: the port's --use-color options added to LESS, else LESS_TERMCAP_*.
-    f=$(port_file "$t" less)
-    if [ -n "$f" ]; then
-        opts=$(grep -oE -- "--use-color( -D[^[:space:]'\"]+)*" "$f" | head -n 1) || true
-        [ -n "$opts" ] || die "the less port has no --use-color options"
-        # shellcheck disable=SC2016  # $LESS is expanded by zsh, when the theme file is sourced
-        printf 'export LESS="${LESS:+$LESS }"%s\n' "$(quote "$opts")" >> "$tf"
-        PORTED+=(less)
-    else
-        fill "$fallback/less.env" > "$tmp/less.env"; env_file "$tmp/less.env" >> "$tf"
-        FALLBACK+=(less)
+# less: the port's --use-color options added to LESS, else LESS_TERMCAP_*.
+tool_less_port() {
+    local opts
+    opts=$(grep -oE -- "--use-color( -D[^[:space:]'\"]+)*" "$f" | head -n 1) || true
+    [ -n "$opts" ] || die "the less port has no --use-color options"
+    # shellcheck disable=SC2016  # $LESS is expanded by zsh, when the theme file is sourced
+    printf 'export LESS="${LESS:+$LESS }"%s\n' "$(quote "$opts")" >> "$tf"
+}
+tool_less_fallback() { fill "$fallback/less.env" > "$tmp/less.env"; env_file "$tmp/less.env" >> "$tf"; }
+
+# hexyl: the port's export HEXYL_COLOR_* lines, and nothing else from it.
+tool_hexyl_port() {
+    tr -d '\r' < "$f" | sed -n "s/^export \(HEXYL_COLOR_[A-Z_]*\)='\(#[0-9a-fA-F]\{6\}\)'\$/\1=\2/p" > "$tmp/hexyl.env"
+    [ -s "$tmp/hexyl.env" ] || die "the hexyl port has no HEXYL_COLOR_ lines"
+}
+tool_hexyl_fallback() { fill "$fallback/hexyl.env" > "$tmp/hexyl.env"; }
+tool_hexyl_stage() { env_file "$tmp/hexyl.env" >> "$tf"; }
+
+# git: [color] sections in theme/gitconfig, read through the [include] in
+# shared/config/gitconfig, so the owner's own [color] settings still win.
+tool_git_port() {
+    tr -d '\r' < "$f" > "$dir/gitconfig"
+    grep -q '^\[color' "$dir/gitconfig" || die "the git port has no [color] sections"
+}
+tool_git_fallback() { fill "$fallback/gitconfig" > "$dir/gitconfig"; }
+
+# gh: the Markdown style of gh's pager, through GLAMOUR_STYLE.
+tool_gh_port() {
+    jq -e 'type == "object"' "$f" > /dev/null 2>&1 || die "the gh port is not a JSON style"
+    cp "$f" "$dir/gh-markdown.json"
+}
+tool_gh_fallback() { fill "$fallback/gh-markdown.json" > "$dir/gh-markdown.json"; }
+tool_gh_stage() { env_line GLAMOUR_STYLE "$theme_dir/gh-markdown.json" >> "$tf"; }
+
+# Docker: BuildKit's progress colors, the port's BUILDKIT_COLORS line.
+tool_docker_port() {
+    local val
+    val=$(tr -d '\r' < "$f" | sed -n "s/^export BUILDKIT_COLORS='\([^']*\)'\$/\1/p" | head -n 1)
+    [ -n "$val" ] || die "the docker port has no BUILDKIT_COLORS line"
+    env_line BUILDKIT_COLORS "$val" >> "$tf"
+}
+tool_docker_fallback() { fill "$fallback/docker.env" > "$tmp/docker.env"; env_file "$tmp/docker.env" >> "$tf"; }
+
+# carapace: styles.json in its config directory, only while carapace has none
+# of its own; the state remembers that the script created it.
+carapace_file=$xdg/carapace/styles.json
+tool_carapace_port() {
+    jq -e 'type == "object"' "$f" > /dev/null 2>&1 || die "the carapace port is not a JSON style file"
+    cp "$f" "$dir/carapace.json"
+}
+tool_carapace_fallback() { fill "$fallback/carapace.json" > "$dir/carapace.json"; }
+tool_carapace_place() {
+    have carapace || return 0
+    if [ -f "$carapace_file" ] && [ "$(state_get carapace)" != created ]; then
+        echo "theme: left $carapace_file alone: the theme script did not write it"
+        return 0
     fi
+    mkdir -p "$(dirname "$carapace_file")"
+    cp "$theme_dir/carapace.json" "$carapace_file"
+    grep -q '^carapace=' "$theme_dir/state" || echo "carapace=created" >> "$theme_dir/state"
+}
+tool_carapace_undo() {
+    [ "$(state_get carapace)" = created ] || return 0
+    rm -f "$carapace_file"
+    rmdir "$(dirname "$carapace_file")" 2> /dev/null || true
+}
 
-    # hexyl: the port's export HEXYL_COLOR_* lines, and nothing else from it.
-    f=$(port_file "$t" hexyl)
-    if [ -n "$f" ]; then
-        tr -d '\r' < "$f" | sed -n "s/^export \(HEXYL_COLOR_[A-Z_]*\)='\(#[0-9a-fA-F]\{6\}\)'\$/\1=\2/p" > "$tmp/hexyl.env"
-        [ -s "$tmp/hexyl.env" ] || die "the hexyl port has no HEXYL_COLOR_ lines"
-        PORTED+=(hexyl)
-    else
-        fill "$fallback/hexyl.env" > "$tmp/hexyl.env"; FALLBACK+=(hexyl)
+# k9s: a skin, skins/nowhere.yaml in its config directory, picked by K9S_SKIN
+# (never config.yaml) and marked on its first line. One the script did not
+# write is left alone.
+k9s_skin=${K9S_CONFIG_DIR:-$xdg/k9s}/skins/nowhere.yaml
+tool_k9s_port() {
+    tr -d '\r' < "$f" > "$dir/k9s.yaml"
+    grep -q '^k9s:' "$dir/k9s.yaml" || die "the k9s port is not a k9s skin"
+}
+tool_k9s_fallback() { fill "$fallback/k9s.yaml" > "$dir/k9s.yaml"; }
+tool_k9s_stage() { env_line K9S_SKIN nowhere >> "$tf"; }
+k9s_ours() {
+    local first=""
+    [ -f "$k9s_skin" ] || return 1
+    IFS= read -r first < "$k9s_skin" || true
+    case "$first" in "$marker "*) return 0 ;; *) return 1 ;; esac
+}
+tool_k9s_place() {
+    have k9s || return 0
+    if [ -f "$k9s_skin" ] && ! k9s_ours; then
+        echo "theme: left $k9s_skin alone: the theme script did not write it"
+        return 0
     fi
-    env_file "$tmp/hexyl.env" >> "$tf"
+    mkdir -p "$(dirname "$k9s_skin")"
+    { echo "$marker $name"; cat "$theme_dir/k9s.yaml"; } > "$k9s_skin"
+}
+tool_k9s_undo() {
+    k9s_ours || return 0
+    rm -f "$k9s_skin"
+    rmdir "$(dirname "$k9s_skin")" "$(dirname "$(dirname "$k9s_skin")")" 2> /dev/null || true
+}
 
-    # git: [color] sections in theme/gitconfig, read through the [include] in
-    # shared/config/gitconfig, so the owner's own [color] settings still win.
-    f=$(port_file "$t" git)
-    if [ -n "$f" ]; then
-        tr -d '\r' < "$f" > "$dir/gitconfig"
-        grep -q '^\[color' "$dir/gitconfig" || die "the git port has no [color] sections"
-        PORTED+=(git)
-    else fill "$fallback/gitconfig" > "$dir/gitconfig"; FALLBACK+=(git); fi
+# server-motd: a [colors] table in theme/server-motd.toml, which the login
+# hooks pass with --colors. Written on every role; config.toml is never touched.
+tool_server_motd_port() {
+    tr -d '\r' < "$f" > "$dir/server-motd.toml"
+    grep -q '^\[colors\][[:space:]]*$' "$dir/server-motd.toml" || die "the server-motd port has no [colors] table"
+}
+tool_server_motd_fallback() { fill "$fallback/server-motd.toml" > "$dir/server-motd.toml"; }
 
-    # gh: the Markdown style of gh's pager, through GLAMOUR_STYLE.
-    f=$(port_file "$t" gh)
-    if [ -n "$f" ]; then
-        jq -e 'type == "object"' "$f" > /dev/null 2>&1 || die "the gh port is not a JSON style"
-        cp "$f" "$dir/gh-markdown.json"; PORTED+=(gh)
-    else fill "$fallback/gh-markdown.json" > "$dir/gh-markdown.json"; FALLBACK+=(gh); fi
-    env_line GLAMOUR_STYLE "$theme_dir/gh-markdown.json" >> "$tf"
-
-    # Docker: BuildKit's progress colors, the port's BUILDKIT_COLORS line.
-    f=$(port_file "$t" docker)
-    if [ -n "$f" ]; then
-        val=$(tr -d '\r' < "$f" | sed -n "s/^export BUILDKIT_COLORS='\([^']*\)'\$/\1/p" | head -n 1)
-        [ -n "$val" ] || die "the docker port has no BUILDKIT_COLORS line"
-        env_line BUILDKIT_COLORS "$val" >> "$tf"; PORTED+=(docker)
-    else
-        fill "$fallback/docker.env" > "$tmp/docker.env"; env_file "$tmp/docker.env" >> "$tf"
-        FALLBACK+=(docker)
-    fi
-
-    # carapace: its styles.json, put in place after the swap.
-    f=$(port_file "$t" carapace)
-    if [ -n "$f" ]; then
-        jq -e 'type == "object"' "$f" > /dev/null 2>&1 || die "the carapace port is not a JSON style file"
-        cp "$f" "$dir/carapace.json"; PORTED+=(carapace)
-    else fill "$fallback/carapace.json" > "$dir/carapace.json"; FALLBACK+=(carapace); fi
-
-    # k9s: a skin, put in its skins directory after the swap and picked by K9S_SKIN.
-    f=$(port_file "$t" k9s)
-    if [ -n "$f" ]; then
-        tr -d '\r' < "$f" > "$dir/k9s.yaml"
-        grep -q '^k9s:' "$dir/k9s.yaml" || die "the k9s port is not a k9s skin"
-        PORTED+=(k9s)
-    else fill "$fallback/k9s.yaml" > "$dir/k9s.yaml"; FALLBACK+=(k9s); fi
-    env_line K9S_SKIN nowhere >> "$tf"
-
-    # server-motd: a [colors] table in theme/server-motd.toml, which the login
-    # hooks pass with --colors. Written on every role; config.toml is never touched.
-    f=$(port_file "$t" server-motd)
-    if [ -n "$f" ]; then
-        tr -d '\r' < "$f" > "$dir/server-motd.toml"
-        grep -q '^\[colors\][[:space:]]*$' "$dir/server-motd.toml" || die "the server-motd port has no [colors] table"
-        PORTED+=(server-motd)
-    else fill "$fallback/server-motd.toml" > "$dir/server-motd.toml"; FALLBACK+=(server-motd); fi
-
-    # zsh-syntax-highlighting and zsh-autosuggestions: always the fallback.
+# zsh-syntax-highlighting and zsh-autosuggestions: always the fallback, one template.
+tool_zsh_syntax_highlighting_fallback() {
+    local key val
     fill "$fallback/zsh-highlight.txt" > "$tmp/zsh-highlight.txt"
     while IFS='=' read -r key val; do
-        [ -n "$key" ] || continue
-        if [ "$key" = ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE ]; then
-            printf 'typeset -g ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE=%s\n' "$(quote "$val")" >> "$tf"
-        else
-            printf 'ZSH_HIGHLIGHT_STYLES[%s]=%s\n' "$key" "$(quote "$val")" >> "$tf"
-        fi
+        case "$key" in "" | ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE) continue ;; esac
+        printf 'ZSH_HIGHLIGHT_STYLES[%s]=%s\n' "$key" "$(quote "$val")" >> "$tf"
     done < "$tmp/zsh-highlight.txt"
-    FALLBACK+=(zsh-syntax-highlighting zsh-autosuggestions)
+}
+tool_zsh_autosuggestions_fallback() {
+    local key val
+    fill "$fallback/zsh-highlight.txt" > "$tmp/zsh-highlight.txt"
+    while IFS='=' read -r key val; do
+        [ "$key" = ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE ] || continue
+        printf 'typeset -g ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE=%s\n' "$(quote "$val")" >> "$tf"
+    done < "$tmp/zsh-highlight.txt"
+}
 
-    # zsh's completion list: file kinds, as eza colors them. Not LS_COLORS, which
-    # eza would lay over the theme's own eza colors.
+# zsh's completion list: file kinds, as eza colors them. Not LS_COLORS, which
+# eza would lay over the theme's own eza colors.
+tool_zsh_completion_list_fallback() {
+    local val
     printf "zstyle ':completion:*' list-colors" >> "$tf"
     while IFS= read -r val; do [ -z "$val" ] || printf ' %s' "$(quote "$val")" >> "$tf"; done < <(fill "$fallback/zsh-list-colors.txt")
     echo >> "$tf"
-    FALLBACK+=(zsh-completion-list)
-
-    # btop: its theme file, put in place after the swap.
-    f=$(port_file "$t" btop)
-    if [ -n "$f" ]; then cp "$f" "$dir/btop.theme"; PORTED+=(btop)
-    else fill "$fallback/btop.theme" > "$dir/btop.theme"; FALLBACK+=(btop); fi
-
-    # Editors, only when asked for.
-    if [ "$editors" = 1 ]; then
-        mkdir -p "$dir/nvim"
-        f=$(port_file "$t" nvim)
-        if [ -n "$f" ]; then
-            local sub
-            for sub in colors lua autoload; do if [ -d "$f/$sub" ]; then cp -r "$f/$sub" "$dir/nvim/"; fi; done
-            jq -r '.ports.nvim.colorscheme' <<< "$t" > "$dir/nvim/colorscheme"
-            PORTED+=(nvim)
-        else
-            mkdir -p "$dir/nvim/colors"
-            fill "$fallback/nvim.lua" > "$dir/nvim/colors/nowhere.lua"
-            echo nowhere > "$dir/nvim/colorscheme"
-            FALLBACK+=(nvim)
-        fi
-        f=$(port_file "$t" nano)
-        if [ -n "$f" ]; then
-            tr -d '\r' < "$f" | grep -E '^set [a-z]+color ' > "$dir/nanorc" || die "the nano port has no set ...color lines"
-            PORTED+=(nano)
-        else fill "$fallback/nanorc" > "$dir/nanorc"; FALLBACK+=(nano); fi
-    fi
-
-    { echo "theme=$name"; echo "editors=$editors"; } > "$dir/state"
-    if is_dark; then echo dark > "$dir/background"; else echo light > "$dir/background"; fi
 }
 
-# --- Outside ~/.config/nowhere ----------------------------------------------------------
-# btop: themes/nowhere.theme and color_theme in btop.conf. The first time, the
-# old line (or that there was none, or no file) goes in the state.
-btop_apply() {
+# btop: its theme as themes/nowhere.theme and color_theme in btop.conf. The
+# first time, the old line (or that there was none, or no file) goes in the state.
+btop_dir=$xdg/btop
+tool_btop_port() { cp "$f" "$dir/btop.theme"; }
+tool_btop_fallback() { fill "$fallback/btop.theme" > "$dir/btop.theme"; }
+tool_btop_place() {
     have btop || return 0
     local conf=$btop_dir/btop.conf
     mkdir -p "$btop_dir/themes"
@@ -410,8 +415,9 @@ btop_apply() {
         echo 'color_theme = "nowhere"' >> "$conf"
     fi
 }
-btop_restore() { # <recorded line>
-    local was=$1 conf=$btop_dir/btop.conf
+tool_btop_undo() {
+    local was conf=$btop_dir/btop.conf
+    was=$(state_get btop)
     rm -f "$btop_dir/themes/nowhere.theme"
     rmdir "$btop_dir/themes" 2> /dev/null || true
     if [ -z "$was" ] || [ ! -f "$conf" ]; then return 0; fi
@@ -422,70 +428,103 @@ btop_restore() { # <recorded line>
                cat "$conf.nowhere" > "$conf" && rm -f "$conf.nowhere" ;;
     esac
 }
-# carapace: styles.json in its config directory, only while carapace has none
-# of its own; the state remembers that the script created it.
-carapace_apply() {
-    have carapace || return 0
-    if [ -f "$carapace_file" ] && [ "$(state_get carapace)" != created ]; then
-        echo "theme: left $carapace_file alone: the theme script did not write it"
-        return 0
-    fi
-    mkdir -p "$(dirname "$carapace_file")"
-    cp "$theme_dir/carapace.json" "$carapace_file"
-    grep -q '^carapace=' "$theme_dir/state" || echo "carapace=created" >> "$theme_dir/state"
+
+# nvim (--editors): the port's colors/, lua/ and autoload/ (or the fallback's
+# colors/nowhere.lua) on the runtimepath through plugin/nowhere-theme.lua.
+nvim_file=$xdg/nvim/plugin/nowhere-theme.lua
+tool_nvim_port() {
+    local sub
+    mkdir -p "$dir/nvim"
+    for sub in colors lua autoload; do if [ -d "$f/$sub" ]; then cp -r "$f/$sub" "$dir/nvim/"; fi; done
+    jq -r '.ports.nvim.colorscheme' <<< "$t" > "$dir/nvim/colorscheme"
 }
-carapace_restore() { # <recorded state>
-    [ "$1" = created ] || return 0
-    rm -f "$carapace_file"
-    rmdir "$(dirname "$carapace_file")" 2> /dev/null || true
+tool_nvim_fallback() {
+    mkdir -p "$dir/nvim/colors"
+    fill "$fallback/nvim.lua" > "$dir/nvim/colors/nowhere.lua"
+    echo nowhere > "$dir/nvim/colorscheme"
 }
-# k9s: skins/nowhere.yaml in its config directory, marked on its first line.
-# One the script did not write is left alone.
-k9s_ours() {
-    local first=""
-    [ -f "$k9s_skin" ] || return 1
-    IFS= read -r first < "$k9s_skin" || true
-    case "$first" in "$marker "*) return 0 ;; *) return 1 ;; esac
-}
-k9s_apply() { # <name>
-    have k9s || return 0
-    if [ -f "$k9s_skin" ] && ! k9s_ours; then
-        echo "theme: left $k9s_skin alone: the theme script did not write it"
-        return 0
-    fi
-    mkdir -p "$(dirname "$k9s_skin")"
-    { echo "$marker $1"; cat "$theme_dir/k9s.yaml"; } > "$k9s_skin"
-}
-k9s_remove() {
-    k9s_ours || return 0
-    rm -f "$k9s_skin"
-    rmdir "$(dirname "$k9s_skin")" "$(dirname "$(dirname "$k9s_skin")")" 2> /dev/null || true
-}
-nano_remove() {
-    [ -f "$nanorc" ] || return 0
-    awk -v b="$nano_begin" -v e="$nano_end" '$0 == b { skip = 1; next } $0 == e { skip = 0; next } !skip' "$nanorc" > "$nanorc.nowhere"
-    cat "$nanorc.nowhere" > "$nanorc"; rm -f "$nanorc.nowhere"
-    [ -s "$nanorc" ] || rm -f "$nanorc"
-}
-nvim_remove() {
-    if [ -f "$nvim_file" ] && grep -qF -- "-- nowhere-theme:" "$nvim_file"; then rm -f "$nvim_file"; fi
-}
-editors_apply() {
-    local name=$1
-    if have nvim; then
-        mkdir -p "$(dirname "$nvim_file")"
-        cat > "$nvim_file" << EOF
+tool_nvim_place() {
+    have nvim || return 0
+    mkdir -p "$(dirname "$nvim_file")"
+    cat > "$nvim_file" << EOF
 -- nowhere-theme: $name
 -- Written by Nowhere's theme script; 'theme --no-editors' or 'theme default' removes it.
 vim.opt.runtimepath:prepend([[$theme_dir/nvim]])
 vim.o.background = '$(cat "$theme_dir/background")'
 pcall(vim.cmd.colorscheme, '$(cat "$theme_dir/nvim/colorscheme")')
 EOF
-    fi
-    if have nano; then
-        nano_remove
-        { echo "$nano_begin"; cat "$theme_dir/nanorc"; echo "$nano_end"; } >> "$nanorc"
-    fi
+}
+tool_nvim_undo() {
+    if [ -f "$nvim_file" ] && grep -qF -- "-- nowhere-theme:" "$nvim_file"; then rm -f "$nvim_file"; fi
+}
+
+# nano (--editors): the port's set ...color lines, in a marked block of ~/.nanorc.
+nanorc=$HOME/.nanorc
+nano_begin='# >>> nowhere theme >>>'
+nano_end='# <<< nowhere theme <<<'
+tool_nano_port() {
+    tr -d '\r' < "$f" | grep -E '^set [a-z]+color ' > "$dir/nanorc" || die "the nano port has no set ...color lines"
+}
+tool_nano_fallback() { fill "$fallback/nanorc" > "$dir/nanorc"; }
+tool_nano_place() {
+    have nano || return 0
+    tool_nano_undo
+    { echo "$nano_begin"; cat "$theme_dir/nanorc"; echo "$nano_end"; } >> "$nanorc"
+}
+tool_nano_undo() {
+    [ -f "$nanorc" ] || return 0
+    awk -v b="$nano_begin" -v e="$nano_end" '$0 == b { skip = 1; next } $0 == e { skip = 0; next } !skip' "$nanorc" > "$nanorc.nowhere"
+    cat "$nanorc.nowhere" > "$nanorc"; rm -f "$nanorc.nowhere"
+    [ -s "$nanorc" ] || rm -f "$nanorc"
+}
+
+# --- Building a theme -------------------------------------------------------------------
+PORTED=(); FALLBACK=()
+defined() { declare -F "$1" > /dev/null; }
+editor_tool() { [[ " ${EDITOR_TOOLS[*]} " == *" $1 "* ]]; }
+# stage_tool <tool> <theme json> <dir> <editors 0|1>: the tool's files in dir and
+# its lines in dir/theme.zsh, from the theme's port or else the fallback.
+stage_tool() {
+    local tool=$1 t=$2 dir=$3 editors=$4 fn=tool_${1//-/_} f="" name tf=$3/theme.zsh
+    if editor_tool "$tool" && [ "$editors" != 1 ]; then return 0; fi
+    name=$(jq -r .name <<< "$t")
+    if defined "${fn}_port"; then f=$(port_file "$t" "$tool"); fi
+    if [ -n "$f" ]; then "${fn}_port"; PORTED+=("$tool")
+    else "${fn}_fallback"; FALLBACK+=("$tool"); fi
+    if defined "${fn}_stage"; then "${fn}_stage"; fi
+}
+# place_tools <name> <editors 0|1>: after the swap, each tool's place step (an
+# editor tool's undo step without --editors).
+place_tools() {
+    local name=$1 editors=$2 tool fn
+    for tool in "${TOOLS[@]}"; do
+        fn=tool_${tool//-/_}
+        if editor_tool "$tool" && [ "$editors" != 1 ]; then
+            if defined "${fn}_undo"; then "${fn}_undo"; fi
+        elif defined "${fn}_place"; then "${fn}_place"; fi
+    done
+}
+undo_tools() {
+    local tool fn
+    for tool in "${TOOLS[@]}"; do
+        fn=tool_${tool//-/_}
+        if defined "${fn}_undo"; then "${fn}_undo"; fi
+    done
+}
+
+# build <name> <editors 0|1> <dir>: every file of the theme in dir, plus dir/theme.zsh.
+build() {
+    local name=$1 editors=$2 dir=$3 t tool
+    t=$(theme_json "$name")
+    load_colors "$t"
+    mkdir -p "$dir"
+    {
+        echo "$marker $name"
+        echo "# Written by Nowhere's theme script (theme/theme.sh); 'theme default' removes it."
+    } > "$dir/theme.zsh"
+    for tool in "${TOOLS[@]}"; do stage_tool "$tool" "$t" "$dir" "$editors"; done
+    { echo "theme=$name"; echo "editors=$editors"; } > "$dir/state"
+    if is_dark; then echo dark > "$dir/background"; else echo light > "$dir/background"; fi
 }
 
 # --- Commands -------------------------------------------------------------------------------
@@ -497,17 +536,17 @@ refuse_foreign() { # <force 0|1>
 }
 
 apply() { # <name> <editors 0|1> <force 0|1>
-    local name=$1 editors=$2 force=$3 t btop_was carapace_was
+    local name=$1 editors=$2 force=$3 t kept=""
     t=$(theme_json "$name")
     [ -n "$t" ] || die "no theme named $name; see theme --list"
     refuse_foreign "$force"
-    btop_was=$(state_get btop)
-    carapace_was=$(state_get carapace)
+    # What place steps recorded the first time (btop's old line, carapace's
+    # created) carries over to the new state.
+    if [ -f "$theme_dir/state" ]; then kept=$(grep -v -e '^theme=' -e '^editors=' "$theme_dir/state" || true); fi
     mkdir -p "$cfg"
     stage=$(mktemp -d "$cfg/.theme-staging.XXXXXX")
     build "$name" "$editors" "$stage"
-    [ -z "$btop_was" ] || echo "btop=$btop_was" >> "$stage/state"
-    [ -z "$carapace_was" ] || echo "carapace=$carapace_was" >> "$stage/state"
+    [ -z "$kept" ] || echo "$kept" >> "$stage/state"
 
     # Swap: every download verified, so from here the new theme replaces the old.
     if foreign; then
@@ -521,10 +560,7 @@ apply() { # <name> <editors 0|1> <force 0|1>
     rm -rf "$theme_dir.old"
     cat "$tmp/theme.zsh" > "$theme_file.new" && mv "$theme_file.new" "$theme_file"
 
-    btop_apply
-    carapace_apply
-    k9s_apply "$name"
-    if [ "$editors" = 1 ]; then editors_apply "$name"; else nvim_remove; nano_remove; fi
+    place_tools "$name" "$editors"
 
     echo "theme: applied $name."
     echo "  from its ports: ${PORTED[*]:-none}"
@@ -534,10 +570,7 @@ apply() { # <name> <editors 0|1> <force 0|1>
 }
 
 to_default() {
-    btop_restore "$(state_get btop)"
-    carapace_restore "$(state_get carapace)"
-    k9s_remove
-    nvim_remove; nano_remove
+    undo_tools
     rm -rf "$theme_dir"
     if ours; then rm -f "$theme_file"
     elif [ -f "$theme_file" ]; then echo "theme: left $theme_file alone: the theme script did not write it"; fi
@@ -620,4 +653,5 @@ main() {
     if [ -z "$name" ]; then pick "$editors" "$force"; else apply "$name" "$editors" "$force"; fi
 }
 
-main "$@"
+# Sourced (by the tests), it only defines; run, it runs.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi

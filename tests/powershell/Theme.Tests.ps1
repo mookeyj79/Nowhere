@@ -60,7 +60,7 @@ BeforeAll {
 
     # Invoke-Theme <sandbox> [args] [-Stdin text]: the script in the sandbox; { ExitCode, Output, Text }.
     function Invoke-Theme {
-        param($S, [string[]]$Arguments = @(), [string]$Stdin = '')
+        param($S, [string[]]$Arguments = @(), [string]$Stdin = '', [string]$File = (Join-Path $script:RepoRoot 'theme/theme.ps1'))
         $vars = @{
             HOME = $S.Home; USERPROFILE = $S.Home; LOCALAPPDATA = (Join-Path $S.Home 'AppData/Local'); APPDATA = (Join-Path $S.Home 'AppData/Roaming')
             XDG_CONFIG_HOME = (Join-Path $S.Home '.config')
@@ -70,13 +70,43 @@ BeforeAll {
         $saved = @{}
         foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
         try {
-            $out = $Stdin | & $script:Pwsh -NoProfile -NonInteractive -File (Join-Path $script:RepoRoot 'theme/theme.ps1') @Arguments 2>&1
+            $out = $Stdin | & $script:Pwsh -NoProfile -NonInteractive -File $File @Arguments 2>&1
             $code = $LASTEXITCODE
         } finally {
             foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
         }
         $lines = @($out | ForEach-Object { "$_" })
         [pscustomobject]@{ ExitCode = $code; Output = $lines; Text = ($lines -join [char]10) }
+    }
+
+    # Invoke-ThemeTool <sandbox> <theme> <tool> [-Editors] [-Port file]: one tool staged
+    # alone (the script dot-sourced, so it only defines) into a new directory, with
+    # this port file (none: the fallback) in place of the theme's. Invoke-Theme's
+    # result plus Dir; Output holds a 'line: ' per theme file line, then
+    # "ported=... fallback=...".
+    function Invoke-ThemeTool {
+        param($S, [string]$Theme, [string]$Tool, [switch]$Editors, [string]$Port = '')
+        $dir = Join-Path $S.Root ('stage-' + [guid]::NewGuid().ToString('N'))
+        $runner = Join-Path $S.Root 'stage-tool.ps1'
+        Set-Content $runner @(
+            'param($Script, $Theme, $Tool, $Editors, $Dir, $PortFile)'
+            '. $Script'
+            'function Get-PortPath { if ($PortFile) { $PortFile } else { $null } }'
+            'try {'
+            '    $b = New-Build $Theme ($Editors -eq ''1'') $Dir'
+            '    $null = [IO.Directory]::CreateDirectory($Dir)'
+            '    Invoke-ToolStage $Tool $b'
+            '    foreach ($l in $b.Lines) { "line: $l" }'
+            '    "ported=$($script:Ported -join '' '') fallback=$($script:Fell -join '' '')"'
+            '} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }'
+            'finally { Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue }')
+        $r = Invoke-Theme $S (@((Join-Path $script:RepoRoot 'theme/theme.ps1'), $Theme, $Tool, $(if ($Editors) { '1' } else { '0' }), $dir, $Port)) -File $runner
+        $r | Add-Member Dir $dir -PassThru
+    }
+    # The files staged in a directory, relative and sorted.
+    function Get-Staged([string]$Dir) {
+        if (-not (Test-Path -LiteralPath $Dir)) { return @() }
+        @(Get-ChildItem -LiteralPath $Dir -Recurse -File | ForEach-Object { [IO.Path]::GetRelativePath($Dir, $_.FullName) -replace '\\', '/' } | Sort-Object)
     }
 
     function Get-ThemeFile($S) { Join-Path $S.Cfg 'theme.ps1' }
@@ -178,6 +208,51 @@ Describe 'theme script' {
             $e.Output | Should -Contain "ps:$($key)Color=ESC[38;2;$($slot * 16);100;200m" -Because $token
         }
         $r.Text | Should -Match 'from its ports: none'
+    }
+
+    It 'stages one tool from its port or its fallback' {
+        $script:S = $s = New-ThemeSandbox
+        # from the port: k9s's skin as it is, and its theme file line
+        $r = Invoke-ThemeTool $s fixture-light k9s -Port (Join-Path $script:Ports 'k9s/dark.yaml')
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $r.Output | Should -Be @("line: `$env:K9S_SKIN = 'nowhere'", 'ported=k9s fallback=')
+        Get-Staged $r.Dir | Should -Be @('k9s.yaml')
+        Read-Raw (Join-Path $r.Dir 'k9s.yaml') | Should -Be (Read-Raw (Join-Path $script:Ports 'k9s/dark.yaml'))
+        # no port: the fallback, filled from the theme's terminal colors
+        $r = Invoke-ThemeTool $s fixture-light k9s
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $r.Output | Should -Be @("line: `$env:K9S_SKIN = 'nowhere'", 'ported= fallback=k9s')
+        Get-Staged $r.Dir | Should -Be @('k9s.yaml')
+        Get-Content (Join-Path $r.Dir 'k9s.yaml') | Should -Contain "    bgColor: '#fafafa'"
+        # a port that fails its tool's check is refused
+        $bad = Join-Path $s.Root 'bad.yaml'
+        Set-Content $bad 'not: a skin'
+        $r = Invoke-ThemeTool $s fixture-light k9s -Port $bad
+        $r.ExitCode | Should -Not -Be 0
+        $r.Text | Should -Match 'the k9s port is not a k9s skin'
+        # an editor tool is staged only with --editors; nano keeps only the port's color lines
+        $r = Invoke-ThemeTool $s fixture-light nano -Port (Join-Path $script:Ports 'nano/nanorc')
+        $r.Output | Should -Be @('ported= fallback=')
+        Get-Staged $r.Dir | Should -BeNullOrEmpty
+        $r = Invoke-ThemeTool $s fixture-light nano -Editors -Port (Join-Path $script:Ports 'nano/nanorc')
+        $r.Output | Should -Be @('ported=nano fallback=')
+        Read-Raw (Join-Path $r.Dir 'nanorc') | Should -Be 'set titlecolor white,blue'
+    }
+
+    It 'gives every tool a fallback' {
+        $script:S = $s = New-ThemeSandbox
+        # every tool has a fallback, so a theme without its port still colors it,
+        # and every port the manifest may name belongs to a tool that reads one
+        $runner = Join-Path $s.Root 'tools.ps1'
+        Set-Content $runner @(
+            '. $args[0]'
+            'foreach ($k in $Tools.Keys) { if (-not $Tools[$k][''Fallback'']) { "no fallback: $k" } }'
+            'foreach ($k in ''fzf'', ''bat'', ''eza'', ''btop'', ''less'', ''hexyl'', ''ripgrep'', ''nano'', ''nvim'', ''git'', ''gh'', ''docker'', ''carapace'', ''k9s'', ''server-motd'') {'
+            '    if (-not ($Tools.Contains($k) -and $Tools[$k][''Port''])) { "no port rule: $k" } }'
+            'Remove-Item -LiteralPath $Tmp -Recurse -Force')
+        $r = Invoke-Theme $s @(Join-Path $script:RepoRoot 'theme/theme.ps1') -File $runner
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $r.Output | Should -BeNullOrEmpty
     }
 
     It 'switches, removing the previous theme''s files' {
