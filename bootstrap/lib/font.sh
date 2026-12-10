@@ -25,6 +25,8 @@ ROLE=${1:?usage: font.sh <role> <repo-root>}
 REPO_ROOT=${2:?usage: font.sh <role> <repo-root>}
 
 step() { echo "==> $*"; }
+# shellcheck source=bootstrap/lib/fetch.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fetch.sh"
 
 [ "$ROLE" != server ] || exit 0
 case "${NOWHERE_GUI:-}" in
@@ -47,9 +49,7 @@ dir=${XDG_DATA_HOME:-$HOME/.local/share}/fonts/nowhere-${name// /-}
 if [ "$(cat "$dir/.version" 2> /dev/null || true)" != "$version" ]; then
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    curl -fsSL -o "$tmp/font.zip" "$url" || { echo "font: download failed: $url" >&2; exit 1; }
-    got=$(sha256sum "$tmp/font.zip" | cut -d' ' -f1)
-    [ "$got" = "$sum" ] || { echo "font: $name sha256 mismatch (expected $sum, got $got)" >&2; exit 1; }
+    nowhere_fetch_verified "$url" "$sum" "$tmp/font.zip" || { echo "font: $name $version not installed" >&2; exit 1; }
     mkdir -p "$tmp/x"
     unzip -q -o "$tmp/font.zip" "$files" -d "$tmp/x" || { echo "font: no $files in $url" >&2; exit 1; }
     rm -rf "$dir"; mkdir -p "$dir"

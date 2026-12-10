@@ -5,8 +5,8 @@
 #   session   run a real zsh against a throwaway HOME through a stub that sets
 #             NOWHERE_ROLE and sources zsh/profile.zsh from this clone
 #   bootstrap run bootstrap/bootstrap.sh in a throwaway HOME and clone, with a
-#             fake apt/dpkg/sudo/curl on PATH (no network, no sudo, no real
-#             machine state touched)
+#             fake apt/dpkg/sudo/curl on PATH and a download mirror (no
+#             network, no sudo, no real machine state touched)
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # The install plan counts a desktop by default, so it doesn't hang on the host
@@ -177,8 +177,8 @@ echo "setcap $*" >> "$FAKE_BIN/setcap.log"
 echo "$2 $1 $(stat -c %y "$2")" >> "$FAKE_BIN/caps.txt"
 EOF
     chmod +x "$BS_BIN/setcap"
-    # Fake curl: a fake archive per release tool (matched by tool name in the URL),
-    # a tiny script for the uv installer.
+    # Fake curl: only the uv installer is downloaded without a pin (a tiny
+    # script); every pinned download comes from the mirror (BS_MIRROR) instead.
     cat > "$BS_BIN/curl" << 'EOF'
 #!/bin/sh
 out=""; prev=""; url=""
@@ -187,17 +187,9 @@ for a in "$@"; do
     prev=$a; url=$a
 done
 echo "$url" >> "$FAKE_BIN/curl.log"
-# keys.map (url<TAB>file) serves the vendor apt repositories' signing keys.
-key=$(awk -F'\t' -v u="$url" '$1 == u { print $2; exit }' "$FAKE_BIN/keys.map" 2> /dev/null)
-[ -n "$key" ] && { cp "$key" "$out"; exit 0; }
 case "$url" in
     *astral.sh*) printf 'cp "%s/uv.fake" "%s/uv"\n' "$FAKE_BIN" "$FAKE_BIN" > "$out" ;;
-    *)
-        for f in "$FAKE_BIN"/rel/*; do
-            n=${f##*/}
-            case "$url" in *"$n"*) cp "$f" "$out"; exit 0 ;; esac
-        done
-        exit 22 ;;
+    *) exit 22 ;;
 esac
 EOF
     # Fake uv (what the "installer" drops): logs calls and keeps a tool list and bin dir
@@ -229,14 +221,21 @@ EOF
     BS_UVTOOL_DIR=$BS_ROOT/opt-uv-tools; BS_UVTOOL_BIN=$BS_ROOT/usr-local-bin
     chmod +x "$BS_BIN/dpkg" "$BS_BIN/apt-get" "$BS_BIN/sudo" "$BS_BIN/curl" "$BS_BIN/uv.fake"
 
+    # The download mirror (NOWHERE_DOWNLOAD_MIRROR): every pinned download as a
+    # file named by its sha256, which the clone's manifest pins below. The
+    # sources stay in rel/ and keys/ under BS_ROOT; bs_tamper spoils a mirror
+    # copy to test a mismatch.
+    BS_MIRROR=$BS_ROOT/mirror
+    mkdir -p "$BS_MIRROR"
+    bs_mirror() { local s; s=$(sha256sum "$1" | cut -d' ' -f1); cp "$1" "$BS_MIRROR/$s"; echo "$s"; }
+
     # A fake release archive per planned release download, in its planned
     # archive format, holding the member path the plan resolves for each arch,
     # which prints "<name> <pinned version>" for any arguments. Tools that share
-    # a download URL (age and age-keygen) share one archive, named for the first
-    # of them, whose name is in the URL for the fake curl to match.
+    # a download URL (age and age-keygen) share one archive, named for the first.
     local kind rname rver rurl rsum rfmt m rarch rgroup
-    local -A rgroup_of_url=() rgroup_of=()
-    mkdir -p "$BS_BIN/rel" "$BS_ROOT/arsrc"
+    local -A rgroup_of_url=() rgroup_of=() rsha=()
+    mkdir -p "$BS_ROOT/rel" "$BS_ROOT/arsrc"
     for rarch in x64 arm64; do
         while IFS=$'\t' read -r kind rname rver rurl rsum rfmt m _; do
             [ "$kind" = release ] || continue
@@ -253,47 +252,38 @@ EOF
         rname=$(basename "$m" .format); rfmt=$(cat "$m")
         if [ "$rfmt" = none ]; then
             # a bare binary download: the one member is the file itself
-            cp "$BS_ROOT/arsrc/$rname/$(head -n1 "$BS_ROOT/arsrc/$rname.members")" "$BS_BIN/rel/$rname"
+            cp "$BS_ROOT/arsrc/$rname/$(head -n1 "$BS_ROOT/arsrc/$rname.members")" "$BS_ROOT/rel/$rname"
         elif [ "$rfmt" = zip ]; then
             (cd "$BS_ROOT/arsrc/$rname" && python3 -c 'import sys, zipfile, os
 z = zipfile.ZipFile(sys.argv[1], "w")
 for d, _, fs in os.walk("."):
     for f in fs:
-        z.write(os.path.join(d, f), os.path.relpath(os.path.join(d, f), "."))' "$BS_BIN/rel/$rname")
+        z.write(os.path.join(d, f), os.path.relpath(os.path.join(d, f), "."))' "$BS_ROOT/rel/$rname")
         else
             # members named exactly as the plan names them, like the real archives
             # (most have no leading ./; eza's does, and tar matches names as written)
-            (cd "$BS_ROOT/arsrc/$rname" && sort -u "../$rname.members" | tar -czf "$BS_BIN/rel/$rname" -T -)
+            (cd "$BS_ROOT/arsrc/$rname" && sort -u "../$rname.members" | tar -czf "$BS_ROOT/rel/$rname" -T -)
         fi
+        rsha[$rname]=$(bs_mirror "$BS_ROOT/rel/$rname")
     done
     for rname in "${!rgroup_of[@]}"; do
-        BS_FAKE_SHAS+=("$rname=$(sha256sum "$BS_BIN/rel/${rgroup_of[$rname]}" | cut -d' ' -f1)")
+        BS_FAKE_SHAS+=("$rname=${rsha[${rgroup_of[$rname]}]}")
     done
 
     # The machine is Ubuntu 24.04 (the os-release a test may rewrite), with an
     # empty /etc/apt under BS_ROOT. Each vendor repository's signing key is a
-    # fake key file served at its planned URL for both distro families; one
-    # armored, so both keyring extensions are exercised.
+    # fake key file, the same for both distro families; gh's is binary and the
+    # rest armored, so both keyring extensions are exercised.
     BS_OS_RELEASE=$BS_ROOT/os-release; BS_APT_DIR=$BS_ROOT/etc-apt
     printf 'ID=ubuntu\nID_LIKE=debian\nVERSION_CODENAME=noble\nUBUNTU_CODENAME=noble\n' > "$BS_OS_RELEASE"
-    mkdir -p "$BS_APT_DIR/sources.list.d" "$BS_BIN/keys"
-    : > "$BS_BIN/keys.map"
-    local ktool kurl fam kc
+    mkdir -p "$BS_APT_DIR/sources.list.d" "$BS_ROOT/keys"
+    local ktool fam
     for fam in "ubuntu noble" "debian trixie"; do
-        while IFS=$'\t' read -r kind ktool _ kurl _; do
-            [ "$kind" = aptrepo ] || continue
-            # tools that share a key URL (code and pwsh: Microsoft's) share its fake key
-            kc=$(awk -F'\t' -v u="$kurl" '$1 == u { print $2; exit }' "$BS_BIN/keys.map")
-            if [ -n "$kc" ] && [ "$kc" != "$BS_BIN/keys/$ktool" ] && [ ! -e "$BS_BIN/keys/$ktool" ]; then
-                cp "$kc" "$BS_BIN/keys/$ktool"
-                BS_FAKE_KEYS+=("$ktool=$(sha256sum "$BS_BIN/keys/$ktool" | cut -d' ' -f1)")
-            fi
-            if [ ! -e "$BS_BIN/keys/$ktool" ]; then
-                if [ "$ktool" = gh ]; then printf 'binary key %s\n' "$ktool"
-                else printf -- '-----BEGIN PGP PUBLIC KEY BLOCK-----\nfake %s\n' "$ktool"; fi > "$BS_BIN/keys/$ktool"
-                BS_FAKE_KEYS+=("$ktool=$(sha256sum "$BS_BIN/keys/$ktool" | cut -d' ' -f1)")
-            fi
-            printf '%s\t%s\n' "$kurl" "$BS_BIN/keys/$ktool" >> "$BS_BIN/keys.map"
+        while IFS=$'\t' read -r kind ktool _; do
+            { [ "$kind" = aptrepo ] && [ ! -e "$BS_ROOT/keys/$ktool" ]; } || continue
+            if [ "$ktool" = gh ]; then printf 'binary key %s\n' "$ktool"
+            else printf -- '-----BEGIN PGP PUBLIC KEY BLOCK-----\nfake %s\n' "$ktool"; fi > "$BS_ROOT/keys/$ktool"
+            BS_FAKE_KEYS+=("$ktool=$(bs_mirror "$BS_ROOT/keys/$ktool")")
         done < <(bash "$REPO_ROOT/bootstrap/lib/plan.sh" devbox --distro "${fam% *}" --codename "${fam#* }")
     done
 
@@ -314,15 +304,15 @@ for d, _, fs in os.walk("."):
             "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
     done
     # The Nerd Font: a fake release zip (a font and a Mono variant that must not be
-    # installed), served by the fake curl and pinned in the clone's manifest.
+    # installed), in the mirror and pinned in the clone's manifest.
     mkdir -p "$BS_ROOT/fontsrc"
     echo regular > "$BS_ROOT/fontsrc/FiraCodeNerdFont-Regular.ttf"
     echo mono > "$BS_ROOT/fontsrc/FiraCodeNerdFontMono-Regular.ttf"
     python3 -I -c 'import sys, zipfile, pathlib
 z = zipfile.ZipFile(sys.argv[1], "w")
 for f in sorted(pathlib.Path(sys.argv[2]).iterdir()): z.write(f, f.name)
-z.close()' "$BS_BIN/rel/FiraCode.zip" "$BS_ROOT/fontsrc"
-    jq --arg s "$(sha256sum "$BS_BIN/rel/FiraCode.zip" | cut -d' ' -f1)" '.font.sha256 = $s' \
+z.close()' "$BS_ROOT/rel/FiraCode.zip" "$BS_ROOT/fontsrc"
+    jq --arg s "$(bs_mirror "$BS_ROOT/rel/FiraCode.zip")" '.font.sha256 = $s' \
         "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
     # Plugins: local one-commit repos instead of GitHub, same names, pinned by real SHA.
     local names n repo sha
@@ -374,9 +364,14 @@ bs_run() {
         NOWHERE_ROLE="${BS_ROLE:-server}" NOWHERE_GUI="$NOWHERE_GUI" NOWHERE_GPU="$NOWHERE_GPU" \
         NOWHERE_MOTD_DIR="$BS_MOTD_DIR" NOWHERE_MOTD_CONFIG_DIR="$BS_MOTD_CONF" \
         NOWHERE_UVTOOL_DIR="$BS_UVTOOL_DIR" NOWHERE_UVTOOL_BIN_DIR="$BS_UVTOOL_BIN" \
-        NOWHERE_APT_DIR="$BS_APT_DIR" NOWHERE_OS_RELEASE="$BS_OS_RELEASE" \
+        NOWHERE_APT_DIR="$BS_APT_DIR" NOWHERE_OS_RELEASE="$BS_OS_RELEASE" NOWHERE_DOWNLOAD_MIRROR="$BS_MIRROR" \
         bash "$BS_CLONE/$script" "$@" 2>&1) || BS_CODE=$?
 }
 run_bootstrap() { bs_run bootstrap/bootstrap.sh "$@"; }
 
 bs_log() { cat "$BS_BIN/$1" 2> /dev/null || true; }
+# bs_fetched  the URL of every pinned download so far (the mirror's log)
+bs_fetched() { cat "$BS_MIRROR/fetched.log" 2> /dev/null || true; }
+# bs_tamper <file under BS_ROOT>  spoil the mirror's copy of a fixture, so its
+# download no longer matches its pin
+bs_tamper() { echo tampered >> "$BS_MIRROR/$(sha256sum "$BS_ROOT/$1" | cut -d' ' -f1)"; }

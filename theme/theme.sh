@@ -37,6 +37,8 @@ set -euo pipefail
 
 self=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
 repo=$(cd "$(dirname "$self")/.." && pwd)
+# shellcheck source=bootstrap/lib/fetch.sh
+. "$repo/bootstrap/lib/fetch.sh"
 fallback=$repo/theme/fallback
 manifest=${NOWHERE_THEME_MANIFEST:-$repo/shared/themes.json}
 base_url=${NOWHERE_THEME_BASE_URL:-https://codeload.github.com}
@@ -82,7 +84,7 @@ state_get() {
 # --- Downloads ----------------------------------------------------------------------
 # fetch <source id>: the source's tarball, checked and unpacked; prints its directory.
 fetch() {
-    local id=$1 src repo commit want got out part
+    local id=$1 src repo commit want err out part
     out=$src_root/$id
     if [ -d "$out" ]; then echo "$out"; return; fi
     src=$(jq -c --arg i "$id" '.sources[$i] // empty' "$manifest")
@@ -92,10 +94,8 @@ fetch() {
     # selection moves, and a half-unpacked source must never look downloaded.
     mkdir -p "$tmp/dl" "$src_root"
     part=$(mktemp -d "$src_root/.part.XXXXXX")
-    curl -fsSL --retry 2 -o "$tmp/dl/$id.tar.gz" "$base_url/$repo/tar.gz/$commit" 2> /dev/null ||
-        { rm -rf "$part"; die "download failed: $repo at $commit; nothing changed"; }
-    got=$(sha256sum "$tmp/dl/$id.tar.gz" | cut -d' ' -f1)
-    [ "$got" = "$want" ] || { rm -rf "$part"; die "checksum mismatch for $repo (expected $want, got $got); nothing changed"; }
+    err=$(nowhere_fetch_verified "$base_url/$repo/tar.gz/$commit" "$want" "$tmp/dl/$id.tar.gz" 2>&1) ||
+        { rm -rf "$part"; die "$err; nothing changed"; }
     tar -xzf "$tmp/dl/$id.tar.gz" -C "$part" --strip-components=1 || { rm -rf "$part"; die "cannot unpack $repo; nothing changed"; }
     # Another preview may have put it in place first: then its copy stays.
     mv -T "$part" "$out" 2> /dev/null || rm -rf "$part"

@@ -234,7 +234,7 @@ scenario_theme_failed_download() {
     local before; before=$(theme_snapshot)
     theme_run fixture-broken
     [ "$TH_CODE" != 0 ] || fail "a failed download exited 0"
-    assert_match "$TH_OUT" 'download failed: fixture/missing.*nothing changed'
+    assert_match "$TH_OUT" 'download failed: .*/fixture/missing/tar.gz/.*nothing changed'
     assert_eq "$(theme_snapshot)" "$before" 'a failed download changed files'
     assert_empty "$(find "$TH_HOME/$TH_CFG" -maxdepth 1 -name '.theme-staging*')"
 }
@@ -244,7 +244,7 @@ scenario_theme_bad_checksum() {
     jq '.sources["fixture-terminals"].sha256 = ("0" * 64)' "$TH_SB/themes.json" > "$TH_SB/t.json" && mv "$TH_SB/t.json" "$TH_SB/themes.json"
     theme_run fixture-light
     [ "$TH_CODE" != 0 ] || fail "a checksum mismatch exited 0"
-    assert_match "$TH_OUT" 'checksum mismatch for fixture/terminals'
+    assert_match "$TH_OUT" 'sha256 mismatch for .*/fixture/terminals/tar.gz/'
     assert_no_file "$TH_HOME/$TH_CFG/theme.zsh"
     assert_no_file "$TH_HOME/$TH_CFG/theme"
 }

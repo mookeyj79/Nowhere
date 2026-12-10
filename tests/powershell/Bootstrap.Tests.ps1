@@ -309,17 +309,15 @@ Describe 'font' {
         if ($IsWindows) {
             (Get-ItemProperty $sb.FontRegistry).'FiraCode Nerd Font Regular (TrueType)' | Should -Be (Join-Path $d 'FiraCodeNerdFont-Regular.ttf')
         }
-        Read-Log $sb 'iwr.log' | Should -HaveCount 1
+        Read-Log $sb 'mirror/fetched.log' | Should -HaveCount 1
         $r = Invoke-Font $sb
         $r.ExitCode | Should -Be 0
         $r.Output | Should -BeNullOrEmpty
-        Read-Log $sb 'iwr.log' | Should -HaveCount 1
+        Read-Log $sb 'mirror/fetched.log' | Should -HaveCount 1
     }
     It 'refuses a download that does not match its checksum' {
         $sb = New-BootstrapSandbox
-        $tools = Join-Path $sb.Clone 'shared/tools.json'
-        $sum = (Get-Content $tools -Raw | ConvertFrom-Json).font.sha256
-        Set-Content $tools ((Get-Content $tools -Raw).Replace($sum, ('0' * 64))) -NoNewline
+        Add-Content (Join-Path $sb.Mirror $sb.FontSum) 'tampered'
         $r = Invoke-Font $sb
         $r.ExitCode | Should -Not -Be 0
         ($r.Output -join "`n") | Should -Match 'sha256 mismatch'
@@ -328,7 +326,7 @@ Describe 'font' {
     It 'skips a server' {
         $sb = New-BootstrapSandbox
         (Invoke-Font $sb -Role server).ExitCode | Should -Be 0
-        Read-Log $sb 'iwr.log' | Should -BeNullOrEmpty
+        Read-Log $sb 'mirror/fetched.log' | Should -BeNullOrEmpty
     }
     It 'sets it in the terminals still on their default font' {
         $sb = New-BootstrapSandbox

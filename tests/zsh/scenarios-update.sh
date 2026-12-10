@@ -11,7 +11,7 @@ new_update_sandbox() {
     cp "$BS_BIN/uv.fake" "$BS_BIN/uv"
     run_bootstrap server
     [ "$BS_CODE" -eq 0 ] || fail "sandbox bootstrap failed: $BS_OUT"
-    rm -f "$BS_BIN/apt.log" "$BS_BIN/uv.log" "$BS_BIN/curl.log"
+    rm -f "$BS_BIN/apt.log" "$BS_BIN/uv.log" "$BS_BIN/curl.log" "$BS_MIRROR/fetched.log"
 }
 
 run_update() { bs_run zsh/core/bin/update; }
@@ -120,8 +120,8 @@ scenario_update_release_missing() {
     run_update
     assert_eq "$BS_CODE" 0 "$BS_OUT"
     [ -x "$BS_HOME/.local/bin/gitleaks" ] || fail 'gitleaks not reinstalled'
-    assert_eq "$(bs_log curl.log | grep -c gitleaks)" 1 'gitleaks not downloaded once'
-    assert_eq "$(bs_log curl.log | grep -c starship)" 0 'starship downloaded though at its pin'
+    assert_eq "$(bs_fetched | grep -c gitleaks)" 1 'gitleaks not downloaded once'
+    assert_eq "$(bs_fetched | grep -c starship)" 0 'starship downloaded though at its pin'
 }
 scenario_update_release_caps() {
     new_update_sandbox

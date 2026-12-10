@@ -27,6 +27,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 function Step($msg) { Write-Host "==> $msg" }
+. (Join-Path $PSScriptRoot 'Fetch.ps1')
 if ($Role -eq 'server') { return }
 
 $font = (Get-Content -LiteralPath (Join-Path $RepoRoot 'shared/tools.json') -Raw | ConvertFrom-Json).font
@@ -44,9 +45,8 @@ if ($have -ne $font.version) {
     New-Item -ItemType Directory -Path $tmp -Force | Out-Null
     try {
         $zip = Join-Path $tmp 'font.zip'
-        Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
-        $got = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($got -ne $font.sha256) { throw "font: $name sha256 mismatch (expected $($font.sha256), got $got)" }
+        try { Get-NowhereVerifiedFile -Url $url -Sha256 $font.sha256 -Destination $zip }
+        catch { throw "font: $name $($font.version) not installed: $($_.Exception.Message)" }
         Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $tmp 'x') -Force
         $files = @(Get-ChildItem -LiteralPath (Join-Path $tmp 'x') -Filter $font.files -File)
         if (-not $files) { throw "font: no $($font.files) in $url" }

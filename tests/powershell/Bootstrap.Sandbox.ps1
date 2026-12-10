@@ -1,6 +1,7 @@
 # Sandbox seam for bootstrap.ps1: run it in a child pwsh against a throwaway
-# HOME and clone, with a faked winget on PATH, a faked Install-Module and a
-# faked Invoke-RestMethod. No network, no admin, no real machine state touched.
+# HOME and clone, with a faked winget on PATH, a faked Install-Module, a
+# faked Invoke-RestMethod and a download mirror (NOWHERE_DOWNLOAD_MIRROR, in
+# <bin>/mirror). No network, no admin, no real machine state touched.
 
 $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
@@ -78,20 +79,24 @@ switch ($args[0]) {
     # paths, so real names could already be installed on the test machine.
     Set-Content (Join-Path $clone 'powershell/modules.json') '{"modules":[{"name":"NowhereFakeModA","version":"1.2.3"},{"name":"NowhereFakeModB","version":"4.5.6.7"}]}'
     # The Nerd Font: a fake release zip (a font and a Mono variant that must not
-    # be installed), served by the fake Invoke-WebRequest and pinned in the clone.
+    # be installed), in the download mirror under its sha256 and pinned in the clone.
     $fontSrc = Join-Path $root 'fontsrc'
     New-Item -ItemType Directory -Path $fontSrc -Force | Out-Null
     Set-Content (Join-Path $fontSrc 'FiraCodeNerdFont-Regular.ttf') 'regular'
     Set-Content (Join-Path $fontSrc 'FiraCodeNerdFontMono-Regular.ttf') 'mono'
-    $fontZip = Join-Path $bin 'FiraCode.zip'
+    $fontZip = Join-Path $root 'FiraCode.zip'
     Compress-Archive -Path (Join-Path $fontSrc '*') -DestinationPath $fontZip
+    $fontSum = (Get-FileHash $fontZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $mirror = Join-Path $bin 'mirror'
+    New-Item -ItemType Directory -Path $mirror -Force | Out-Null
+    Copy-Item $fontZip (Join-Path $mirror $fontSum)
     $tools = Join-Path $clone 'shared/tools.json'
     $text = Get-Content -LiteralPath $tools -Raw
     $real = (Get-Content -LiteralPath $tools -Raw | ConvertFrom-Json).font.sha256
-    Set-Content -LiteralPath $tools -Value $text.Replace($real, (Get-FileHash $fontZip -Algorithm SHA256).Hash.ToLowerInvariant()) -NoNewline
+    Set-Content -LiteralPath $tools -Value $text.Replace($real, $fontSum) -NoNewline
     git -C $clone init -q 2>&1 | Out-Null
     $script:Sandboxes += $root
-    [pscustomobject]@{ Root = $root; Bin = $bin; Clone = $clone; Home = (Join-Path $root 'home')
+    [pscustomobject]@{ Root = $root; Bin = $bin; Clone = $clone; Home = (Join-Path $root 'home'); Mirror = $mirror; FontSum = $fontSum
                        FontRegistry = "HKCU:\Software\NowhereTest\$(Split-Path $root -Leaf)"
                        Profile = (Join-Path $root 'home/profile.ps1'); MotdConfig = (Join-Path $root 'programdata/server-motd'); Config = (Join-Path $root 'home/.config/nowhere') }
 }
@@ -131,11 +136,6 @@ function Install-Module {
     New-Item -ItemType Directory -Path $d -Force | Out-Null
     New-ModuleManifest -Path (Join-Path $d "$Name.psd1") -ModuleVersion $RequiredVersion
 }
-function Invoke-WebRequest {
-    param($Uri, $OutFile, [switch]$UseBasicParsing)
-    Add-Content (Join-Path $env:FAKE_BIN 'iwr.log') "$Uri"
-    Copy-Item (Join-Path $env:FAKE_BIN ([IO.Path]::GetFileName(([uri]$Uri).LocalPath))) $OutFile
-}
 function Invoke-RestMethod {
     param($Uri)
     Add-Content (Join-Path $env:FAKE_BIN 'irm.log') "$Uri"
@@ -149,7 +149,7 @@ function Invoke-RestMethod {
     $vars = @{ PATH = $path; HOME = $Sandbox.Home; USERPROFILE = $Sandbox.Home; FAKE_BIN = $Sandbox.Bin
                XDG_CONFIG_HOME = (Join-Path $Sandbox.Home '.config'); LOCALAPPDATA = (Join-Path $Sandbox.Home 'AppData/Local')
                APPDATA = (Join-Path $Sandbox.Home 'AppData/Roaming'); XDG_DATA_HOME = (Join-Path $Sandbox.Home '.local/share')
-               NOWHERE_FONT_REGISTRY = $Sandbox.FontRegistry
+               NOWHERE_FONT_REGISTRY = $Sandbox.FontRegistry; NOWHERE_DOWNLOAD_MIRROR = $Sandbox.Mirror
                FAKE_MODULES = $modDir; FAKE_UV_BODY = $script:FakeUv; PSModulePath = $modDir }
     $saved = @{}
     foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
@@ -201,7 +201,7 @@ if ($args[0] -eq '--list-extensions') { 'ms-python.python' }
 }
 
 # Invoke-Font <sandbox> [-Role]  run bootstrap/lib/Font.ps1 from the sandbox
-# clone in a child pwsh: the fake Invoke-WebRequest serves the fake font zip,
+# clone in a child pwsh: the download mirror serves the fake font zip,
 # a fake code is on PATH, and LOCALAPPDATA, APPDATA, the XDG folders and the
 # font registry key all point into the sandbox.
 function Invoke-Font {
@@ -209,18 +209,11 @@ function Invoke-Font {
     Set-Content (Join-Path $Sandbox.Bin 'code.ps1') 'Add-Content (Join-Path $PSScriptRoot ''code.log'') ("code " + ($args -join '' ''))'
     $pwsh = (Get-Process -Id $PID).Path
     $h = $Sandbox.Home
-    $fake = @'
-function Invoke-WebRequest {
-    param($Uri, $OutFile, [switch]$UseBasicParsing)
-    Add-Content (Join-Path $env:FAKE_BIN 'iwr.log') "$Uri"
-    Copy-Item (Join-Path $env:FAKE_BIN ([IO.Path]::GetFileName(([uri]$Uri).LocalPath))) $OutFile
-}
-'@
-    $cmd = "$fake`n& '$(Join-Path $Sandbox.Clone 'bootstrap/lib/Font.ps1')' -Role '$Role' -RepoRoot '$($Sandbox.Clone)'"
+    $cmd = "& '$(Join-Path $Sandbox.Clone 'bootstrap/lib/Font.ps1')' -Role '$Role' -RepoRoot '$($Sandbox.Clone)'"
     $vars = @{ PATH = (Get-SandboxPath $Sandbox); HOME = $h; USERPROFILE = $h; FAKE_BIN = $Sandbox.Bin
                XDG_CONFIG_HOME = (Join-Path $h '.config'); XDG_DATA_HOME = (Join-Path $h '.local/share')
                LOCALAPPDATA = (Join-Path $h 'AppData/Local'); APPDATA = (Join-Path $h 'AppData/Roaming')
-               NOWHERE_FONT_REGISTRY = $Sandbox.FontRegistry }
+               NOWHERE_FONT_REGISTRY = $Sandbox.FontRegistry; NOWHERE_DOWNLOAD_MIRROR = $Sandbox.Mirror }
     $saved = @{}
     foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
     try {

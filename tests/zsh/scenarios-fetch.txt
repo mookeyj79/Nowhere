@@ -1,0 +1,5 @@
+# Scenarios for the verified-download module, bootstrap/lib/fetch.sh and Fetch.ps1 (same format as ../scenarios.txt).
+fetch-good|both|Fetch.Tests: verified download / copies a mirrored file that matches its sha256|a mirror file under its pinned sha256 lands at the destination; the URL is logged
+fetch-bad-hash|both|Fetch.Tests: verified download / removes a file that does not match its sha256|a mismatched download is removed; the message names the URL, the expected and the actual sha256
+fetch-mirror-missing|both|Fetch.Tests: verified download / fails when the mirror lacks the file|no mirror file for the sha256 is a failed download naming the URL; nothing left behind
+fetch-download-error|both|Fetch.Tests: verified download / fails on a download error|without a mirror, a URL that cannot be fetched is a failed download naming the URL; a good file:// URL is fetched and checked

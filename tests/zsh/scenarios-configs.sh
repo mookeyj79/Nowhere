@@ -174,16 +174,15 @@ scenario_font_install() {
     assert_eq "$(cat "$d/FiraCodeNerdFont-Regular.ttf")" regular
     assert_no_file "$d/FiraCodeNerdFontMono-Regular.ttf"
     assert_eq "$(cat "$d/.version")" "$(jq -r .font.version "$BS_CLONE/shared/tools.json")"
-    assert_eq "$(count_matching "$(bs_log curl.log)" FiraCode.zip)" 1
+    assert_eq "$(count_matching "$(bs_fetched)" FiraCode.zip)" 1
     font_run
-    assert_eq "$(count_matching "$(bs_log curl.log)" FiraCode.zip)" 1 'downloaded again'
+    assert_eq "$(count_matching "$(bs_fetched)" FiraCode.zip)" 1 'downloaded again'
     assert_empty "$BS_OUT" 'a second run reported something'
 }
 
 scenario_font_badsum() {
     new_bootstrap_sandbox
-    jq '.font.sha256 = "0000000000000000000000000000000000000000000000000000000000000000"' "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" &&
-        mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
+    bs_tamper rel/FiraCode.zip
     font_run
     [ "$BS_CODE" -ne 0 ] || fail 'a mismatched font was accepted'
     assert_match "$BS_OUT" 'sha256 mismatch'
@@ -194,7 +193,7 @@ scenario_font_skip() {
     new_bootstrap_sandbox
     font_run server; assert_eq "$BS_CODE" 0
     NOWHERE_GUI=0 font_run devbox; assert_eq "$BS_CODE" 0
-    assert_empty "$(bs_log curl.log)" 'downloaded on a server or without a desktop'
+    assert_empty "$(bs_fetched)" 'downloaded on a server or without a desktop'
     assert_no_file "$BS_HOME/$FONT_DIR_REL"
 }
 
