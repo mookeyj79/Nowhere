@@ -33,6 +33,7 @@ boot-stub-backup|both|Bootstrap.Tests: stub / backs up a different existing stub
 boot-local-seed|both|Bootstrap.Tests: local override / seeds from the example|override seeded owner-only
 boot-local-keep|both|Bootstrap.Tests: local override / leaves an existing override untouched|existing override untouched
 boot-hooks|both|Bootstrap.Tests: git hooks / sets core.hooksPath|core.hooksPath set
+boot-welcome|both|Bootstrap.Tests: welcome / ends with the welcome line|the last line bootstrap prints is "Welcome to Nowhere."
 boot-hooks-copied|both|Bootstrap.Tests: git hooks / skips the hook|a copied folder (no .git) skips the hook and bootstrap still completes
 boot-idempotent|both|Bootstrap.Tests: idempotence|second run changes nothing
 boot-gitleaks-release|zsh|n/a (winget carries gitleaks)|pinned gitleaks release binary installed once

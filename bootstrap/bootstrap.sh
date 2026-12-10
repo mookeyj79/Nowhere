@@ -251,3 +251,4 @@ if [ -n "$ZSH_PATH" ] && [ "$LOGIN_SHELL" != "$ZSH_PATH" ]; then
 fi
 
 step "bootstrap complete ($ROLE)"
+echo "Welcome to Nowhere."

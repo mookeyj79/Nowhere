@@ -165,6 +165,15 @@ Describe 'local override' {
     }
 }
 
+Describe 'welcome' {
+    It 'ends with the welcome line' {
+        $sb = New-BootstrapSandbox
+        $r = Invoke-Bootstrap $sb -Role user
+        $r.ExitCode | Should -Be 0
+        $r.Output[-1] | Should -Be 'Welcome to Nowhere.'
+    }
+}
+
 Describe 'git hooks' {
     It 'sets core.hooksPath in the clone' {
         $sb = New-BootstrapSandbox

@@ -142,3 +142,4 @@ if (Test-Path (Join-Path $RepoRoot '.git')) {
 }
 
 Step "bootstrap complete ($Role)"
+Write-Host 'Welcome to Nowhere.'
