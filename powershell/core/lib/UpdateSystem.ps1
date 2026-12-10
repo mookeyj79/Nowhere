@@ -1,8 +1,10 @@
 # =============================================================================
 #  UpdateSystem.ps1  (dot-source it)
 #
-#  The decisions inside Update-System, kept apart from the admin-only script
-#  so they can be tested with fixture text instead of a real machine:
+#  Everything Update-System does, kept apart from the admin-only script so it
+#  can be tested with fixture text and mocked commands instead of a real
+#  machine. Update-System.ps1 only checks for admin, picks the steps and
+#  exits with what Invoke-NowhereUpdate returns.
 #
 #    Resolve-UpdateSteps -Role -Requested -HaveWinget -HaveStore
 #      which steps a run performs, in order: Windows, Winget, Store, Tools,
@@ -13,6 +15,21 @@
 #      cleanmgr needs Desktop Experience). On every role a bare run has Store
 #      only when the Microsoft Store app is installed (servers and LTSC
 #      editions have none).
+#
+#    Invoke-NowhereUpdate -Steps -Role -RepoRoot [-HaveWinget] [-HaveStore]
+#                         [-PinIds] [-ModuleDir]
+#      runs the steps in order and carries on past a failed one, then prints
+#      "[*] Update complete" or warns "Update finished with errors (<steps>)".
+#      Returns one {Step, Ok} per step run; Update-System exits 1 when any
+#      is not Ok, as zsh's update does.
+#
+#    The steps each print their own [*] header and return $true (ok) or
+#    $false (failed): Invoke-NowhereWindowsUpdate, Invoke-NowhereWingetUpdate,
+#    Invoke-NowhereStoreUpdate, Invoke-NowhereToolsUpdate,
+#    Invoke-NowhereWslUpdate, Invoke-NowhereModulesStep and
+#    Invoke-NowhereDiskCleanup. As in zsh, anything reported as a failure (a
+#    package, a pin, a module, a command's exit code) fails its step. The
+#    Store agent's fallback (StoreUpdate.ps1 exit 2) is a warning only.
 #
 #    ConvertFrom-WingetUpgradeTable -Lines
 #      `winget upgrade` output (spinner redraws and all) to {Name, Id}, one
@@ -25,10 +42,12 @@
 #      else a one-line reason taken from its output.
 #
 #    Invoke-NowhereToolsUpdate -Role -RepoRoot
-#      the Tools step: uv self update and uv python upgrade, then the pins (bootstrap/lib/Sync-Pins.ps1).
+#      the Tools step: uv self update and uv python upgrade, then the pins
+#      (Invoke-NowhereSyncPins runs bootstrap/lib/Sync-Pins.ps1; its exit 1
+#      fails the step).
 #
 #    Invoke-NowhereUpdateModules -Dir
-#      the Modules step: each .ps1 in ~/.config/nowhere/update.d, in name
+#      the Modules step's runner: each .ps1 in ~/.config/nowhere/update.d, in name
 #      order, in its own pwsh. One module is one tool, named by its file name.
 #      It checks for a newer version itself and answers with its exit code:
 #      0 updated, 100 already the latest, 101 not installed, anything else
@@ -93,20 +112,34 @@ function Get-WingetFailureReason {
     $out[$first..([Math]::Min($first + 2, $out.Count - 1))] -join ' '
 }
 
+# Sync-Pins.ps1 run leniently: it warns about each pin it could not bring into
+# place and exits 1 at the end. $true when every pin is in place.
+function Invoke-NowhereSyncPins {
+    param(
+        [ValidateSet('devbox', 'user', 'server')] [string]$Role = 'server',
+        [Parameter(Mandatory)] [string]$RepoRoot
+    )
+    $global:LASTEXITCODE = 0
+    & (Join-Path $RepoRoot 'bootstrap/lib/Sync-Pins.ps1') -Role $Role -RepoRoot $RepoRoot | Out-Host
+    $LASTEXITCODE -eq 0
+}
+
 function Invoke-NowhereToolsUpdate {
     param(
         [ValidateSet('devbox', 'user', 'server')] [string]$Role = 'server',
         [Parameter(Mandatory)] [string]$RepoRoot
     )
+    $ok = $true
     if (Get-Command uv -CommandType Application -ErrorAction SilentlyContinue) {
-        uv self update
-        if ($LASTEXITCODE -ne 0) { Write-Warning 'uv self update failed' }
-        uv python upgrade
-        if ($LASTEXITCODE -ne 0) { Write-Warning 'uv python upgrade failed' }
+        uv self update | Out-Host
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'uv self update failed'; $ok = $false }
+        uv python upgrade | Out-Host
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'uv python upgrade failed'; $ok = $false }
     } else {
         Write-Host 'uv not found, skipping uv self update (run bootstrap)'
     }
-    & (Join-Path $RepoRoot 'bootstrap/lib/Sync-Pins.ps1') -Role $Role -RepoRoot $RepoRoot
+    if (-not (Invoke-NowhereSyncPins -Role $Role -RepoRoot $RepoRoot)) { $ok = $false }
+    $ok
 }
 
 $script:UpdateModuleLatest = 100
@@ -132,4 +165,227 @@ function Invoke-NowhereUpdateModules {
         }
     }
     $ok
+}
+
+# --- The steps ----------------------------------------------------------------
+
+function Write-UpdateHeader([string]$Text) {
+    Write-Host -ForegroundColor Green -NoNewline '[*]'
+    Write-Host " $Text"
+}
+
+# The Microsoft Store app is missing on servers and LTSC editions. Get-AppxPackage
+# is asked through Windows PowerShell, where the Appx module loads natively.
+function Test-MicrosoftStore {
+    if (-not (Get-Command powershell.exe -ErrorAction SilentlyContinue)) { return $false }
+    & powershell.exe -NoProfile -NonInteractive -Command 'if (Get-AppxPackage -Name Microsoft.WindowsStore) { exit 0 } else { exit 1 }' 2>$null
+    $LASTEXITCODE -eq 0
+}
+
+# Self-updating apps winget should never touch. Pinned automatically if installed.
+# Override without editing: set WINGET_PIN_IDS to a comma-separated list of winget IDs.
+function Get-WingetPinIds {
+    if ($env:WINGET_PIN_IDS) { return @($env:WINGET_PIN_IDS -split '[,;\s]+' | Where-Object { $_ }) }
+    'Valve.Steam', 'EpicGames.EpicGamesLauncher', 'Blizzard.BattleNet', 'Ubisoft.Connect',
+    'GOG.Galaxy', 'Discord.Discord', 'SlackTechnologies.Slack'
+}
+
+# Upgrades one winget source package by package, printing each app as it is processed:
+#   [*] AppName
+#       [!] Error - <reason>        (only when that app fails)
+# Output is captured per app so a failure is reported right under its own app
+# instead of at the end. $false when any app failed.
+function Update-WingetSource {
+    param([Parameter(Mandatory)][string]$Source)
+    $ok = $true
+    $table = winget upgrade --source $Source --include-unknown --accept-source-agreements --disable-interactivity 2>$null
+    foreach ($pkg in @(ConvertFrom-WingetUpgradeTable -Lines $table)) {
+        Write-Host -ForegroundColor Green -NoNewline "[*]"
+        Write-Host " $($pkg.Name)"
+        $out = winget upgrade --id $pkg.Id --source $Source --include-unknown `
+            --accept-source-agreements --accept-package-agreements --silent --disable-interactivity 2>&1 |
+            ForEach-Object { "$_" }
+        $reason = Get-WingetFailureReason -Lines $out -ExitCode $LASTEXITCODE
+        if ($reason) {
+            Write-Host -ForegroundColor Red -NoNewline "    [!]"
+            Write-Host " Error - $reason"
+            $ok = $false
+        }
+    }
+    $ok
+}
+
+function Invoke-NowhereWindowsUpdate {
+    Write-UpdateHeader 'Updating Windows...'
+    $ok = $true
+    try {
+        if (-not (Get-Module -ListAvailable PSWindowsUpdate)) {
+            Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force | Out-Null
+            Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+            Install-Module PSWindowsUpdate -Force -Confirm:$false | Out-Null
+        }
+        Import-Module PSWindowsUpdate
+        Add-WUServiceManager -ServiceID "7971f918-a847-4430-9279-4a52d1efe18d" -Confirm:$false | Out-Null
+
+        $results  = @(Install-WindowsUpdate -MicrosoftUpdate -AcceptAll -IgnoreReboot -Confirm:$false)
+        $results += @(Install-WindowsUpdate -MicrosoftUpdate -UpdateType Driver -AcceptAll -IgnoreReboot -Confirm:$false)
+        $results | Select-Object Title, Result | Format-Table -AutoSize | Out-Host
+        if ($results | Where-Object { "$($_.Result)" -eq 'Failed' }) { Write-Warning 'Some Windows updates failed'; $ok = $false }
+    } catch {
+        Write-Warning "Windows Update failed: $_"
+        $ok = $false
+    }
+    Write-Host -NoNewline "`n"
+    $ok
+}
+
+function Invoke-NowhereWingetUpdate {
+    param([string[]]$PinIds = (Get-WingetPinIds))
+    Write-UpdateHeader 'Updating Applications...'
+    $ok = $true
+
+    # Pin first so pinned apps drop out of the upgrade list. Silent unless something
+    # gets pinned or a pin fails.
+    $pinned = winget pin list --accept-source-agreements 2>$null | Out-String
+    foreach ($id in $PinIds) {
+        if ($pinned -match [regex]::Escape($id)) { continue }
+        winget list --id $id --exact --accept-source-agreements 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { continue }   # not installed
+        winget pin add --id $id --exact --accept-source-agreements 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) { Write-Host "  Pinned $id" } else { Write-Warning "Could not pin $id"; $ok = $false }
+    }
+
+    # Preview table: what is about to be updated. The [*] lines below are what is
+    # being worked on right now.
+    winget upgrade | Out-Host
+    Write-Host ""
+
+    if (-not (Update-WingetSource -Source winget)) { $ok = $false }
+    Write-Host -NoNewline "`n"
+    $ok
+}
+
+function Invoke-NowhereStoreUpdate {
+    param([bool]$HaveStore = $true, [bool]$HaveWinget = $true)
+    Write-UpdateHeader 'Updating Microsoft Store apps...'
+    $ok = $true
+    if (-not $HaveStore) {
+        Write-Host "  Microsoft Store is not installed, skipping"
+    }
+    else {
+        # winget's msstore source names each app it upgrades, but it only knows
+        # the apps it can match to a Store listing.
+        if ($HaveWinget -and ((winget source list 2>$null) -match 'msstore')) {
+            if (-not (Update-WingetSource -Source msstore)) { $ok = $false }
+        }
+        # The Store's own install agent finds the rest (WhatsApp, To Do, inbox
+        # apps): the same list as the Store's "Get updates" button. It is a
+        # WinRT API, so it runs in Windows PowerShell. Exit 2 is its fallback
+        # to an MDM scan: a warning, not a failure.
+        & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass `
+            -File (Join-Path $PSScriptRoot 'StoreUpdate.ps1') | Out-Host
+        if ($LASTEXITCODE -eq 2) { Write-Warning "Store install agent unavailable; asked Windows to scan for Store updates instead" }
+        elseif ($LASTEXITCODE -ne 0) { $ok = $false }
+    }
+    Write-Host -NoNewline "`n"
+    $ok
+}
+
+function Invoke-NowhereWslUpdate {
+    Write-UpdateHeader 'Updating WSL...'
+    $ok = $true
+    wsl.exe --update | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'wsl --update failed'; $ok = $false }
+    wsl.exe --user root -- bash -lc "apt update && apt upgrade -y" | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'WSL apt upgrade failed'; $ok = $false }
+    Write-Host -NoNewline "`n"
+    $ok
+}
+
+# The header shows only when there is a module to run, as in zsh.
+function Invoke-NowhereModulesStep {
+    param([string]$Dir = (Join-Path $HOME '.config/nowhere/update.d'))
+    if (-not (Get-ChildItem -LiteralPath $Dir -Filter '*.ps1' -File -ErrorAction SilentlyContinue)) { return $true }
+    Write-UpdateHeader 'Running update modules...'
+    $ok = Invoke-NowhereUpdateModules -Dir $Dir
+    if (-not $ok) { Write-Warning 'An update module failed' }
+    Write-Host -NoNewline "`n"
+    $ok
+}
+
+function Invoke-NowhereDiskCleanup {
+    Write-UpdateHeader 'Cleaning Disk...'
+    $ok = $true
+    $sageId    = 99
+    $sageName  = ('StateFlags{0:0000}' -f $sageId)
+    $volCaches = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches'
+    # Excludes Downloads, Previous Installations (windows.old), ESD install files,
+    # and Recycle Bin - those delete things you probably want kept.
+    $categories = @(
+        'Active Setup Temp Folders','BranchCache','D3D Shader Cache','Delivery Optimization Files',
+        'Diagnostic Data Viewer database files','Downloaded Program Files','Internet Cache Files',
+        'Memory Dump Files','Offline Pages Files','Old ChkDsk Files','RetailDemo Offline Content',
+        'Setup Log Files','System error memory dump files','System error minidump files',
+        'Temporary Files','Temporary Setup Files','Temporary Sync Files','Thumbnail Cache',
+        'Update Cleanup','Upgrade Discarded Files','User file versions','Windows Defender',
+        'Windows Error Reporting Archive Files','Windows Error Reporting Queue Files',
+        'Windows Error Reporting System Archive Files','Windows Error Reporting System Queue Files',
+        'Windows Upgrade Log Files'
+    )
+    try {
+        foreach ($cat in $categories) {
+            $key = "$volCaches\$cat"   # not Join-Path: that fails where there is no HKLM drive
+            if (Test-Path -LiteralPath $key) {
+                New-ItemProperty -LiteralPath $key -Name $sageName -PropertyType DWord -Value 2 -Force | Out-Null
+            }
+        }
+        Start-Process cleanmgr.exe -ArgumentList "/sagerun:$sageId" -Wait -WindowStyle Hidden
+    } catch {
+        Write-Warning "Disk Cleanup failed: $_"
+        $ok = $false
+    }
+    # uv's cache of entries nothing uses any more, as on Linux.
+    if (Get-Command uv -ErrorAction SilentlyContinue) {
+        uv cache prune | Out-Host
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'uv cache prune failed'; $ok = $false }
+    }
+    $ok
+}
+
+# --- The run --------------------------------------------------------------------
+
+function Invoke-NowhereUpdate {
+    param(
+        [AllowEmptyCollection()] [string[]]$Steps = @(),
+        [ValidateSet('devbox', 'user', 'server')] [string]$Role = 'server',
+        [Parameter(Mandatory)] [string]$RepoRoot,
+        [bool]$HaveWinget = $true,
+        [bool]$HaveStore = $true,
+        [string[]]$PinIds = (Get-WingetPinIds),
+        [string]$ModuleDir = (Join-Path $HOME '.config/nowhere/update.d')
+    )
+    $run = @{
+        Windows     = { Invoke-NowhereWindowsUpdate }
+        Winget      = { Invoke-NowhereWingetUpdate -PinIds $PinIds }
+        Store       = { Invoke-NowhereStoreUpdate -HaveStore $HaveStore -HaveWinget $HaveWinget }
+        Tools       = { Invoke-NowhereToolsUpdate -Role $Role -RepoRoot $RepoRoot }
+        WSL         = { Invoke-NowhereWslUpdate }
+        Modules     = { Invoke-NowhereModulesStep -Dir $ModuleDir }
+        DiskCleanup = { Invoke-NowhereDiskCleanup }
+    }
+    $results = foreach ($step in $Steps) {
+        # A step answers with one bool; anything else it lets through is shown.
+        $ok = $null
+        try {
+            & $run[$step] | ForEach-Object { if ($_ -is [bool]) { $ok = $_ } else { $_ | Out-Host } }
+        } catch {
+            Write-Warning "$step step failed: $_"
+            $ok = $false
+        }
+        [pscustomobject]@{ Step = $step; Ok = ($ok -eq $true) }
+    }
+    $failed = @($results | Where-Object { -not $_.Ok } | ForEach-Object Step)
+    if ($failed.Count) { Write-Warning "Update finished with errors ($($failed -join ', '))" }
+    else { Write-UpdateHeader 'Update complete' }
+    @($results)
 }

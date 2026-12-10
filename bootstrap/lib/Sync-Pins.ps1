@@ -74,3 +74,4 @@ foreach ($m in @($plan | Where-Object Kind -eq 'module')) {
 }
 
 if ($script:failed) { exit 1 }
+exit 0
