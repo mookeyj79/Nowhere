@@ -34,9 +34,18 @@ scenario_completions_compinit() {
 }
 scenario_completions_real_file_cmds() {
     CS_TOOLS=""
-    csession 'for c in chmod ln mv rm; do [[ $(whence -w $c) == *builtin ]] && echo "builtin $c"; done; echo finished'
+    csession 'for c in chgrp chmod chown ln mkdir mv rm rmdir sync; do [[ $(whence -w $c) == *builtin ]] && echo "builtin $c"; done; echo finished'
     assert_empty "$ERR"; assert_line "$OUT" finished
     assert_no_match "$OUT" builtin
+}
+scenario_completions_files_preloaded() {
+    CS_TOOLS=""
+    reset_session; SESSION_TOOLS=""; SESSION_SHIM=cs_shim
+    SESSION_LOCAL='zmodload -F zsh/files b:zf_rm'
+    session server 'whence -w zf_rm chmod'
+    assert_empty "$ERR"
+    assert_line "$OUT" 'zf_rm: builtin'
+    assert_no_match "$OUT" 'chmod: builtin'
 }
 scenario_completions_menu_select() {
     CS_TOOLS=""

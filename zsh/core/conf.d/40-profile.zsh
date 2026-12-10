@@ -18,26 +18,21 @@ aliases() {
     done
 }
 
-#  update is the script in core/bin (shared name with PowerShell's `update`).
-#  Run through bash, so a clone that lost the execute bit still works.
-update() {
-    local script=$NowhereProfileDir/core/bin/update
-    if [[ -r $script ]]; then
-        bash $script "$@"
-    else
-        print -u2 "update: $script not found"
+#  nowhere_run_script <name> <script> [args]: runs a script of the clone through
+#  bash, so a clone that lost the execute bit still works.
+nowhere_run_script() {
+    local name=$1 script=$2
+    shift 2
+    if [[ ! -e $script ]]; then
+        print -u2 "$name: $script not found"
         return 1
     fi
+    bash $script "$@"
 }
+
+#  update is the script in core/bin (shared name with PowerShell's `update`).
+update() { nowhere_run_script update $NowhereProfileDir/core/bin/update "$@" }
 
 #  theme is the theme script in the clone (shared name with PowerShell's
 #  `theme`). It runs only when called: bootstrap and update never do.
-theme() {
-    local script=$NowhereRepoDir/theme/theme.sh
-    if [[ -r $script ]]; then
-        bash $script "$@"
-    else
-        print -u2 "theme: $script not found"
-        return 1
-    fi
-}
+theme() { nowhere_run_script theme $NowhereRepoDir/theme/theme.sh "$@" }
