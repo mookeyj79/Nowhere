@@ -20,7 +20,8 @@
 #
 #  Writes ~/.config/nowhere/theme/ and the theme file ~/.config/nowhere/theme.zsh
 #  (sourced by profile.zsh). git reads theme/gitconfig through the include in
-#  shared/config/gitconfig. Outside ~/.config/nowhere it touches only btop
+#  shared/config/gitconfig. server-motd's login hooks pass theme/server-motd.toml
+#  (a [colors] table) with --colors when it exists. Outside ~/.config/nowhere it touches only btop
 #  (themes/nowhere.theme and the color_theme key of btop.conf), carapace
 #  (styles.json, only while it has none of its own), k9s (skins/nowhere.yaml,
 #  picked by K9S_SKIN, never config.yaml), and with
@@ -329,6 +330,15 @@ build() {
         PORTED+=(k9s)
     else fill "$fallback/k9s.yaml" > "$dir/k9s.yaml"; FALLBACK+=(k9s); fi
     env_line K9S_SKIN nowhere >> "$tf"
+
+    # server-motd: a [colors] table in theme/server-motd.toml, which the login
+    # hooks pass with --colors. Written on every role; config.toml is never touched.
+    f=$(port_file "$t" server-motd)
+    if [ -n "$f" ]; then
+        tr -d '\r' < "$f" > "$dir/server-motd.toml"
+        grep -q '^\[colors\][[:space:]]*$' "$dir/server-motd.toml" || die "the server-motd port has no [colors] table"
+        PORTED+=(server-motd)
+    else fill "$fallback/server-motd.toml" > "$dir/server-motd.toml"; FALLBACK+=(server-motd); fi
 
     # zsh-syntax-highlighting and zsh-autosuggestions: always the fallback.
     fill "$fallback/zsh-highlight.txt" > "$tmp/zsh-highlight.txt"

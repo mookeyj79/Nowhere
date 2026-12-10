@@ -1,0 +1,11 @@
+# Nowhere's server-motd fallback colors, filled from the theme's terminal colors.
+[colors]
+border = "{{c8}}"
+title = "{{fg}}"
+heading = "{{fg}}"
+label = "{{c4}}"
+info = "{{fg}}"
+ok = "{{c2}}"
+warn = "{{c3}}"
+crit = "{{c1}}"
+unavailable = "{{c1}}"

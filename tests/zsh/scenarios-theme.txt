@@ -1,8 +1,8 @@
 # Scenarios for the theme script, theme/theme.sh and theme/theme.ps1 (same format as ../scenarios.txt).
-theme-apply|both|Theme.Tests: theme script / applies a theme from its ports|each tool takes the theme's port (git through the include, gh, docker, carapace, k9s too); Starship gains a palette; btop selected; marker; ends with the terminal link
-theme-fallback|both|Theme.Tests: theme script / fills the fallback from the terminal colors|no port: Nowhere's templates filled from the terminal colors; syntax colors follow tests/syntax-colors.txt
+theme-apply|both|Theme.Tests: theme script / applies a theme from its ports|each tool takes the theme's port (git through the include, gh, docker, carapace, k9s, server-motd too); Starship gains a palette; btop selected; marker; ends with the terminal link
+theme-fallback|both|Theme.Tests: theme script / fills the fallback from the terminal colors|no port: Nowhere's templates filled from the terminal colors (server-motd's statuses keep their slots); syntax colors follow tests/syntax-colors.txt
 theme-switch|both|Theme.Tests: theme script / switches|switching removes the previous theme's files
-theme-default|both|Theme.Tests: theme script / default undoes everything|default restores btop.conf, removes carapace's styles.json, k9s's skin, the nano block, the nvim file, the theme file and directory
+theme-default|both|Theme.Tests: theme script / default undoes everything|default restores btop.conf, removes carapace's styles.json, k9s's skin, server-motd's colors, the nano block, the nvim file, the theme file and directory
 theme-carapace-own|both|Theme.Tests: theme script / leaves carapace's own styles alone|a styles.json the script did not write is left alone, by apply and by default
 theme-k9s-own|both|Theme.Tests: theme script / leaves a k9s skin of its own name alone|a skins/nowhere.yaml the script did not write is left alone, by apply and by default
 theme-default-btop-created|both|Theme.Tests: theme script / default removes a btop.conf it created|a btop.conf the script created goes with default

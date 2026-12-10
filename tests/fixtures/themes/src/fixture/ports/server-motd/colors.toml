@@ -1,0 +1,5 @@
+# Fixture server-motd port.
+[colors]
+border = "#101010"
+ok = "#00aa00"
+crit = "#aa0000"

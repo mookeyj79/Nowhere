@@ -54,6 +54,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] On Server 2022 or older: bootstrap warned about winget, listed the tools to install by hand, and still finished uv, `server-motd`, stub and override.
 - [ ] `server-motd` is on PATH at the pinned version (`uv tool list`). `%ProgramData%\server-motd\config.toml` exists, owner-only.
 - [ ] The MOTD banner prints on login in an interactive session, and not in the output of a non-interactive SSH command (`ssh host Get-Date`).
+- [ ] After `theme <name>`, a new login shows the banner in the theme's colors; after `theme default`, in `config.toml`'s colors again.
 - [ ] Over SSH (OpenSSH with PowerShell as DefaultShell) the same banner and prompt appear.
 - [ ] `update` runs Windows Update, winget (if present) and the pins (server-motd at its pin) only; `update -WSL` and `-DiskCleanup` are opt-in.
 - [ ] `server-motd install-profile` was not run, and the profile contains exactly one MOTD hook (no double banner).
@@ -83,6 +84,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `/etc/update-motd.d/50-server-motd` exists, root-owned, mode 755, and runs the binary by absolute path. The binary is `/usr/local/bin/server-motd` and is root-owned (not under a user's home); the hook exits silently if it is removed.
 - [ ] A fresh SSH login (PAM session) shows the MOTD exactly once. The ZSH profile prints no second banner.
 - [ ] Non-interactive SSH commands (`ssh host true`) print nothing extra.
+- [ ] After `theme <name>` as the bootstrapping user, a fresh login shows the banner in the theme's colors (statuses still green, yellow, red); after `theme default`, in `config.toml`'s colors again.
 - [ ] Debian 13+, Ubuntu 24.04+ or Linux Mint 22+: the apt installs succeeded, and starship, carapace, gitleaks, eza, hexyl and bandwhich are in `~/.local/bin` from the pinned releases (`eza --version` 0.23.5, `hexyl --version` 0.17.0). A new shell prints no "run bootstrap" hint.
 - [ ] `update` runs apt, the pins (release binaries, server-motd, plugins) and `uv self update`.
 

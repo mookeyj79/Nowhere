@@ -92,6 +92,8 @@ scenario_theme_apply() {
     assert_line "$OUT" 'k9s=nowhere'
     assert_eq "$(cat "$TH_HOME/.config/k9s/skins/nowhere.yaml")" "# nowhere-theme: fixture-dark"$'\n'"$(cat "$TH_FX/k9s/dark.yaml")"
     assert_eq "$(cat "$d/eza/theme.yml")" "$(cat "$TH_FX/eza/dark.yml")"
+    # server-motd: the port's [colors] table, for the login hooks' --colors
+    assert_eq "$(cat "$d/server-motd.toml")" "$(cat "$TH_FX/server-motd/colors.toml")"
     assert_eq "$(cat "$d/ripgreprc")" "$(cat "$REPO_ROOT/shared/config/ripgreprc")"$'\n''--colors=path:fg:1,2,3'
     assert_file "$d/bat/themes/fixture-dark.tmTheme"
     assert_match "$(cat "$TH_SB/bat.log")" "^cache --build --source .*/bat --target .*/bat/cache$"
@@ -138,6 +140,16 @@ scenario_theme_fallback() {
     assert_line "$(cat "$TH_HOME/.config/k9s/skins/nowhere.yaml")" "    bgColor: '#fafafa'"
     assert_line "$(cat "$TH_HOME/.config/k9s/skins/nowhere.yaml")" "      cursorBgColor: '#4064c8'"
     assert_match "$OUT" '^list=no=38;2;10;10;10 .*di=1;38;2;64;100;200 '
+    # server-motd: statuses keep their meaning (ok green, warn yellow, crit and unavailable red)
+    assert_eq "$(cat "$d/server-motd.toml")" "$(sed -n 1,2p "$REPO_ROOT/theme/fallback/server-motd.toml")"$'\n''border = "#8064c8"
+title = "#0a0a0a"
+heading = "#0a0a0a"
+label = "#4064c8"
+info = "#0a0a0a"
+ok = "#2064c8"
+warn = "#3064c8"
+crit = "#1064c8"
+unavailable = "#1064c8"'
     # every token both shells color takes the slot tests/syntax-colors.txt names
     local token color pk zk key slot hex base c
     while IFS='|' read -r token color pk zk; do
@@ -180,6 +192,7 @@ scenario_theme_default() {
     assert_eq "$(cat "$TH_HOME/.nanorc")" 'set autoindent'
     assert_no_file "$TH_HOME/.config/nvim/plugin/nowhere-theme.lua"
     assert_no_file "$TH_HOME/$TH_CFG/theme.zsh"
+    assert_no_file "$TH_HOME/$TH_CFG/theme/server-motd.toml"
     assert_no_file "$TH_HOME/$TH_CFG/theme"
     assert_no_file "$TH_HOME/.config/carapace"
     assert_no_file "$TH_HOME/.config/k9s"
@@ -308,7 +321,7 @@ scenario_theme_manifest() {
     assert_empty "$bad" 'sources not pinned by commit and sha256'
     bad=$(jq -r '.sources as $s | .themes[] | select(([.terminal.source] + [.ports[].source]) | any(. as $x | $s | has($x) | not)) | .name' "$m")
     assert_empty "$bad" 'themes naming an unknown source'
-    bad=$(jq -r '.themes[] | select((.terminal.format | IN("windows-terminal", "mintty") | not) or (.link | test("^https://") | not) or (.ports | keys | any(IN("fzf", "bat", "eza", "btop", "less", "hexyl", "ripgrep", "nano", "nvim", "git", "gh", "docker", "carapace", "k9s") | not)) or (.ports.nvim and (.ports.nvim.colorscheme | not))) | .name' "$m")
+    bad=$(jq -r '.themes[] | select((.terminal.format | IN("windows-terminal", "mintty") | not) or (.link | test("^https://") | not) or (.ports | keys | any(IN("fzf", "bat", "eza", "btop", "less", "hexyl", "ripgrep", "nano", "nvim", "git", "gh", "docker", "carapace", "k9s", "server-motd") | not)) or (.ports.nvim and (.ports.nvim.colorscheme | not))) | .name' "$m")
     assert_empty "$bad" 'themes with an unknown format, link or port'
 }
 

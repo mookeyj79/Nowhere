@@ -124,6 +124,8 @@ Describe 'theme script' {
         $e.Output | Should -Contain "rg=$(Join-Path $d 'ripgreprc')"
         $e.Output | Should -Contain "starship=$(Join-Path $d 'starship.toml')"
         Read-Raw (Join-Path $d 'eza/theme.yml') | Should -Be (Read-Raw (Join-Path $script:Ports 'eza/dark.yml'))
+        # server-motd: the port's [colors] table, for the login hooks' --colors
+        Read-Raw (Join-Path $d 'server-motd.toml') | Should -Be (Read-Raw (Join-Path $script:Ports 'server-motd/colors.toml'))
         Read-Raw (Join-Path $d 'ripgreprc') | Should -Be ((Read-Raw (Join-Path $script:RepoRoot 'shared/config/ripgreprc')) + "`n--colors=path:fg:1,2,3")
         Join-Path $d 'bat/themes/fixture-dark.tmTheme' | Should -Exist
         Read-Raw (Join-Path $s.Root 'bat.log') | Should -Match '^cache --build --source .*bat --target .*cache$'
@@ -162,6 +164,10 @@ Describe 'theme script' {
         (Get-Content -Raw $s.CarapaceFile | ConvertFrom-Json).carapace.Value | Should -Be '#0a0a0a'
         Get-Content $s.K9sSkin | Should -Contain "    bgColor: '#fafafa'"
         Get-Content $s.K9sSkin | Should -Contain "      cursorBgColor: '#4064c8'"
+        # server-motd: statuses keep their meaning (ok green, warn yellow, crit and unavailable red)
+        @(Get-Content (Join-Path $d 'server-motd.toml') | Select-Object -Skip 2) | Should -Be @(
+            'border = "#8064c8"', 'title = "#0a0a0a"', 'heading = "#0a0a0a"', 'label = "#4064c8"', 'info = "#0a0a0a"',
+            'ok = "#2064c8"', 'warn = "#3064c8"', 'crit = "#1064c8"', 'unavailable = "#1064c8"')
         # every token both shells color takes the slot tests/syntax-colors.txt names
         $names = 'black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'
         foreach ($l in Get-Content (Join-Path $script:RepoRoot 'tests/syntax-colors.txt')) {
@@ -202,6 +208,7 @@ Describe 'theme script' {
         Read-Raw $nanorc | Should -Be 'set autoindent'
         $s.NvimFile | Should -Not -Exist
         Get-ThemeFile $s | Should -Not -Exist
+        Join-Path $s.Cfg 'theme/server-motd.toml' | Should -Not -Exist
         Join-Path $s.Cfg 'theme' | Should -Not -Exist
         Split-Path $s.CarapaceFile -Parent | Should -Not -Exist
         Join-Path $s.Home '.config/k9s' | Should -Not -Exist
@@ -344,7 +351,7 @@ Describe 'themes manifest' {
             $t.link | Should -Match '^https://' -Because $t.name
             $t.terminal.source | Should -BeIn $ids -Because $t.name
             foreach ($p in $t.ports.PSObject.Properties) {
-                $p.Name | Should -BeIn 'fzf', 'bat', 'eza', 'btop', 'less', 'hexyl', 'ripgrep', 'nano', 'nvim', 'git', 'gh', 'docker', 'carapace', 'k9s' -Because $t.name
+                $p.Name | Should -BeIn 'fzf', 'bat', 'eza', 'btop', 'less', 'hexyl', 'ripgrep', 'nano', 'nvim', 'git', 'gh', 'docker', 'carapace', 'k9s', 'server-motd' -Because $t.name
                 $p.Value.source | Should -BeIn $ids -Because "$($t.name) $($p.Name)"
             }
             if ($t.ports.PSObject.Properties['nvim']) { $t.ports.nvim.colorscheme | Should -Not -BeNullOrEmpty -Because $t.name }
