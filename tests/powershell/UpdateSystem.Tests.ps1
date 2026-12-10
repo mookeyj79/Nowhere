@@ -172,7 +172,7 @@ Describe 'Invoke-NowhereUpdateModules' {
 Describe 'Invoke-NowhereUpdate' {
     BeforeAll {
         # Mock needs a command to replace; these exist only on Windows.
-        foreach ($name in 'winget', 'wsl', 'wsl.exe', 'powershell.exe', 'Add-WUServiceManager', 'Install-WindowsUpdate') {
+        foreach ($name in 'winget', 'wsl.exe', 'powershell.exe', 'Add-WUServiceManager', 'Install-WindowsUpdate') {
             if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { Set-Item "function:global:$name" { } }
         }
         $script:Every = 'Windows', 'Winget', 'Store', 'Tools', 'WSL', 'Modules', 'DiskCleanup'
@@ -210,7 +210,6 @@ Describe 'Invoke-NowhereUpdate' {
                 '^upgrade --source' { return }          # nothing to upgrade
             }
         }
-        Mock wsl { $global:LASTEXITCODE = 0 }
         Mock wsl.exe { $global:LASTEXITCODE = 0 }
         Mock powershell.exe { $global:LASTEXITCODE = 0 }
         Mock Get-Module { [pscustomobject]@{ Name = 'PSWindowsUpdate' } } -ParameterFilter { $ListAvailable }
@@ -234,15 +233,16 @@ Describe 'Invoke-NowhereUpdate' {
         Should -Invoke Start-Process -Times 1 -Exactly
     }
     It 'a failed step does not stop the rest, and the run fails' {
-        Mock wsl { $global:LASTEXITCODE = 1 }
+        Mock wsl.exe { $global:LASTEXITCODE = 1 } -ParameterFilter { $args -contains '--update' }
         $results = & $script:Run
         $results.Step | Should -Be $script:Every
         & $script:Failed $results | Should -Be @('WSL')
-        Should -Invoke wsl.exe -Times 1 -Exactly
+        # the WSL step carries on to the apt upgrade after a failed wsl --update
+        Should -Invoke wsl.exe -Times 1 -Exactly -ParameterFilter { $args -contains 'root' }
         Should -Invoke Start-Process -Times 1 -Exactly
     }
     It 'warns that the update finished with errors, naming the failed steps' {
-        Mock wsl { $global:LASTEXITCODE = 1 }
+        Mock wsl.exe { $global:LASTEXITCODE = 1 } -ParameterFilter { $args -contains '--update' }
         Mock Install-WindowsUpdate { throw 'service unavailable' }
         $warnings = @(Invoke-NowhereUpdate -Steps $script:Every -Role server -RepoRoot $script:Fx -ModuleDir $script:Mods 3>&1 6> $null |
             Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object Message)

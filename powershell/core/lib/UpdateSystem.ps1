@@ -294,7 +294,7 @@ function Invoke-NowhereStoreUpdate {
 function Invoke-NowhereWslUpdate {
     Write-UpdateHeader 'Updating WSL...'
     $ok = $true
-    wsl --update | Out-Host
+    wsl.exe --update | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Warning 'wsl --update failed'; $ok = $false }
     wsl.exe --user root -- bash -lc "apt update && apt upgrade -y" | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Warning 'WSL apt upgrade failed'; $ok = $false }
