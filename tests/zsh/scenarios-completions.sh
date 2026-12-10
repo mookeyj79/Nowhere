@@ -34,8 +34,8 @@ scenario_completions_compinit() {
 }
 scenario_completions_real_file_cmds() {
     CS_TOOLS=""
-    csession 'for c in chmod ln mv rm; do [[ $(whence -w $c) == *builtin ]] && echo "builtin $c"; done; echo done'
-    assert_empty "$ERR"; assert_line "$OUT" done
+    csession 'for c in chmod ln mv rm; do [[ $(whence -w $c) == *builtin ]] && echo "builtin $c"; done; echo finished'
+    assert_empty "$ERR"; assert_line "$OUT" finished
     assert_no_match "$OUT" builtin
 }
 scenario_completions_menu_select() {
