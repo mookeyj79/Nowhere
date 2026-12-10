@@ -171,6 +171,14 @@ Describe 'git hooks' {
         (Invoke-Bootstrap $sb).ExitCode | Should -Be 0
         (git -C $sb.Clone config core.hooksPath) | Should -Be '.githooks'
     }
+    It 'skips the hook in a copied folder' {
+        $sb = New-BootstrapSandbox
+        Remove-Item -Recurse -Force (Join-Path $sb.Clone '.git')
+        $r = Invoke-Bootstrap $sb
+        $r.ExitCode | Should -Be 0
+        ($r.Output -join "`n") | Should -Match 'secrets hook skipped'
+        ($r.Output -join "`n") | Should -Match 'bootstrap complete'
+    }
 }
 
 Describe 'idempotence' {

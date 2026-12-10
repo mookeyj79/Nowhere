@@ -17,7 +17,8 @@
 #       on a devbox), and except on a server the pinned Nerd Font, set in
 #       the terminals still on their default font (lib/Font.ps1)
 #    5. local override seeded from local.ps1.example if missing, owner-only
-#    6. git core.hooksPath = .githooks in this clone
+#    6. git core.hooksPath = .githooks in this clone; skipped when the folder was
+#       copied rather than cloned (no .git)
 #
 #  Server editions without winget (Windows Server 2022 and older): step 1 is
 #  skipped with a warning naming the tools to install by hand; everything
@@ -132,7 +133,12 @@ if (Copy-OwnerOnly (Join-Path $RepoRoot 'powershell/local.ps1.example') $overrid
 }
 
 # --- 6. Secrets hook ---------------------------------------------------------
-& git -C $RepoRoot config core.hooksPath .githooks
-if ($LASTEXITCODE -ne 0) { throw 'git config core.hooksPath failed' }
+# Only a git clone can commit, so a copied folder has nothing to guard.
+if (Test-Path (Join-Path $RepoRoot '.git')) {
+    & git -C $RepoRoot config core.hooksPath .githooks
+    if ($LASTEXITCODE -ne 0) { throw 'git config core.hooksPath failed' }
+} else {
+    Step "no .git in $RepoRoot (a copied folder): secrets hook skipped"
+}
 
 Step "bootstrap complete ($Role)"

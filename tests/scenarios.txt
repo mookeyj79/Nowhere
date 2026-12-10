@@ -32,7 +32,8 @@ boot-stub|both|Bootstrap.Tests: stub / writes a stub|stub sets the role and sour
 boot-stub-backup|both|Bootstrap.Tests: stub / backs up a different existing stub|existing profile is backed up, not overwritten
 boot-local-seed|both|Bootstrap.Tests: local override / seeds from the example|override seeded owner-only
 boot-local-keep|both|Bootstrap.Tests: local override / leaves an existing override untouched|existing override untouched
-boot-hooks|both|Bootstrap.Tests: git hooks|core.hooksPath set
+boot-hooks|both|Bootstrap.Tests: git hooks / sets core.hooksPath|core.hooksPath set
+boot-hooks-copied|both|Bootstrap.Tests: git hooks / skips the hook|a copied folder (no .git) skips the hook and bootstrap still completes
 boot-idempotent|both|Bootstrap.Tests: idempotence|second run changes nothing
 boot-gitleaks-release|zsh|n/a (winget carries gitleaks)|pinned gitleaks release binary installed once
 boot-gitleaks-badsum|zsh|n/a|checksum mismatch aborts and installs nothing
