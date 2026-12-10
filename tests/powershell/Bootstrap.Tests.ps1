@@ -165,11 +165,28 @@ Describe 'local override' {
     }
 }
 
+Describe 'welcome' {
+    It 'ends with the welcome line' {
+        $sb = New-BootstrapSandbox
+        $r = Invoke-Bootstrap $sb -Role user
+        $r.ExitCode | Should -Be 0
+        $r.Output[-1] | Should -Be 'Welcome to Nowhere.'
+    }
+}
+
 Describe 'git hooks' {
     It 'sets core.hooksPath in the clone' {
         $sb = New-BootstrapSandbox
         (Invoke-Bootstrap $sb).ExitCode | Should -Be 0
         (git -C $sb.Clone config core.hooksPath) | Should -Be '.githooks'
+    }
+    It 'skips the hook in a copied folder' {
+        $sb = New-BootstrapSandbox
+        Remove-Item -Recurse -Force (Join-Path $sb.Clone '.git')
+        $r = Invoke-Bootstrap $sb
+        $r.ExitCode | Should -Be 0
+        ($r.Output -join "`n") | Should -Match 'secrets hook skipped'
+        ($r.Output -join "`n") | Should -Match 'bootstrap complete'
     }
 }
 

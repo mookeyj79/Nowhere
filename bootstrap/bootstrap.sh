@@ -28,7 +28,8 @@
 #       and on a devbox or user machine with a desktop the pinned Nerd Font,
 #       set in the terminals still on their default font (lib/font.sh)
 #    6. local override seeded from local.zsh.example if missing, mode 600
-#    7. git core.hooksPath = .githooks in this clone
+#    7. git core.hooksPath = .githooks in this clone; skipped when the folder was
+#       copied rather than cloned (no .git)
 #    8. zsh as the login shell, when it is not already (chsh via sudo)
 #
 #  Everything is rooted at $HOME and the clone this script lives in, so the
@@ -231,7 +232,12 @@ if [ ! -e "$OVERRIDE" ]; then
 fi
 
 # --- 7. Secrets hook ---------------------------------------------------------
-git -C "$REPO_ROOT" config core.hooksPath .githooks || die "git config core.hooksPath failed"
+# Only a git clone can commit, so a copied folder has nothing to guard.
+if [ -e "$REPO_ROOT/.git" ]; then
+    git -C "$REPO_ROOT" config core.hooksPath .githooks || die "git config core.hooksPath failed"
+else
+    step "no .git in $REPO_ROOT (a copied folder): secrets hook skipped"
+fi
 
 # --- 8. Login shell ----------------------------------------------------------
 # The profile only runs in zsh, so the account's login shell must be zsh. A
@@ -245,3 +251,4 @@ if [ -n "$ZSH_PATH" ] && [ "$LOGIN_SHELL" != "$ZSH_PATH" ]; then
 fi
 
 step "bootstrap complete ($ROLE)"
+echo "Welcome to Nowhere."

@@ -174,6 +174,18 @@ scenario_boot_hooks() {
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
     assert_eq "$(git -C "$BS_CLONE" config core.hooksPath)" .githooks
 }
+scenario_boot_welcome() {
+    new_bootstrap_sandbox
+    run_bootstrap user; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    assert_eq "$(tail -n 1 <<< "$BS_OUT")" 'Welcome to Nowhere.'
+}
+scenario_boot_hooks_copied() {
+    new_bootstrap_sandbox
+    rm -rf "$BS_CLONE/.git"
+    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    assert_match "$BS_OUT" 'secrets hook skipped'
+    assert_match "$BS_OUT" 'bootstrap complete'
+}
 scenario_boot_idempotent() {
     new_bootstrap_sandbox
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "first run failed: $BS_OUT"
