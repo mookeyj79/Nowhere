@@ -43,6 +43,27 @@ theme_run() {
         bash "$REPO_ROOT/theme/theme.sh" "$@" 2>&1 <<< "${TH_STDIN:-}") || TH_CODE=$?
 }
 
+# theme_source <bash code> [args...]  the script sourced (so main does not run) in
+# the sandbox, then the code with the args. Sets TH_OUT (stdout and stderr) and TH_CODE.
+theme_source() {
+    local code=$1; shift
+    TH_CODE=0
+    TH_OUT=$(env -i HOME="$TH_HOME" PATH="$TH_BIN:$(host_bin)" \
+        NOWHERE_THEME_BASE_URL="file://$TH_SB/base" NOWHERE_THEME_MANIFEST="$TH_SB/themes.json" \
+        bash -c "s=\$1; shift; . \"\$s\"; $code" theme "$REPO_ROOT/theme/theme.sh" "$@" 2>&1) || TH_CODE=$?
+}
+
+# theme_tool <theme> <tool> <editors 0|1> [port file]  one tool staged alone into
+# TH_DIR, with this port file (none: the fallback) in place of the theme's.
+# TH_OUT ends with "ported=... fallback=...".
+theme_tool() {
+    TH_DIR=$(new_dir)
+    theme_source 'port=$5; port_file() { printf "%s" "$port"; }
+        t=$(theme_json "$1"); load_colors "$t"; stage_tool "$2" "$t" "$4" "$3"
+        echo "ported=${PORTED[*]} fallback=${FALLBACK[*]}"' "$1" "$2" "$3" "$TH_DIR" "${4:-}"
+}
+theme_staged() { (cd "$TH_DIR" && find . -type f | sort | tr '\n' ' '); }
+
 # theme_env <probe>  source the theme file in a real zsh session; OUT, ERR, CODE.
 theme_env() {
     reset_session; SESSION_THEME_FILE=$(cat "$TH_HOME/.config/nowhere/theme.zsh")
@@ -164,6 +185,50 @@ unavailable = "#1064c8"'
         done
     done < <(tr -d '\r' < "$REPO_ROOT/tests/syntax-colors.txt")
     assert_match "$TH_OUT" "from its ports: none"
+}
+
+scenario_theme_tool_stage() {
+    theme_sandbox
+    # from the port: k9s's skin as it is, and its theme file line
+    theme_tool fixture-light k9s 0 "$TH_FX/k9s/dark.yaml"
+    assert_eq "$TH_CODE" 0 "staging failed: $TH_OUT"
+    assert_eq "$(tail -n 1 <<< "$TH_OUT")" 'ported=k9s fallback='
+    assert_eq "$(theme_staged)" './k9s.yaml ./theme.zsh '
+    assert_eq "$(cat "$TH_DIR/k9s.yaml")" "$(cat "$TH_FX/k9s/dark.yaml")"
+    assert_eq "$(cat "$TH_DIR/theme.zsh")" "export K9S_SKIN='nowhere'"
+    # no port: the fallback, filled from the theme's terminal colors
+    theme_tool fixture-light k9s 0
+    assert_eq "$TH_CODE" 0 "staging failed: $TH_OUT"
+    assert_eq "$(tail -n 1 <<< "$TH_OUT")" 'ported= fallback=k9s'
+    assert_eq "$(theme_staged)" './k9s.yaml ./theme.zsh '
+    assert_line "$(cat "$TH_DIR/k9s.yaml")" "    bgColor: '#fafafa'"
+    assert_eq "$(cat "$TH_DIR/theme.zsh")" "export K9S_SKIN='nowhere'"
+    # a port that fails its tool's check is refused
+    printf 'not: a skin\n' > "$TH_SB/bad.yaml"
+    theme_tool fixture-light k9s 0 "$TH_SB/bad.yaml"
+    [ "$TH_CODE" != 0 ] || fail "a bad port was staged"
+    assert_match "$TH_OUT" 'the k9s port is not a k9s skin'
+    # an editor tool is staged only with --editors; nano keeps only the port's color lines
+    theme_tool fixture-light nano 0 "$TH_FX/nano/nanorc"
+    assert_eq "$(tail -n 1 <<< "$TH_OUT")" 'ported= fallback='
+    assert_empty "$(theme_staged)"
+    theme_tool fixture-light nano 1 "$TH_FX/nano/nanorc"
+    assert_eq "$(tail -n 1 <<< "$TH_OUT")" 'ported=nano fallback='
+    assert_eq "$(cat "$TH_DIR/nanorc")" 'set titlecolor white,blue'
+    assert_no_file "$TH_DIR/theme.zsh"
+}
+
+scenario_theme_tool_fallbacks() {
+    theme_sandbox
+    # every tool has a fallback, so a theme without its port still colors it
+    theme_source 'for t in "${TOOLS[@]}"; do declare -F "tool_${t//-/_}_fallback" > /dev/null || echo "no fallback: $t"; done'
+    assert_eq "$TH_CODE" 0 "$TH_OUT"
+    assert_empty "$TH_OUT"
+    # and every port the manifest may name belongs to a tool that reads one
+    theme_source 'for t in fzf bat eza btop less hexyl ripgrep nano nvim git gh docker carapace k9s server-motd; do
+        declare -F "tool_${t//-/_}_port" > /dev/null || echo "no port rule: $t"; done'
+    assert_eq "$TH_CODE" 0 "$TH_OUT"
+    assert_empty "$TH_OUT"
 }
 
 scenario_theme_switch() {

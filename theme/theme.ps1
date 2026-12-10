@@ -48,15 +48,7 @@ $Cfg       = Join-Path $HOME '.config/nowhere'
 $ThemeDir  = Join-Path $Cfg 'theme'
 $ThemeFile = Join-Path $Cfg 'theme.ps1'
 $Xdg       = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HOME '.config' }
-$NvimFile  = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'nvim/plugin/nowhere-theme.lua' } else { Join-Path $Xdg 'nvim/plugin/nowhere-theme.lua' }
-$Nanorc    = Join-Path $HOME '.nanorc'
-$CarapaceFile = Join-Path $(if ($IsWindows) { $env:APPDATA } else { $Xdg }) 'carapace/styles.json'
-# k9s's config directory: K9S_CONFIG_DIR, else XDG_CONFIG_HOME, else %LOCALAPPDATA% on Windows.
-$K9sDir    = if ($env:K9S_CONFIG_DIR) { $env:K9S_CONFIG_DIR } elseif ($env:XDG_CONFIG_HOME) { Join-Path $env:XDG_CONFIG_HOME 'k9s' } elseif ($IsWindows) { Join-Path $env:LOCALAPPDATA 'k9s' } else { Join-Path $HOME '.config/k9s' }
-$K9sSkin   = Join-Path $K9sDir 'skins/nowhere.yaml'
 $Marker    = '# nowhere-theme:'
-$NanoBegin = '# >>> nowhere theme >>>'
-$NanoEnd   = '# <<< nowhere theme <<<'
 $Esc       = [string][char]27
 $LF        = [string][char]10
 $Utf8      = [Text.UTF8Encoding]::new($false)
@@ -200,185 +192,216 @@ function Format-Value([string]$Value, [switch]$Escapes) {
 }
 function Format-Env([string]$Name, [string]$Value, [switch]$Escapes) { '$env:' + $Name + ' = ' + (Format-Value $Value -Escapes:$Escapes) }
 
-# --- Building a theme -------------------------------------------------------------------
-$script:Ported = [Collections.Generic.List[string]]::new()
-$script:Fell   = [Collections.Generic.List[string]]::new()
+# --- Tools ------------------------------------------------------------------------------
+# One unit per tool. $Tools is their order: the theme is built, placed and undone
+# in it, and the ported and fallback lists name them in it. A tool is a hashtable
+# of scriptblocks, the counterparts of theme.sh's tool_<t>_* functions:
+#   Port      param($b, $f): stage from the theme's port $f, validating it, or
+#             Stop-Theme. A tool without one always takes the fallback.
+#   Fallback  param($b): stage Nowhere's template (theme/fallback/), filled.
+#   Stage     optional, param($b): staging common to both, after either.
+#   Place     optional, param($Name): after the swap, what goes outside ~/.config/nowhere.
+#   Undo      optional: take that away again ('theme default').
+#   Editors   $true: staged and placed only with --editors, undone without.
+# $b is the build: Name, Theme, Colors, Editors, Dir (the staging directory) and
+# Lines (the theme file's lines).
+$Tools = [ordered]@{}
 
-# Build-Theme <name> <editors> <dir>: every file of the theme in dir; returns the theme file text.
-function Build-Theme([string]$Name, [bool]$Editors, [string]$Dir) {
-    $t = Get-Theme $Name
-    $colors = Read-Colors $t
-    $null = [IO.Directory]::CreateDirectory($Dir)
-    $tf = [Collections.Generic.List[string]]::new()
-    $tf.Add("$Marker $Name")
-    $tf.Add("# Written by Nowhere's theme script (theme/theme.ps1); 'theme default' removes it.")
+# Starship: a palette added to a copy of shared/starship.toml; the layout stays.
+# Segment text (fg:black on bg:<fill>) becomes fg:on_<fill>, black or white per fill.
+$Tools['starship'] = @{
+    Fallback = { param($b)
+        $layout = (Read-Text (Join-Path $Repo 'shared/starship.toml')) -creplace 'fg:black bg:([a-z]+)', 'fg:on_$1 bg:$1' -creplace 'bg:([a-z]+) fg:black', 'bg:$1 fg:on_$1'
+        Write-Text (Join-Path $b.Dir 'starship.toml') ("palette = 'nowhere'" + $LF + $layout + (Format-Template 'starship.toml' $b.Colors))
+    }
+    Stage = { param($b) $b.Lines.Add((Format-Env STARSHIP_CONFIG (Join-Path $ThemeDir 'starship.toml'))) }
+}
 
-    # Starship: a palette added to a copy of shared/starship.toml; the layout stays.
-    # Segment text (fg:black on bg:<fill>) becomes fg:on_<fill>, black or white per fill.
-    $layout = (Read-Text (Join-Path $Repo 'shared/starship.toml')) -creplace 'fg:black bg:([a-z]+)', 'fg:on_$1 bg:$1' -creplace 'bg:([a-z]+) fg:black', 'bg:$1 fg:on_$1'
-    Write-Text (Join-Path $Dir 'starship.toml') ("palette = 'nowhere'" + $LF + $layout + (Format-Template 'starship.toml' $colors))
-    $tf.Add((Format-Env STARSHIP_CONFIG (Join-Path $ThemeDir 'starship.toml')))
-    $script:Fell.Add('starship')
-
-    # fzf: the --color options of the port's shell file.
-    $f = Get-PortPath $t fzf
-    if ($f) {
+# fzf: the --color options of the port's shell file.
+$Tools['fzf'] = @{
+    Port = { param($b, $f)
         $opts = @([regex]::Matches((Read-Text $f), '--color=[^\s"''\\]+') | ForEach-Object Value) -join ' '
         if (-not $opts) { Stop-Theme 'the fzf port has no --color options' }
-        $script:Ported.Add('fzf')
-    } else { $opts = (Format-Template 'fzf.txt' $colors).Trim(); $script:Fell.Add('fzf') }
-    $tf.Add((Format-Env FZF_DEFAULT_OPTS $opts))
+        $b.Lines.Add((Format-Env FZF_DEFAULT_OPTS $opts))
+    }
+    Fallback = { param($b) $b.Lines.Add((Format-Env FZF_DEFAULT_OPTS (Format-Template 'fzf.txt' $b.Colors).Trim())) }
+}
 
-    # bat: a .tmTheme named after the theme, in a cache of its own.
-    $batTheme = Join-Path $Dir "bat/themes/$Name.tmTheme"
-    $f = Get-PortPath $t bat
-    if ($f) { Write-Text $batTheme (Read-Text $f); $script:Ported.Add('bat') }
-    else { Write-Text $batTheme (Format-Template 'bat.tmTheme' $colors); $script:Fell.Add('bat') }
-    if (Test-Tool bat) {
-        & bat cache --build --source (Join-Path $Dir 'bat') --target (Join-Path $Dir 'bat/cache') *> $null
+# bat: a .tmTheme named after the theme, in a cache of its own.
+$Tools['bat'] = @{
+    Port     = { param($b, $f) Write-Text (Join-Path $b.Dir "bat/themes/$($b.Name).tmTheme") (Read-Text $f) }
+    Fallback = { param($b) Write-Text (Join-Path $b.Dir "bat/themes/$($b.Name).tmTheme") (Format-Template 'bat.tmTheme' $b.Colors) }
+    Stage    = { param($b)
+        if (-not (Test-Tool bat)) { return }
+        & bat cache --build --source (Join-Path $b.Dir 'bat') --target (Join-Path $b.Dir 'bat/cache') *> $null
         if (-not $LASTEXITCODE) {
-            $tf.Add((Format-Env BAT_THEME $Name))
-            $tf.Add((Format-Env BAT_CACHE_PATH (Join-Path $ThemeDir 'bat/cache')))
+            $b.Lines.Add((Format-Env BAT_THEME $b.Name))
+            $b.Lines.Add((Format-Env BAT_CACHE_PATH (Join-Path $ThemeDir 'bat/cache')))
         } else {
             'theme: bat could not build its theme cache, so bat keeps its own colors'
         }
     }
-
-    # eza: theme.yml in a config directory of its own.
-    $f = Get-PortPath $t eza
-    $eza = Join-Path $Dir 'eza/theme.yml'
-    if ($f) { Write-Text $eza (Read-Text $f); $script:Ported.Add('eza') }
-    else { Write-Text $eza (Format-Template 'eza.yml' $colors); $script:Fell.Add('eza') }
-    $tf.Add((Format-Env EZA_CONFIG_DIR (Join-Path $ThemeDir 'eza')))
-
-    # ripgrep: the --colors lines of the port's ripgreprc.
-    $f = Get-PortPath $t ripgrep
-    if ($f) {
-        $rc = @((Read-Text $f) -split $LF | Where-Object { $_ -match '^--colors=' })
-        if (-not $rc) { Stop-Theme 'the ripgrep port has no --colors lines' }
-        Write-Text (Join-Path $Dir 'ripgreprc') (Join-Lines $rc); $script:Ported.Add('ripgrep')
-    } else { Write-Text (Join-Path $Dir 'ripgreprc') (Format-Template 'ripgreprc' $colors); $script:Fell.Add('ripgrep') }
-    # ripgrep reads one config file, so the theme's repeats Nowhere's settings first.
-    Write-Text (Join-Path $Dir 'ripgreprc') ((Read-Text (Join-Path $Repo 'shared/config/ripgreprc')) + (Read-Text (Join-Path $Dir 'ripgreprc')))
-    $tf.Add((Format-Env RIPGREP_CONFIG_PATH (Join-Path $ThemeDir 'ripgreprc')))
-
-    # less: the port's --use-color options added to LESS, else LESS_TERMCAP_*.
-    $f = Get-PortPath $t less
-    if ($f) {
-        $m = [regex]::Match((Read-Text $f), '--use-color( -D[^\s''"]+)*')
-        if (-not $m.Success) { Stop-Theme 'the less port has no --use-color options' }
-        $tf.Add('$env:LESS = (@($env:LESS, ' + (Format-Value $m.Value) + ') | Where-Object { $_ }) -join '' ''')
-        $script:Ported.Add('less')
-    } else {
-        foreach ($p in Get-Pairs (Format-Template 'less.env' $colors)) { $tf.Add((Format-Env $p[0] $p[1] -Escapes)) }
-        $script:Fell.Add('less')
-    }
-
-    # hexyl: the port's export HEXYL_COLOR_* lines, and nothing else from it.
-    $f = Get-PortPath $t hexyl
-    if ($f) {
-        $pairs = @([regex]::Matches((Read-Text $f), "(?m)^export (HEXYL_COLOR_[A-Z_]*)='(#[0-9a-fA-F]{6})'$") | ForEach-Object { , @($_.Groups[1].Value, $_.Groups[2].Value) })
-        if (-not $pairs) { Stop-Theme 'the hexyl port has no HEXYL_COLOR_ lines' }
-        $script:Ported.Add('hexyl')
-    } else { $pairs = @(Get-Pairs (Format-Template 'hexyl.env' $colors)); $script:Fell.Add('hexyl') }
-    foreach ($p in $pairs) { $tf.Add((Format-Env $p[0] $p[1])) }
-
-    # git: [color] sections in theme/gitconfig, read through the [include] in
-    # shared/config/gitconfig, so the owner's own [color] settings still win.
-    $f = Get-PortPath $t git
-    if ($f) {
-        $text = Read-Text $f
-        if ($text -notmatch '(?m)^\[color') { Stop-Theme 'the git port has no [color] sections' }
-        Write-Text (Join-Path $Dir 'gitconfig') $text; $script:Ported.Add('git')
-    } else { Write-Text (Join-Path $Dir 'gitconfig') (Format-Template 'gitconfig' $colors); $script:Fell.Add('git') }
-
-    # gh: the Markdown style of gh's pager, through GLAMOUR_STYLE.
-    $f = Get-PortPath $t gh
-    if ($f) {
-        $text = Read-Text $f
-        try { $null = $text | ConvertFrom-Json -AsHashtable } catch { Stop-Theme 'the gh port is not a JSON style' }
-        Write-Text (Join-Path $Dir 'gh-markdown.json') $text; $script:Ported.Add('gh')
-    } else { Write-Text (Join-Path $Dir 'gh-markdown.json') (Format-Template 'gh-markdown.json' $colors); $script:Fell.Add('gh') }
-    $tf.Add((Format-Env GLAMOUR_STYLE (Join-Path $ThemeDir 'gh-markdown.json')))
-
-    # Docker: BuildKit's progress colors, the port's BUILDKIT_COLORS line.
-    $f = Get-PortPath $t docker
-    if ($f) {
-        $m = [regex]::Match((Read-Text $f), "(?m)^export BUILDKIT_COLORS='([^']*)'$")
-        if (-not $m.Success) { Stop-Theme 'the docker port has no BUILDKIT_COLORS line' }
-        $tf.Add((Format-Env BUILDKIT_COLORS $m.Groups[1].Value)); $script:Ported.Add('docker')
-    } else {
-        foreach ($p in Get-Pairs (Format-Template 'docker.env' $colors)) { $tf.Add((Format-Env $p[0] $p[1])) }
-        $script:Fell.Add('docker')
-    }
-
-    # carapace: its styles.json, put in place after the swap.
-    $f = Get-PortPath $t carapace
-    if ($f) {
-        $text = Read-Text $f
-        try { $null = $text | ConvertFrom-Json -AsHashtable } catch { Stop-Theme 'the carapace port is not a JSON style file' }
-        Write-Text (Join-Path $Dir 'carapace.json') $text; $script:Ported.Add('carapace')
-    } else { Write-Text (Join-Path $Dir 'carapace.json') (Format-Template 'carapace.json' $colors); $script:Fell.Add('carapace') }
-
-    # k9s: a skin, put in its skins directory after the swap and picked by K9S_SKIN.
-    $f = Get-PortPath $t k9s
-    if ($f) {
-        $text = Read-Text $f
-        if ($text -notmatch '(?m)^k9s:') { Stop-Theme 'the k9s port is not a k9s skin' }
-        Write-Text (Join-Path $Dir 'k9s.yaml') $text; $script:Ported.Add('k9s')
-    } else { Write-Text (Join-Path $Dir 'k9s.yaml') (Format-Template 'k9s.yaml' $colors); $script:Fell.Add('k9s') }
-    $tf.Add((Format-Env K9S_SKIN nowhere))
-
-    # server-motd: a [colors] table in theme/server-motd.toml, which the login
-    # hooks pass with --colors. Written on every role; config.toml is never touched.
-    $f = Get-PortPath $t server-motd
-    if ($f) {
-        $text = Read-Text $f
-        if ($text -notmatch '(?m)^\[colors\][ \t]*$') { Stop-Theme 'the server-motd port has no [colors] table' }
-        Write-Text (Join-Path $Dir 'server-motd.toml') $text; $script:Ported.Add('server-motd')
-    } else { Write-Text (Join-Path $Dir 'server-motd.toml') (Format-Template 'server-motd.toml' $colors); $script:Fell.Add('server-motd') }
-
-    # PSReadLine: always the fallback.
-    $tf.Add('Set-PSReadLineOption -Colors @{')
-    foreach ($p in Get-Pairs (Format-Template 'psreadline.txt' $colors)) { $tf.Add("    $($p[0]) = $(Format-Value $p[1] -Escapes)") }
-    $tf.Add('}')
-    $script:Fell.Add('psreadline')
-
-    # btop: its theme file, put in place after the swap.
-    $f = Get-PortPath $t btop
-    if ($f) { Write-Text (Join-Path $Dir 'btop.theme') (Read-Text $f); $script:Ported.Add('btop') }
-    else { Write-Text (Join-Path $Dir 'btop.theme') (Format-Template 'btop.theme' $colors); $script:Fell.Add('btop') }
-
-    # Editors, only when asked for.
-    if ($Editors) {
-        $nv = Join-Path $Dir 'nvim'
-        $null = [IO.Directory]::CreateDirectory($nv)
-        $f = Get-PortPath $t nvim
-        if ($f) {
-            foreach ($sub in 'colors', 'lua', 'autoload') {
-                if (Test-Path -LiteralPath (Join-Path $f $sub)) { Copy-Item -LiteralPath (Join-Path $f $sub) -Destination $nv -Recurse }
-            }
-            Write-Text (Join-Path $nv 'colorscheme') ((Get-Port $t nvim).colorscheme + $LF)
-            $script:Ported.Add('nvim')
-        } else {
-            Write-Text (Join-Path $nv 'colors/nowhere.lua') (Format-Template 'nvim.lua' $colors)
-            Write-Text (Join-Path $nv 'colorscheme') ('nowhere' + $LF)
-            $script:Fell.Add('nvim')
-        }
-        $f = Get-PortPath $t nano
-        if ($f) {
-            $set = @((Read-Text $f) -split $LF | Where-Object { $_ -match '^set [a-z]+color ' })
-            if (-not $set) { Stop-Theme 'the nano port has no set ...color lines' }
-            Write-Text (Join-Path $Dir 'nanorc') (Join-Lines $set); $script:Ported.Add('nano')
-        } else { Write-Text (Join-Path $Dir 'nanorc') (Format-Template 'nanorc' $colors); $script:Fell.Add('nano') }
-    }
-
-    Write-Text (Join-Path $Dir 'state') (Join-Lines @("theme=$Name", "editors=$([int]$Editors)"))
-    Write-Text (Join-Path $Dir 'background') ($(if (Test-Dark $colors) { 'dark' } else { 'light' }) + $LF)
-    Join-Lines $tf
 }
 
-# --- Outside ~/.config/nowhere ----------------------------------------------------------
+# eza: theme.yml in a config directory of its own.
+$Tools['eza'] = @{
+    Port     = { param($b, $f) Write-Text (Join-Path $b.Dir 'eza/theme.yml') (Read-Text $f) }
+    Fallback = { param($b) Write-Text (Join-Path $b.Dir 'eza/theme.yml') (Format-Template 'eza.yml' $b.Colors) }
+    Stage    = { param($b) $b.Lines.Add((Format-Env EZA_CONFIG_DIR (Join-Path $ThemeDir 'eza'))) }
+}
+
+# ripgrep: the --colors lines of the port's ripgreprc.
+$Tools['ripgrep'] = @{
+    Port = { param($b, $f)
+        $rc = @((Read-Text $f) -split $LF | Where-Object { $_ -match '^--colors=' })
+        if (-not $rc) { Stop-Theme 'the ripgrep port has no --colors lines' }
+        Write-Text (Join-Path $b.Dir 'ripgreprc') (Join-Lines $rc)
+    }
+    Fallback = { param($b) Write-Text (Join-Path $b.Dir 'ripgreprc') (Format-Template 'ripgreprc' $b.Colors) }
+    # ripgrep reads one config file, so the theme's repeats Nowhere's settings first.
+    Stage = { param($b)
+        Write-Text (Join-Path $b.Dir 'ripgreprc') ((Read-Text (Join-Path $Repo 'shared/config/ripgreprc')) + (Read-Text (Join-Path $b.Dir 'ripgreprc')))
+        $b.Lines.Add((Format-Env RIPGREP_CONFIG_PATH (Join-Path $ThemeDir 'ripgreprc')))
+    }
+}
+
+# less: the port's --use-color options added to LESS, else LESS_TERMCAP_*.
+$Tools['less'] = @{
+    Port = { param($b, $f)
+        $m = [regex]::Match((Read-Text $f), '--use-color( -D[^\s''"]+)*')
+        if (-not $m.Success) { Stop-Theme 'the less port has no --use-color options' }
+        $b.Lines.Add('$env:LESS = (@($env:LESS, ' + (Format-Value $m.Value) + ') | Where-Object { $_ }) -join '' ''')
+    }
+    Fallback = { param($b) foreach ($p in Get-Pairs (Format-Template 'less.env' $b.Colors)) { $b.Lines.Add((Format-Env $p[0] $p[1] -Escapes)) } }
+}
+
+# hexyl: the port's export HEXYL_COLOR_* lines, and nothing else from it.
+$Tools['hexyl'] = @{
+    Port = { param($b, $f)
+        $pairs = @([regex]::Matches((Read-Text $f), "(?m)^export (HEXYL_COLOR_[A-Z_]*)='(#[0-9a-fA-F]{6})'$") | ForEach-Object { , @($_.Groups[1].Value, $_.Groups[2].Value) })
+        if (-not $pairs) { Stop-Theme 'the hexyl port has no HEXYL_COLOR_ lines' }
+        foreach ($p in $pairs) { $b.Lines.Add((Format-Env $p[0] $p[1])) }
+    }
+    Fallback = { param($b) foreach ($p in Get-Pairs (Format-Template 'hexyl.env' $b.Colors)) { $b.Lines.Add((Format-Env $p[0] $p[1])) } }
+}
+
+# git: [color] sections in theme/gitconfig, read through the [include] in
+# shared/config/gitconfig, so the owner's own [color] settings still win.
+$Tools['git'] = @{
+    Port = { param($b, $f)
+        $text = Read-Text $f
+        if ($text -notmatch '(?m)^\[color') { Stop-Theme 'the git port has no [color] sections' }
+        Write-Text (Join-Path $b.Dir 'gitconfig') $text
+    }
+    Fallback = { param($b) Write-Text (Join-Path $b.Dir 'gitconfig') (Format-Template 'gitconfig' $b.Colors) }
+}
+
+# gh: the Markdown style of gh's pager, through GLAMOUR_STYLE.
+$Tools['gh'] = @{
+    Port = { param($b, $f)
+        $text = Read-Text $f
+        try { $null = $text | ConvertFrom-Json -AsHashtable } catch { Stop-Theme 'the gh port is not a JSON style' }
+        Write-Text (Join-Path $b.Dir 'gh-markdown.json') $text
+    }
+    Fallback = { param($b) Write-Text (Join-Path $b.Dir 'gh-markdown.json') (Format-Template 'gh-markdown.json' $b.Colors) }
+    Stage    = { param($b) $b.Lines.Add((Format-Env GLAMOUR_STYLE (Join-Path $ThemeDir 'gh-markdown.json'))) }
+}
+
+# Docker: BuildKit's progress colors, the port's BUILDKIT_COLORS line.
+$Tools['docker'] = @{
+    Port = { param($b, $f)
+        $m = [regex]::Match((Read-Text $f), "(?m)^export BUILDKIT_COLORS='([^']*)'$")
+        if (-not $m.Success) { Stop-Theme 'the docker port has no BUILDKIT_COLORS line' }
+        $b.Lines.Add((Format-Env BUILDKIT_COLORS $m.Groups[1].Value))
+    }
+    Fallback = { param($b) foreach ($p in Get-Pairs (Format-Template 'docker.env' $b.Colors)) { $b.Lines.Add((Format-Env $p[0] $p[1])) } }
+}
+
+# carapace: styles.json in its config directory, only while carapace has none
+# of its own; the state remembers that the script created it.
+$CarapaceFile = Join-Path $(if ($IsWindows) { $env:APPDATA } else { $Xdg }) 'carapace/styles.json'
+$Tools['carapace'] = @{
+    Port = { param($b, $f)
+        $text = Read-Text $f
+        try { $null = $text | ConvertFrom-Json -AsHashtable } catch { Stop-Theme 'the carapace port is not a JSON style file' }
+        Write-Text (Join-Path $b.Dir 'carapace.json') $text
+    }
+    Fallback = { param($b) Write-Text (Join-Path $b.Dir 'carapace.json') (Format-Template 'carapace.json' $b.Colors) }
+    Place = { param($Name)
+        if (-not (Test-Tool carapace)) { return }
+        if ((Test-Path -LiteralPath $CarapaceFile) -and (Get-State carapace) -ne 'created') {
+            "theme: left $CarapaceFile alone: the theme script did not write it"
+            return
+        }
+        Write-Text $CarapaceFile (Read-Text (Join-Path $ThemeDir 'carapace.json'))
+        if (-not (Get-State carapace)) { [IO.File]::AppendAllText((Join-Path $ThemeDir 'state'), 'carapace=created' + $LF, $Utf8) }
+    }
+    Undo = {
+        if ((Get-State carapace) -ne 'created') { return }
+        if (Test-Path -LiteralPath $CarapaceFile) { Remove-Item -LiteralPath $CarapaceFile -Force }
+        $dir = Split-Path $CarapaceFile -Parent
+        if ((Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir -Force }
+    }
+}
+
+# k9s: a skin, skins/nowhere.yaml in its config directory, picked by K9S_SKIN
+# (never config.yaml) and marked on its first line. One the script did not
+# write is left alone. The directory: K9S_CONFIG_DIR, else XDG_CONFIG_HOME,
+# else %LOCALAPPDATA% on Windows.
+$K9sDir  = if ($env:K9S_CONFIG_DIR) { $env:K9S_CONFIG_DIR } elseif ($env:XDG_CONFIG_HOME) { Join-Path $env:XDG_CONFIG_HOME 'k9s' } elseif ($IsWindows) { Join-Path $env:LOCALAPPDATA 'k9s' } else { Join-Path $HOME '.config/k9s' }
+$K9sSkin = Join-Path $K9sDir 'skins/nowhere.yaml'
+function Test-K9sOurs {
+    if (-not (Test-Path -LiteralPath $K9sSkin)) { return $false }
+    $first = Get-Content -LiteralPath $K9sSkin -TotalCount 1
+    [bool]($first -and $first.StartsWith("$Marker "))
+}
+$Tools['k9s'] = @{
+    Port = { param($b, $f)
+        $text = Read-Text $f
+        if ($text -notmatch '(?m)^k9s:') { Stop-Theme 'the k9s port is not a k9s skin' }
+        Write-Text (Join-Path $b.Dir 'k9s.yaml') $text
+    }
+    Fallback = { param($b) Write-Text (Join-Path $b.Dir 'k9s.yaml') (Format-Template 'k9s.yaml' $b.Colors) }
+    Stage    = { param($b) $b.Lines.Add((Format-Env K9S_SKIN nowhere)) }
+    Place = { param($Name)
+        if (-not (Test-Tool k9s)) { return }
+        if ((Test-Path -LiteralPath $K9sSkin) -and -not (Test-K9sOurs)) {
+            "theme: left $K9sSkin alone: the theme script did not write it"
+            return
+        }
+        Write-Text $K9sSkin ("$Marker $Name" + $LF + (Read-Text (Join-Path $ThemeDir 'k9s.yaml')))
+    }
+    Undo = {
+        if (-not (Test-K9sOurs)) { return }
+        Remove-Item -LiteralPath $K9sSkin -Force
+        foreach ($dir in (Split-Path $K9sSkin -Parent), $K9sDir) {
+            if ((Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir -Force }
+        }
+    }
+}
+
+# server-motd: a [colors] table in theme/server-motd.toml, which the login
+# hooks pass with --colors. Written on every role; config.toml is never touched.
+$Tools['server-motd'] = @{
+    Port = { param($b, $f)
+        $text = Read-Text $f
+        if ($text -notmatch '(?m)^\[colors\][ \t]*$') { Stop-Theme 'the server-motd port has no [colors] table' }
+        Write-Text (Join-Path $b.Dir 'server-motd.toml') $text
+    }
+    Fallback = { param($b) Write-Text (Join-Path $b.Dir 'server-motd.toml') (Format-Template 'server-motd.toml' $b.Colors) }
+}
+
+# PSReadLine: always the fallback.
+$Tools['psreadline'] = @{
+    Fallback = { param($b)
+        $b.Lines.Add('Set-PSReadLineOption -Colors @{')
+        foreach ($p in Get-Pairs (Format-Template 'psreadline.txt' $b.Colors)) { $b.Lines.Add("    $($p[0]) = $(Format-Value $p[1] -Escapes)") }
+        $b.Lines.Add('}')
+    }
+}
+
+# btop: its theme as themes/nowhere.theme and color_theme in btop.conf. The
+# first time, the old line (or that there was none, or no file) goes in the state.
 # btop4win keeps btop.conf and themes/ next to its binary; btop on Linux in ~/.config/btop.
 function Get-BtopDir {
     $b = Get-Command btop4win, btop -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -389,95 +412,67 @@ function Get-BtopDir {
     Split-Path $target -Parent
 }
 function Read-Lines([string]$Path) { @((Read-Text $Path).TrimEnd($LF) -split $LF) }
-# The first time, the old color_theme line (or that there was none, or no file) goes in the state.
-function Set-Btop {
-    $dir = Get-BtopDir
-    if (-not $dir) { return }
-    $conf = Join-Path $dir 'btop.conf'
-    Write-Text (Join-Path $dir 'themes/nowhere.theme') (Read-Text (Join-Path $ThemeDir 'btop.theme'))
-    $exists = Test-Path -LiteralPath $conf
-    $lines = if ($exists) { Read-Lines $conf } else { @() }
-    $old = @($lines | Where-Object { $_ -match '^color_theme\s*=' }) | Select-Object -First 1
-    if (-not (Get-State btop)) {
-        $was = if (-not $exists) { 'created' } elseif ($old) { $old } else { 'none' }
-        [IO.File]::AppendAllText((Join-Path $ThemeDir 'state'), "btop=$was" + $LF, $Utf8)
+$Tools['btop'] = @{
+    Port     = { param($b, $f) Write-Text (Join-Path $b.Dir 'btop.theme') (Read-Text $f) }
+    Fallback = { param($b) Write-Text (Join-Path $b.Dir 'btop.theme') (Format-Template 'btop.theme' $b.Colors) }
+    Place = { param($Name)
+        $dir = Get-BtopDir
+        if (-not $dir) { return }
+        $conf = Join-Path $dir 'btop.conf'
+        Write-Text (Join-Path $dir 'themes/nowhere.theme') (Read-Text (Join-Path $ThemeDir 'btop.theme'))
+        $exists = Test-Path -LiteralPath $conf
+        $lines = if ($exists) { Read-Lines $conf } else { @() }
+        $old = @($lines | Where-Object { $_ -match '^color_theme\s*=' }) | Select-Object -First 1
+        if (-not (Get-State btop)) {
+            $was = if (-not $exists) { 'created' } elseif ($old) { $old } else { 'none' }
+            [IO.File]::AppendAllText((Join-Path $ThemeDir 'state'), "btop=$was" + $LF, $Utf8)
+        }
+        $new = 'color_theme = "nowhere"'
+        if ($old) { $lines = @($lines | ForEach-Object { if ($_ -match '^color_theme\s*=') { $new } else { $_ } }) }
+        else { $lines = @($lines) + $new }
+        Write-Text $conf (Join-Lines $lines)
     }
-    $new = 'color_theme = "nowhere"'
-    if ($old) { $lines = @($lines | ForEach-Object { if ($_ -match '^color_theme\s*=') { $new } else { $_ } }) }
-    else { $lines = @($lines) + $new }
-    Write-Text $conf (Join-Lines $lines)
-}
-function Restore-Btop([string]$Was) {
-    $dir = Get-BtopDir
-    if (-not $dir) { $dir = Join-Path $Xdg 'btop' }
-    $theme = Join-Path $dir 'themes/nowhere.theme'
-    if (Test-Path -LiteralPath $theme) { Remove-Item -LiteralPath $theme -Force }
-    $themes = Join-Path $dir 'themes'
-    if ((Test-Path -LiteralPath $themes) -and -not (Get-ChildItem -LiteralPath $themes -Force)) { Remove-Item -LiteralPath $themes -Force }
-    $conf = Join-Path $dir 'btop.conf'
-    if (-not $Was -or -not (Test-Path -LiteralPath $conf)) { return }
-    $lines = Read-Lines $conf
-    switch ($Was) {
-        'created' { Remove-Item -LiteralPath $conf -Force ; return }
-        'none'    { $lines = @($lines | Where-Object { $_ -ne 'color_theme = "nowhere"' }) }
-        default   { $lines = @($lines | ForEach-Object { if ($_ -match '^color_theme\s*=') { $Was } else { $_ } }) }
-    }
-    Write-Text $conf (Join-Lines $lines)
-}
-# carapace: styles.json in its config directory, only while carapace has none
-# of its own; the state remembers that the script created it.
-function Set-Carapace {
-    if (-not (Test-Tool carapace)) { return }
-    if ((Test-Path -LiteralPath $CarapaceFile) -and (Get-State carapace) -ne 'created') {
-        "theme: left $CarapaceFile alone: the theme script did not write it"
-        return
-    }
-    Write-Text $CarapaceFile (Read-Text (Join-Path $ThemeDir 'carapace.json'))
-    if (-not (Get-State carapace)) { [IO.File]::AppendAllText((Join-Path $ThemeDir 'state'), 'carapace=created' + $LF, $Utf8) }
-}
-function Restore-Carapace([string]$Was) {
-    if ($Was -ne 'created') { return }
-    if (Test-Path -LiteralPath $CarapaceFile) { Remove-Item -LiteralPath $CarapaceFile -Force }
-    $dir = Split-Path $CarapaceFile -Parent
-    if ((Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir -Force }
-}
-# k9s: skins/nowhere.yaml in its config directory, marked on its first line.
-# One the script did not write is left alone.
-function Test-K9sOurs {
-    if (-not (Test-Path -LiteralPath $K9sSkin)) { return $false }
-    $first = Get-Content -LiteralPath $K9sSkin -TotalCount 1
-    [bool]($first -and $first.StartsWith("$Marker "))
-}
-function Set-K9s([string]$Name) {
-    if (-not (Test-Tool k9s)) { return }
-    if ((Test-Path -LiteralPath $K9sSkin) -and -not (Test-K9sOurs)) {
-        "theme: left $K9sSkin alone: the theme script did not write it"
-        return
-    }
-    Write-Text $K9sSkin ("$Marker $Name" + $LF + (Read-Text (Join-Path $ThemeDir 'k9s.yaml')))
-}
-function Remove-K9s {
-    if (-not (Test-K9sOurs)) { return }
-    Remove-Item -LiteralPath $K9sSkin -Force
-    foreach ($dir in (Split-Path $K9sSkin -Parent), $K9sDir) {
-        if ((Test-Path -LiteralPath $dir) -and -not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir -Force }
+    Undo = {
+        $was = Get-State btop
+        $dir = Get-BtopDir
+        if (-not $dir) { $dir = Join-Path $Xdg 'btop' }
+        $theme = Join-Path $dir 'themes/nowhere.theme'
+        if (Test-Path -LiteralPath $theme) { Remove-Item -LiteralPath $theme -Force }
+        $themes = Join-Path $dir 'themes'
+        if ((Test-Path -LiteralPath $themes) -and -not (Get-ChildItem -LiteralPath $themes -Force)) { Remove-Item -LiteralPath $themes -Force }
+        $conf = Join-Path $dir 'btop.conf'
+        if (-not $was -or -not (Test-Path -LiteralPath $conf)) { return }
+        $lines = Read-Lines $conf
+        switch ($was) {
+            'created' { Remove-Item -LiteralPath $conf -Force ; return }
+            'none'    { $lines = @($lines | Where-Object { $_ -ne 'color_theme = "nowhere"' }) }
+            default   { $lines = @($lines | ForEach-Object { if ($_ -match '^color_theme\s*=') { $was } else { $_ } }) }
+        }
+        Write-Text $conf (Join-Lines $lines)
     }
 }
-function Remove-NanoBlock {
-    if (-not (Test-Path -LiteralPath $Nanorc)) { return }
-    $skip = $false
-    $kept = @(foreach ($l in Read-Lines $Nanorc) {
-        if ($l -eq $NanoBegin) { $skip = $true; continue }
-        if ($l -eq $NanoEnd) { $skip = $false; continue }
-        if (-not $skip) { $l }
-    })
-    if (-not ($kept -ne '')) { Remove-Item -LiteralPath $Nanorc -Force } else { Write-Text $Nanorc (Join-Lines $kept) }
-}
-function Remove-NvimFile {
-    if ((Test-Path -LiteralPath $NvimFile) -and (Read-Text $NvimFile).Contains('-- nowhere-theme:')) { Remove-Item -LiteralPath $NvimFile -Force }
-}
-function Set-Editors([string]$Name) {
-    if (Test-Tool nvim) {
+
+# nvim (--editors): the port's colors/, lua/ and autoload/ (or the fallback's
+# colors/nowhere.lua) on the runtimepath through plugin/nowhere-theme.lua,
+# under %LOCALAPPDATA%\nvim on Windows.
+$NvimFile = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'nvim/plugin/nowhere-theme.lua' } else { Join-Path $Xdg 'nvim/plugin/nowhere-theme.lua' }
+$Tools['nvim'] = @{
+    Editors = $true
+    Port = { param($b, $f)
+        $nv = Join-Path $b.Dir 'nvim'
+        $null = [IO.Directory]::CreateDirectory($nv)
+        foreach ($sub in 'colors', 'lua', 'autoload') {
+            if (Test-Path -LiteralPath (Join-Path $f $sub)) { Copy-Item -LiteralPath (Join-Path $f $sub) -Destination $nv -Recurse }
+        }
+        Write-Text (Join-Path $nv 'colorscheme') ((Get-Port $b.Theme nvim).colorscheme + $LF)
+    }
+    Fallback = { param($b)
+        $nv = Join-Path $b.Dir 'nvim'
+        Write-Text (Join-Path $nv 'colors/nowhere.lua') (Format-Template 'nvim.lua' $b.Colors)
+        Write-Text (Join-Path $nv 'colorscheme') ('nowhere' + $LF)
+    }
+    Place = { param($Name)
+        if (-not (Test-Tool nvim)) { return }
         $rtp = Join-Path $ThemeDir 'nvim'
         Write-Text $NvimFile (Join-Lines @(
             "-- nowhere-theme: $Name",
@@ -486,11 +481,83 @@ function Set-Editors([string]$Name) {
             "vim.o.background = '$((Read-Text (Join-Path $ThemeDir 'background')).Trim())'",
             "pcall(vim.cmd.colorscheme, '$((Read-Text (Join-Path $rtp 'colorscheme')).Trim())')"))
     }
-    if (Test-Tool nano) {
-        Remove-NanoBlock
+    Undo = {
+        if ((Test-Path -LiteralPath $NvimFile) -and (Read-Text $NvimFile).Contains('-- nowhere-theme:')) { Remove-Item -LiteralPath $NvimFile -Force }
+    }
+}
+
+# nano (--editors): the port's set ...color lines, in a marked block of ~/.nanorc.
+$Nanorc    = Join-Path $HOME '.nanorc'
+$NanoBegin = '# >>> nowhere theme >>>'
+$NanoEnd   = '# <<< nowhere theme <<<'
+$Tools['nano'] = @{
+    Editors = $true
+    Port = { param($b, $f)
+        $set = @((Read-Text $f) -split $LF | Where-Object { $_ -match '^set [a-z]+color ' })
+        if (-not $set) { Stop-Theme 'the nano port has no set ...color lines' }
+        Write-Text (Join-Path $b.Dir 'nanorc') (Join-Lines $set)
+    }
+    Fallback = { param($b) Write-Text (Join-Path $b.Dir 'nanorc') (Format-Template 'nanorc' $b.Colors) }
+    Place = { param($Name)
+        if (-not (Test-Tool nano)) { return }
+        & $Tools.nano.Undo
         $before = if (Test-Path -LiteralPath $Nanorc) { Join-Lines (Read-Lines $Nanorc) } else { '' }
         Write-Text $Nanorc ($before + (Join-Lines (@($NanoBegin) + (Read-Lines (Join-Path $ThemeDir 'nanorc')) + @($NanoEnd))))
     }
+    Undo = {
+        if (-not (Test-Path -LiteralPath $Nanorc)) { return }
+        $skip = $false
+        $kept = @(foreach ($l in Read-Lines $Nanorc) {
+            if ($l -eq $NanoBegin) { $skip = $true; continue }
+            if ($l -eq $NanoEnd) { $skip = $false; continue }
+            if (-not $skip) { $l }
+        })
+        if (-not ($kept -ne '')) { Remove-Item -LiteralPath $Nanorc -Force } else { Write-Text $Nanorc (Join-Lines $kept) }
+    }
+}
+
+# --- Building a theme -------------------------------------------------------------------
+$script:Ported = [Collections.Generic.List[string]]::new()
+$script:Fell   = [Collections.Generic.List[string]]::new()
+
+# New-Build <name> <editors> <dir>: the build the tools stage into ($b above).
+function New-Build([string]$Name, [bool]$Editors, [string]$Dir) {
+    $t = Get-Theme $Name
+    [pscustomobject]@{
+        Name = $Name; Theme = $t; Colors = (Read-Colors $t); Editors = $Editors; Dir = $Dir
+        Lines = [Collections.Generic.List[string]]::new()
+    }
+}
+# Invoke-ToolStage <tool> <build>: the tool's files in the build's Dir and its
+# theme file lines in its Lines, from the theme's port or else the fallback.
+function Invoke-ToolStage([string]$Tool, $Build) {
+    $u = $Tools[$Tool]
+    if ($u['Editors'] -and -not $Build.Editors) { return }
+    $f = if ($u['Port']) { Get-PortPath $Build.Theme $Tool } else { $null }
+    if ($f) { & $u['Port'] $Build $f; $script:Ported.Add($Tool) }
+    else { & $u['Fallback'] $Build; $script:Fell.Add($Tool) }
+    if ($u['Stage']) { & $u['Stage'] $Build }
+}
+# Invoke-ToolPlace <name> <editors>: after the swap, each tool's Place (an editor
+# tool's Undo without --editors).
+function Invoke-ToolPlace([string]$Name, [bool]$Editors) {
+    foreach ($u in $Tools.Values) {
+        if ($u['Editors'] -and -not $Editors) { if ($u['Undo']) { & $u['Undo'] } }
+        elseif ($u['Place']) { & $u['Place'] $Name }
+    }
+}
+function Invoke-ToolUndo { foreach ($u in $Tools.Values) { if ($u['Undo']) { & $u['Undo'] } } }
+
+# Build-Theme <name> <editors> <dir>: every file of the theme in dir; returns the theme file text.
+function Build-Theme([string]$Name, [bool]$Editors, [string]$Dir) {
+    $b = New-Build $Name $Editors $Dir
+    $null = [IO.Directory]::CreateDirectory($Dir)
+    $b.Lines.Add("$Marker $Name")
+    $b.Lines.Add("# Written by Nowhere's theme script (theme/theme.ps1); 'theme default' removes it.")
+    foreach ($tool in $Tools.Keys) { Invoke-ToolStage $tool $b }
+    Write-Text (Join-Path $Dir 'state') (Join-Lines @("theme=$Name", "editors=$([int]$Editors)"))
+    Write-Text (Join-Path $Dir 'background') ($(if (Test-Dark $b.Colors) { 'dark' } else { 'light' }) + $LF)
+    Join-Lines $b.Lines
 }
 
 # --- Commands -------------------------------------------------------------------------------
@@ -503,16 +570,17 @@ function Invoke-Apply([string]$Name, [bool]$Editors, [bool]$Force) {
     $t = Get-Theme $Name
     if (-not $t) { Stop-Theme "no theme named $Name; see theme --list" }
     Assert-NotForeign $Force
-    $btopWas = Get-State btop
-    $carapaceWas = Get-State carapace
+    # What Place steps recorded the first time (btop's old line, carapace's
+    # created) carries over to the new state.
+    $state = Join-Path $ThemeDir 'state'
+    $kept = @(if (Test-Path -LiteralPath $state) { Get-Content -LiteralPath $state | Where-Object { $_ -and $_ -notmatch '^(theme|editors)=' } })
     $null = [IO.Directory]::CreateDirectory($Cfg)
     $script:Stage = Join-Path $Cfg ('.theme-staging.' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     $text = @(Build-Theme $Name $Editors $script:Stage)
     # Build-Theme's last output is the theme file; anything before it is a note.
     if ($text.Count -gt 1) { $text[0..($text.Count - 2)] }
     $text = $text[-1]
-    if ($btopWas) { [IO.File]::AppendAllText((Join-Path $script:Stage 'state'), "btop=$btopWas" + $LF, $Utf8) }
-    if ($carapaceWas) { [IO.File]::AppendAllText((Join-Path $script:Stage 'state'), "carapace=$carapaceWas" + $LF, $Utf8) }
+    if ($kept) { [IO.File]::AppendAllText((Join-Path $script:Stage 'state'), (Join-Lines $kept), $Utf8) }
 
     # Swap: every download verified, so from here the new theme replaces the old.
     if (Test-Foreign) {
@@ -527,10 +595,7 @@ function Invoke-Apply([string]$Name, [bool]$Editors, [bool]$Force) {
     Write-Text "$ThemeFile.new" $text
     Move-Item -LiteralPath "$ThemeFile.new" -Destination $ThemeFile -Force
 
-    Set-Btop
-    Set-Carapace
-    Set-K9s $Name
-    if ($Editors) { Set-Editors $Name } else { Remove-NvimFile; Remove-NanoBlock }
+    Invoke-ToolPlace $Name $Editors
 
     "theme: applied $Name."
     "  from its ports: $(if ($script:Ported.Count) { $script:Ported -join ' ' } else { 'none' })"
@@ -540,10 +605,7 @@ function Invoke-Apply([string]$Name, [bool]$Editors, [bool]$Force) {
 }
 
 function Invoke-Default {
-    Restore-Btop (Get-State btop)
-    Restore-Carapace (Get-State carapace)
-    Remove-K9s
-    Remove-NvimFile; Remove-NanoBlock
+    Invoke-ToolUndo
     if (Test-Path -LiteralPath $ThemeDir) { Remove-Item -LiteralPath $ThemeDir -Recurse -Force }
     if (Test-Ours) { Remove-Item -LiteralPath $ThemeFile -Force }
     elseif (Test-Path -LiteralPath $ThemeFile) { "theme: left $ThemeFile alone: the theme script did not write it" }
@@ -614,6 +676,9 @@ function Invoke-Main([string[]]$Arguments) {
     if (-not $name -and $flags) { $name = Get-CurrentTheme }
     if (-not $name) { Invoke-Pick $ed $force } else { Invoke-Apply $name $ed $force }
 }
+
+# Dot-sourced (by the tests), it only defines; run, it runs.
+if ($MyInvocation.InvocationName -eq '.') { return }
 
 $code = 0
 try {
