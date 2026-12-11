@@ -200,6 +200,26 @@ if ($args[0] -eq '--list-extensions') { 'ms-python.python' }
     [pscustomobject]@{ ExitCode = $code; Output = @($out | ForEach-Object { "$_" }) }
 }
 
+# Invoke-ThemeCleanup <sandbox>  run bootstrap/lib/ThemeCleanup.ps1 against the
+# sandbox home, with btop's folder at ~/.config/btop on every platform.
+function Invoke-ThemeCleanup {
+    param($Sandbox)
+    $pwsh = (Get-Process -Id $PID).Path
+    $h = $Sandbox.Home
+    $cmd = "& '$(Join-Path $Sandbox.Clone 'bootstrap/lib/ThemeCleanup.ps1')' -HomeDir '$h' -BtopDir '$(Join-Path $h '.config/btop')'"
+    $vars = @{ HOME = $h; USERPROFILE = $h; XDG_CONFIG_HOME = (Join-Path $h '.config'); K9S_CONFIG_DIR = $null
+               APPDATA = (Join-Path $h 'AppData/Roaming'); LOCALAPPDATA = (Join-Path $h 'AppData/Local') }
+    $saved = @{}
+    foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
+    try {
+        $out = & $pwsh -NoProfile -NoLogo -NonInteractive -Command $cmd 2>&1
+        $code = $LASTEXITCODE
+    } finally {
+        foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
+    }
+    [pscustomobject]@{ ExitCode = $code; Output = @($out | ForEach-Object { "$_" }) }
+}
+
 # Invoke-Font <sandbox> [-Role]  run bootstrap/lib/Font.ps1 from the sandbox
 # clone in a child pwsh: the download mirror serves the fake font zip,
 # a fake code is on PATH, and LOCALAPPDATA, APPDATA, the XDG folders and the

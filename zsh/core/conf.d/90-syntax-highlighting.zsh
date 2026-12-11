@@ -4,10 +4,9 @@
 #  is skipped (see nowhere_plugin in 00-environment).
 #
 #  Colors are the terminal's own sixteen, by name, so the command line follows
-#  the terminal's theme. Only the styles that PSReadLine also colors are set,
-#  with the same color as there (tests/syntax-colors.txt); the rest keep the
-#  plugin's defaults. A theme file (~/.config/nowhere/theme.zsh) loads after
-#  this one and can change any of them.
+#  the terminal's color scheme. Only the styles that PSReadLine also colors are
+#  set, with the same color as there (tests/syntax-colors.txt); the rest keep
+#  the plugin's defaults.
 # =============================================================================
 
 #  Command-line colouring only (the 'main' highlighter): the cheapest one.

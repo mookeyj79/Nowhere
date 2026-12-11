@@ -10,7 +10,7 @@
 #    git     an [include] of shared/config/gitconfig at the top of
 #            ~/.gitconfig, so anything set further down in it wins
 #    nano    a '# >>> nowhere config >>>' block at the top of ~/.nanorc,
-#            replaced each run (the theme script's own block is separate)
+#            replaced each run
 #    nvim    init.lua (%LOCALAPPDATA%\nvim on Windows), a stub that runs
 #            shared/config/nvim.lua, only when there is no init.lua or init.vim
 #    btop    update_ms = 500 in btop.conf (next to the btop4win binary on

@@ -226,7 +226,7 @@ Describe 'tool settings' {
     It 'keeps what is already there' {
         $sb = New-BootstrapSandbox
         Set-Content (Join-Path $sb.Home '.gitconfig') "[user]`n`tname = Me" -NoNewline
-        Set-Content (Join-Path $sb.Home '.nanorc') "set nowrap`n# >>> nowhere theme >>>`nset titlecolor red`n# <<< nowhere theme <<<`n" -NoNewline
+        Set-Content (Join-Path $sb.Home '.nanorc') "set nowrap`n# >>> mine >>>`nset titlecolor red`n# <<< mine <<<`n" -NoNewline
         New-Item -ItemType Directory -Path (Join-Path $sb.Home '.config/nvim'), (Join-Path $sb.Home '.config/btop') -Force | Out-Null
         Set-Content (Join-Path $sb.Home '.config/nvim/init.lua') 'vim.o.number = false'
         Set-Content (Join-Path $sb.Home '.config/btop/btop.conf') "color_theme = `"x`"`nupdate_ms = 1000"
@@ -235,7 +235,7 @@ Describe 'tool settings' {
         (Read-Lf (Join-Path $sb.Home '.gitconfig')) | Should -Match "`n\[user\]`n`tname = Me$"
         $nano = Read-Lf (Join-Path $sb.Home '.nanorc')
         $nano | Should -Match 'set linenumbers'
-        $nano | Should -Match "# <<< nowhere config <<<`nset nowrap`n# >>> nowhere theme >>>`nset titlecolor red`n# <<< nowhere theme <<<$"
+        $nano | Should -Match "# <<< nowhere config <<<`nset nowrap`n# >>> mine >>>`nset titlecolor red`n# <<< mine <<<$"
         Read-Lf (Join-Path $sb.Home '.config/nvim/init.lua') | Should -Be 'vim.o.number = false'
         ($r.Output -join "`n") | Should -Match 'init.lua is yours, so it was left alone'
         (Read-Lf (Join-Path $sb.Home '.config/btop/btop.conf')) -split "`n" | Should -Contain 'update_ms = 1000'
@@ -296,6 +296,74 @@ Describe 'tool settings' {
         ($r.Output -join "`n") | Should -Match 'has comments or is not plain JSON.*by hand: editor.fontFamily'
         ($r.Output -join "`n") | Should -Not -Match 'by hand: .*linkedEditing'
         Get-Content $vs -Raw | Should -Match '// mine'
+    }
+}
+
+# The old theme script's leftovers (bootstrap/lib/ThemeCleanup.ps1; ADR 0019).
+Describe 'old theme cleanup' {
+    BeforeAll {
+        function Read-Lf($Path) { ([IO.File]::ReadAllText($Path) -replace "\r", '').TrimEnd("`n") }
+        # A home where a theme was applied with --editors and never taken off,
+        # beside files of the owner's own that must stay.
+        function New-Leftovers($Sandbox) {
+            $c = Join-Path $Sandbox.Home '.config'
+            $paths = @{
+                Carapace = Join-Path $(if ($IsWindows) { Join-Path $Sandbox.Home 'AppData/Roaming' } else { $c }) 'carapace/styles.json'
+                Nvim     = Join-Path $(if ($IsWindows) { Join-Path $Sandbox.Home 'AppData/Local/nvim' } else { Join-Path $c 'nvim' }) 'plugin/nowhere-theme.lua'
+            }
+            $files = [ordered]@{
+                'nowhere/theme/state'      = "theme=nord`neditors=1`nbtop=color_theme = `"Default`"`ncarapace=created`n"
+                'nowhere/theme.ps1'        = "# nowhere-theme: nord`n`$env:BAT_THEME = 'nord'`n"
+                'nowhere/theme.zsh'        = "my own colors`n"
+                'btop/themes/nowhere.theme' = "theme[main_bg]=`"#000000`"`n"
+                'btop/themes/mine.theme'   = "mine`n"
+                'btop/btop.conf'           = "color_theme = `"nowhere`"`nupdate_ms = 500`n"
+                'k9s/skins/nowhere.yaml'   = "# nowhere-theme: nord`nk9s:`n"
+                'k9s/skins/mine.yaml'      = "k9s:`n"
+            }
+            foreach ($f in $files.Keys) {
+                $p = Join-Path $c $f
+                New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null
+                [IO.File]::WriteAllText($p, $files[$f])
+            }
+            foreach ($p in $paths.Values) { New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null }
+            [IO.File]::WriteAllText($paths.Carapace, "{}`n")
+            [IO.File]::WriteAllText($paths.Nvim, "-- nowhere-theme: nord`nvim.cmd.colorscheme('nord')`n")
+            [IO.File]::WriteAllText((Join-Path $Sandbox.Home '.nanorc'), "set nowrap`n# >>> nowhere theme >>>`nset titlecolor red`n# <<< nowhere theme <<<`n")
+            $paths
+        }
+    }
+    It 'removes only what the theme script wrote' {
+        $sb = New-BootstrapSandbox
+        $paths = New-Leftovers $sb
+        $r = Invoke-ThemeCleanup $sb
+        $r.ExitCode | Should -Be 0
+        $c = Join-Path $sb.Home '.config'
+        Read-Lf (Join-Path $c 'btop/btop.conf') | Should -Be "color_theme = `"Default`"`nupdate_ms = 500"
+        Join-Path $c 'btop/themes/nowhere.theme' | Should -Not -Exist
+        Join-Path $c 'btop/themes/mine.theme' | Should -Exist
+        $paths.Carapace | Should -Not -Exist
+        Join-Path $c 'k9s/skins/nowhere.yaml' | Should -Not -Exist
+        Join-Path $c 'k9s/skins/mine.yaml' | Should -Exist
+        $paths.Nvim | Should -Not -Exist
+        Read-Lf (Join-Path $sb.Home '.nanorc') | Should -Be 'set nowrap'
+        Join-Path $c 'nowhere/theme' | Should -Not -Exist
+        Join-Path $c 'nowhere/theme.ps1' | Should -Not -Exist
+        Read-Lf (Join-Path $c 'nowhere/theme.zsh') | Should -Be 'my own colors'
+        $out = $r.Output -join "`n"
+        $out | Should -Match ([regex]::Escape("removed the old theme's color_theme in $(Join-Path $c 'btop/btop.conf')"))
+        @($r.Output | Where-Object { $_ -like '==> removed*' }) | Should -HaveCount 8
+    }
+    It 'a second run changes nothing' {
+        $sb = New-BootstrapSandbox
+        $null = New-Leftovers $sb
+        (Invoke-ThemeCleanup $sb).ExitCode | Should -Be 0
+        $snap = { Get-ChildItem $sb.Home -Recurse -File | Where-Object FullName -notmatch '[\\/]Microsoft[\\/]PowerShell[\\/]' | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" } }
+        $before = & $snap
+        $r = Invoke-ThemeCleanup $sb
+        $r.ExitCode | Should -Be 0
+        $r.Output | Should -BeNullOrEmpty
+        & $snap | Should -Be $before
     }
 }
 

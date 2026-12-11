@@ -9,9 +9,8 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] Open a new shell. No errors, no warnings, at most the one "run bootstrap" hint (and none if everything is installed).
 - [ ] Prompt is the segmented Starship prompt, with icons rendering (font set in the terminal). Switching the terminal between a dark and a light color scheme recolors the prompt and the command line.
 - [ ] `~/.config/nowhere/local.ps1` or `local.zsh` exists, owner-only, and was not overwritten by the second bootstrap.
-- [ ] No `~/.config/nowhere/theme.ps1` or `theme.zsh` exists after bootstrap. Writing one that sets a single color (``Set-PSReadLineOption -Colors @{ Comment = "`e[33m" }``, or `ZSH_HIGHLIGHT_STYLES[comment]=fg=yellow`) and opening a new shell changes that color and nothing else; deleting it brings the old color back.
 - [ ] `git config core.hooksPath` prints `.githooks`. Staging a fake secret and committing is blocked by gitleaks.
-- [ ] Core commands exist: `reload`, `editp`, `aliases`, `update`, `theme`, `goto`, `mkcd`, `gcl`, `workon`, `..` to `.....`. With eza: `ll`, `la`, `lt`. With git: `gst`, `gco`, `glog`.
+- [ ] Core commands exist: `reload`, `editp`, `aliases`, `update`, `goto`, `mkcd`, `gcl`, `workon`, `..` to `.....`. With eza: `ll`, `la`, `lt`. With git: `gst`, `gco`, `glog`.
 - [ ] `echo $EDITOR` (`$env:EDITOR`) matches the role: `code --wait` on a DevBox, `nano` on a User machine or a Server.
 - [ ] Keybindings: Up/Down search history by prefix, Ctrl+R opens fzf history, Tab shows menu completion, autosuggestions appear in grey.
 - [ ] `z <dir>` (zoxide) jumps after visiting a directory twice.
@@ -19,17 +18,10 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `uv --version` works.
 - [ ] A local override value takes effect (for example `NowhereEditor='vim'` then `reload`).
 
-## Theme script (every role)
+## Old theme cleanup (a machine where `theme <name>` was run)
 
-- [ ] `theme` opens the fzf picker with color swatches in the preview; without fzf on PATH, a numbered menu.
-- [ ] `theme`, then scroll quickly through the picker and pick `inglenook-night`: it applies (no "missing from their source").
-- [ ] `theme catppuccin-mocha` then a new shell: the prompt, command line, `ll`, `bat`, `rg`, `less` (a man page), `hexyl` and `fzf` (Ctrl+T) all take the theme, as do `git diff`, `git log --oneline --decorate`, `gh repo view` (its README), tab completion's descriptions (carapace) and, on a devbox, `docker build` output; the last line of the output links the terminal port. Setting the terminal to the same theme makes the prompt's segments match it.
-- [ ] fzf starts with the theme's options on this machine's fzf (Ubuntu 24.04 ships fzf 0.44 from apt, and Catppuccin's `selected-bg` and Tokyo Night's `:regular` may be newer than that: fzf refuses an option it does not know).
-- [ ] btop shows the theme. On Windows, btop4win's `btop.conf` and `themes\nowhere.theme` are next to its binary (check where winget put it); `theme default` restores the old `color_theme`.
-- [ ] `theme --editors tokyo-night`: nvim opens in Tokyo Night and nano's title and status bars change; `init.lua` and the rest of `.nanorc` are untouched. `theme --no-editors` undoes both.
-- [ ] `theme inglenook-night` downloads Inglenook's tarball (large) and applies its ports; `theme nord` applies Nord with the fallback for most tools.
-- [ ] Offline (network off), `theme nord` fails with "download failed ... nothing changed", and the shell looks the same after a new shell.
-- [ ] `theme default` and a new shell: the default colors are back, and `~/.config/nowhere/theme` and the theme file are gone.
+- [ ] Bootstrap (or `update`) names each thing it removes: `~/.config/nowhere/theme/`, the marked theme file, and where they were there btop's `nowhere.theme` (with `color_theme` back to its old value), carapace's `styles.json`, k9s's `skins/nowhere.yaml`, nvim's `plugin/nowhere-theme.lua` and the nano theme block. A new shell, btop, nvim and nano show their default colors; a second run prints nothing.
+- [ ] On a Linux Server that is only updated, not re-bootstrapped, the banner is in `config.toml`'s colors after that `update`.
 
 ## Windows DevBox
 
@@ -54,7 +46,6 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] On Server 2022 or older: bootstrap warned about winget, listed the tools to install by hand, and still finished uv, `server-motd`, stub and override.
 - [ ] `server-motd` is on PATH at the pinned version (`uv tool list`). `%ProgramData%\server-motd\config.toml` exists, owner-only.
 - [ ] The MOTD banner prints on login in an interactive session, and not in the output of a non-interactive SSH command (`ssh host Get-Date`).
-- [ ] After `theme <name>`, a new login shows the banner in the theme's colors; after `theme default`, in `config.toml`'s colors again.
 - [ ] Over SSH (OpenSSH with PowerShell as DefaultShell) the same banner and prompt appear.
 - [ ] `update` runs Windows Update, winget (if present) and the pins (server-motd at its pin) only; `update -WSL` and `-DiskCleanup` are opt-in.
 - [ ] `server-motd install-profile` was not run, and the profile contains exactly one MOTD hook (no double banner).
@@ -84,7 +75,6 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `/etc/update-motd.d/50-server-motd` exists, root-owned, mode 755, and runs the binary by absolute path. The binary is `/usr/local/bin/server-motd` and is root-owned (not under a user's home); the hook exits silently if it is removed.
 - [ ] A fresh SSH login (PAM session) shows the MOTD exactly once. The ZSH profile prints no second banner.
 - [ ] Non-interactive SSH commands (`ssh host true`) print nothing extra.
-- [ ] After `theme <name>` as the bootstrapping user, a fresh login shows the banner in the theme's colors (statuses still green, yellow, red); after `theme default`, in `config.toml`'s colors again.
 - [ ] Debian 13+, Ubuntu 24.04+ or Linux Mint 22+: the apt installs succeeded, and starship, carapace, gitleaks, eza, hexyl and bandwhich are in `~/.local/bin` from the pinned releases (`eza --version` 0.23.5, `hexyl --version` 0.17.0). A new shell prints no "run bootstrap" hint.
 - [ ] `update` runs apt, the pins (release binaries, server-motd, plugins) and `uv self update`.
 
@@ -94,7 +84,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `man ls` is colored by bat (Linux, with `col` installed).
 - [ ] Ctrl+t previews files with bat and Alt+c previews directories with eza, in zsh and in PowerShell (PSFzf); Ctrl+r searches history in both.
 - [ ] `git config --get init.defaultBranch` is `main`, and a value you set lower in `~/.gitconfig` wins over Nowhere's.
-- [ ] nano opens with line numbers and the scroll bar, and with no "Mistakes in .nanorc" line; with `theme <name> --editors` it also takes the theme's colors.
+- [ ] nano opens with line numbers and the scroll bar, and with no "Mistakes in .nanorc" line.
 - [ ] nvim opens with relative numbers; space is the leader key; a yank flashes.
 - [ ] Linux: `screen` shows the green status bar; Ctrl+b `|` and Ctrl+b `-` split and open a shell, Ctrl+b `h`/`j`/`k`/`l` move between panes.
 - [ ] btop refreshes twice a second.

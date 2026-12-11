@@ -50,13 +50,7 @@ scenario_server_motd_hook() {
     assert_line "$(cat "$hook")" "[ -x '$BS_UVTOOL_BIN/server-motd' ] || exit 0"
     assert_match "$(cat "$hook")" '^PATH='   # update-motd.d runs with a bare environment
     assert_eq "$("$hook")" 'server-motd motd' 'hook output'
-    # the bootstrapping user's theme colors, passed only when the file exists
-    local colors=$BS_HOME/.config/nowhere/theme/server-motd.toml
-    assert_line "$(cat "$hook")" "[ -f '$colors' ] && exec '$BS_UVTOOL_BIN/server-motd' --colors '$colors'"
-    mkdir -p "$(dirname "$colors")"; printf '[colors]\nok = "#00aa00"\n' > "$colors"
-    assert_eq "$("$hook")" "server-motd motd --colors $colors" 'hook output with theme colors'
-    rm -f "$colors"
-    assert_eq "$("$hook")" 'server-motd motd' 'hook output after the theme colors went'
+    assert_no_match "$(cat "$hook")" '--colors'   # Nowhere does no theming (ADR 0019)
     local before; before=$(cat "$hook")
     run_bootstrap server; assert_eq "$BS_CODE" 0 "second run failed: $BS_OUT"
     assert_eq "$(cat "$hook")" "$before" 'hook changed on rerun'

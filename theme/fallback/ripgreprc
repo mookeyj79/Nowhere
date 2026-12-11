@@ -1,9 +1,0 @@
---colors=path:none
---colors=line:none
---colors=column:none
---colors=match:none
---colors=path:fg:{{c5.rgb}}
---colors=line:fg:{{c2.rgb}}
---colors=column:fg:{{c2.rgb}}
---colors=match:fg:{{c1.rgb}}
---colors=match:style:bold

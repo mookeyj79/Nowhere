@@ -1,6 +1,6 @@
 # Scenarios for the tool settings bootstrap wires in (bootstrap/lib/configs.sh; same format as ../scenarios.txt).
 cfg-write|both|Bootstrap.Tests: tool settings / wires every tool on a fresh home|git include at the top of ~/.gitconfig, nano block, nvim stub, btop at 500 ms; screen stub on Linux
-cfg-keep|both|Bootstrap.Tests: tool settings / keeps what is already there|the user's gitconfig and nanorc lines and the theme's nano block stay; a user's init.lua is left alone with a note; btop's own interval stays, its default becomes 500
+cfg-keep|both|Bootstrap.Tests: tool settings / keeps what is already there|the user's gitconfig and nanorc lines and another marked nano block stay; a user's init.lua is left alone with a note; btop's own interval stays, its default becomes 500
 cfg-rerun|both|Bootstrap.Tests: tool settings / a second run changes nothing|every file is byte-for-byte the same and nothing is reported
 cfg-code-ext|both|Bootstrap.Tests: tool settings / installs missing VS Code extensions on a devbox only|only extensions not yet installed, and only this platform's; none on a server
 cfg-code-settings|both|Bootstrap.Tests: tool settings / adds the VS Code settings that are missing, on a devbox only|each key of shared/config/vscode-settings.json added while missing; a value set by hand stays; a file with comments is left alone with the keys to add
@@ -13,3 +13,5 @@ font-install|both|Bootstrap.Tests: font / installs the pinned font for the user,
 font-badsum|both|Bootstrap.Tests: font / refuses a download that does not match its checksum|a mismatched zip installs nothing and fails
 font-skip|both|Bootstrap.Tests: font / skips a server|nothing is downloaded on a server (on Linux, nor without a desktop)
 font-terminals|both|Bootstrap.Tests: font / sets it in the terminals still on their default font|the terminal takes the font (VS Code's come from cfg-code-settings); one chosen by hand keeps it
+theme-cleanup|both|Bootstrap.Tests: old theme cleanup / removes only what the theme script wrote|btop's color_theme back to the recorded line and its nowhere.theme gone; carapace styles, the k9s skin, the nvim plugin file, the nano block, theme/ and a marked theme file removed; the owner's files kept; each removal named
+theme-cleanup-rerun|both|Bootstrap.Tests: old theme cleanup / a second run changes nothing|nothing left to remove: no output and no file changed

@@ -1,7 +1,7 @@
 # =============================================================================
 #  starship.toml
 #  Colors are the terminal's sixteen, by name, so the prompt follows the
-#  terminal's theme. Text on a colored segment is black.
+#  terminal's color scheme. Text on a colored segment is black.
 #  Docs: https://starship.rs/config/
 # =============================================================================
 

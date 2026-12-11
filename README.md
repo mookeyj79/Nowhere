@@ -12,7 +12,7 @@ My personal shell environment: one setup that feels the same on every machine I 
 - [Layout](#layout)
 - [Tool settings](#tool-settings)
 - [Stub and local override](#stub-and-local-override)
-- [Colors and themes](#colors-and-themes)
+- [Colors](#colors)
 - [Servers and the MOTD](#servers-and-the-motd)
 - [`update`](#update)
 - [Tests](#tests)
@@ -25,7 +25,7 @@ The same commands in both shells, on every role:
 
 - **Prompt and tools:** a Starship prompt, zoxide, fzf, eza, bat, ripgrep, fd, less, hexyl, btop, nvim, nano, dos2unix, carapace completions, and syntax highlighting with autosuggestions.
 - **Monitoring:** duf (disk space, in the terminal's colors) and gdu (disk usage), and on Linux s-tui (CPU clocks, temperatures, power and a stress test), bandwhich (bandwidth per process and connection, without sudo) and, on a machine with a GPU, nvtop (GPU load, memory and processes; NVIDIA, AMD and Intel).
-- **Profile commands:** `reload`, `editp` (open the clone in `EDITOR`), `aliases [pattern]`, `update` and `theme` (see [Colors and themes](#colors-and-themes)).
+- **Profile commands:** `reload`, `editp` (open the clone in `EDITOR`), `aliases [pattern]` and `update`.
 - **Navigation:** `goto <bookmark>` (`goto` alone lists them; add your own in the local override), `mkcd <dir>`, and `..` up to `.....`.
 - **Helpers:** `gcl` (git clone and cd), a curl-backed `wget` where the real one is missing, and git and eza aliases such as `gst`, `gco`, `glog`, `ll`, `la` and `lt`, each only when its tool is installed.
 - **Python virtualenvs (uv-backed):** `mkvirtualenv`, `workon`, `lsvirtualenv`, `rmvirtualenv`, `cdvirtualenv`, `seedvenv`, `pipinstall` and `activate` for project-local `.venv` folders.
@@ -74,15 +74,7 @@ bash bootstrap/bootstrap.sh devbox            # or: user, server
 
 Bootstrap installs tools from `shared/tools.json` (winget on Windows, apt plus checksum-pinned release binaries on Linux: starship, carapace, gitleaks, eza, hexyl and bandwhich, and on a devbox helm, k9s, tofu, sops and age (with age-keygen); core always, dev tools on a devbox). bandwhich gets the capabilities it needs to see traffic with `sudo setcap`, again whenever a new pin or `update` replaces the binary, so it runs without sudo. nvtop is installed only when the machine has an NVIDIA, AMD or Intel GPU. A Linux DevBox or Server also gets the distro's own Python packages (`python3`, `python3-pip`, `python3-setuptools`, `python3-wheel`, and on a DevBox `python3-dev`) for system scripts and Ansible; `python3` in your shell is still uv's. On a Linux DevBox, kubectl, docker, gh, PowerShell 7 (`pwsh`; Microsoft publishes none for Ubuntu on arm64, so it is skipped there) and (on a machine with a desktop) code come from their vendors' apt repositories (Kubernetes, Docker, GitHub, Microsoft), which bootstrap adds under `/etc/apt/sources.list.d/nowhere-<tool>.sources` with a checksum-pinned signing key, so `update` keeps them current. If the distro's own package of the tool is already installed (`kubernetes-client`, `docker.io`, `docker-cli`), bootstrap keeps it and says so; remove it and re-run bootstrap to switch. If you already added one of those repositories yourself, bootstrap uses yours. apt installs run without prompts: VS Code's question about adding Microsoft's repository is answered no, since bootstrap has already added it. It installs `uv` with Astral's official installer if absent, then uv's Python 3.14 as the default `python` and `python3` (`~/.local/bin`; `update` keeps it on the newest patch), installs pinned PowerShell modules or ZSH plugins, writes the **stub** and the tool settings (see [Tool settings](#tool-settings)), seeds the **local override**, points `core.hooksPath` at `.githooks` (the gitleaks pre-commit hook; skipped in a copied folder, which has no `.git`), and on a server installs `server-motd`. The header of each bootstrap script lists its exact steps. Open a new shell afterwards.
 
-To check the install, open a new shell and list the themes. Every name from `shared/themes.json` prints, and none is marked `*` until you apply one:
-
-```sh
-theme --list
-#   inglenook-day
-#   inglenook-night
-#   catppuccin-latte
-#   ...
-```
+To check the install, open a new shell: the Starship prompt appears and no hint to run bootstrap is printed.
 
 Bootstrap stops at the first install that fails; `update` reports each failure and carries on.
 
@@ -94,10 +86,9 @@ Windows Server 2022 and older have no winget: bootstrap warns, skips only the co
 
 | Path | Contents |
 | --- | --- |
-| `shared/` | Shell-neutral files: `config/` (settings for the tools Nowhere installs; see [Tool settings](#tool-settings)), `starship.toml` (the prompt, in the terminal's own colors), `tools.json` (tool manifest, `uvTools` pins), `themes.json` (the themes and their pinned sources), `core-tools.txt` (the tools whose absence gives the bootstrap hint), `server-motd/config.toml.example` |
+| `shared/` | Shell-neutral files: `config/` (settings for the tools Nowhere installs; see [Tool settings](#tool-settings)), `starship.toml` (the prompt, in the terminal's own colors), `tools.json` (tool manifest, `uvTools` pins), `core-tools.txt` (the tools whose absence gives the bootstrap hint), `server-motd/config.toml.example` |
 | `powershell/` | `profile.ps1` entry point, `core/` and `dev/` each with `conf.d/` (numbered files, merged in one filename order), `core/bin/` (`Update-System.ps1`, on PATH), `core/lib/` (`UpdateSystem.ps1`, the testable part of `update`; `StoreUpdate.ps1`, the Store agent call, run in Windows PowerShell), `modules.json` (pinned modules), `powershell.config.json`, `local.ps1.example` |
 | `zsh/` | The same shape: `profile.zsh`, `core/` and `dev/` with `conf.d/`, `core/bin/` (`update`), `plugins.json` (plugins pinned by SHA, no plugin manager), `local.zsh.example` |
-| `theme/` | The theme script, `theme.sh` (zsh) and `theme.ps1` (PowerShell), and `fallback/`, Nowhere's own template per tool |
 | `install.sh`, `install.ps1` | The fresh-machine one-liners: git (and PowerShell 7) via apt or winget, the clone, then bootstrap |
 | `bootstrap/` | `bootstrap.ps1` (Windows), `bootstrap.sh` (Linux), and `lib/` with the install plan and pins for each OS |
 | `tests/` | Sandboxed suites for both shells, the shared parity list and the shared syntax colors (see [Tests](#tests)) |
@@ -105,7 +96,7 @@ Windows Server 2022 and older have no winget: bootstrap warns, skips only the co
 | `scripts/` | Wayfinder helpers for the issue map: `add-blocker.sh`, `frontier.sh`, `map-append.sh`, `resolve.sh` |
 | `.githooks/`, `.github/` | gitleaks pre-commit hook; CI (gitleaks, shellcheck, Pester, zsh harness) |
 
-conf.d numbering (same on both shells): `00` environment, `05` tool settings, `10` line editor, `20` completions, `30` aliases (one-liners only), `35` helpers (logic), `40` profile commands (`reload`, `editp`, `update`, `aliases`, `theme`), `41` goto, `42` venv helpers, `50` init (zoxide, Starship), `60` MOTD (PowerShell server only), `90` syntax highlighting (ZSH). Dev layer files use the `01`, `31` and `36` slots, plus `43` (Ansible via WSL) on PowerShell.
+conf.d numbering (same on both shells): `00` environment, `05` tool settings, `10` line editor, `20` completions, `30` aliases (one-liners only), `35` helpers (logic), `40` profile commands (`reload`, `editp`, `update`, `aliases`), `41` goto, `42` venv helpers, `50` init (zoxide, Starship), `60` MOTD (PowerShell server only), `90` syntax highlighting (ZSH). Dev layer files use the `01`, `31` and `36` slots, plus `43` (Ansible via WSL) on PowerShell.
 
 ## Tool settings
 
@@ -136,53 +127,13 @@ Both shells also get: history with timestamps, `#` comments at the prompt, Home/
 - **Stub**: a few lines at `$PROFILE` (PowerShell) or `~/.zshrc` (ZSH) that set `NOWHERE_ROLE` (`devbox`, `user` or `server`) and source the profile from the clone. Bootstrap writes it and backs up a different existing one.
 - **Local override**: `~/.config/nowhere/local.ps1` or `local.zsh`, outside the repo and never committed, sourced before any conf.d file. It holds machine-specific values: `NOWHERE_HOME`, the editor, `goto` bookmarks, the WSL distro, tokens. Every key is optional and read with a default. Bootstrap seeds it from `local.ps1.example` / `local.zsh.example` with owner-only permissions and never overwrites it.
 
-## Colors and themes
+## Colors
 
-With no theme applied, Nowhere has the **default colors**: every color it sets, in the Starship prompt, PSReadLine and zsh-syntax-highlighting, is one of the terminal's sixteen, by name, so the shell takes on whatever scheme the terminal has. Switch the terminal between a dark and a light scheme and the prompt and command line follow. Where both shells color the same kind of token they use the same color; `tests/syntax-colors.txt` records the mapping and both suites check it. (zsh-syntax-highlighting colors a variable only inside double quotes; PSReadLine colors every `$var`.)
+Every color Nowhere sets, in the Starship prompt, PSReadLine and zsh-syntax-highlighting, is one of the terminal's sixteen, by name, so the shell takes on whatever scheme the terminal has. Switch the terminal between a dark and a light scheme and the prompt and command line follow. Where both shells color the same kind of token they use the same color; `tests/syntax-colors.txt` records the mapping and both suites check it. (zsh-syntax-highlighting colors a variable only inside double quotes; PSReadLine colors every `$var`.) bat uses its `ansi` theme and duf runs as `duf --theme ansi` in both shells, so they draw in the terminal's colors too, as s-tui, bandwhich and nvtop always do; gdu keeps its own colors, set only in your own `~/.gdu.yaml`.
 
-To color the tools Nowhere installs with a theme, run the theme script, `theme` in both shells:
+Nowhere does no theming ([ADR 0019](docs/adr/0019-nowhere-does-no-theming.md)). To give the terminal or a tool a color scheme, follow that theme's own install guide.
 
-| Command | Does |
-| --- | --- |
-| `theme` | Pick a theme in fzf, with the theme's sixteen colors and background as swatches in the preview and the applied one marked `*`. Without fzf, a numbered menu. |
-| `theme <name>` | Apply a theme. |
-| `theme --list` | List the themes, the applied one marked `*`. |
-| `theme default` | Go back to the default colors: remove everything the script wrote. |
-| `--editors`, `--no-editors` | Theme nvim and nano too, or stop. Remembered until `--no-editors` or `default`. |
-| `--force` | Replace a theme file the script did not write, after backing it up as `theme.zsh.bak` or `theme.ps1.bak`. Without it the script refuses. |
-
-Themes: `inglenook-day`, `inglenook-night`, `catppuccin-latte`, `catppuccin-frappe`, `catppuccin-macchiato`, `catppuccin-mocha`, `nord`, `tokyo-night`, `tokyo-night-storm`, `tokyo-night-moon` and `tokyo-night-day`. Open a new shell or run `reload` afterwards. The script never touches the terminal, so its last line links the theme's terminal port; set the terminal to the same theme by hand.
-
-Each tool takes the theme's own port where the theme has one, and otherwise Nowhere's fallback for that tool (`theme/fallback/`), filled from the theme's published terminal colors: no color is picked by hand, except that Starship's segment text is black or white, whichever reads better on each segment (ADR 0006). A tool's bundled copy of a theme (bat's, btop's, Starship's presets) is never used. Starship, PSReadLine, the zsh plugins and zsh's completion list always take the fallback: Starship keeps its layout and gains a palette of the theme's colors, and both shells keep coloring each token kind with the slot `tests/syntax-colors.txt` names.
-
-| Tool | How the theme reaches it |
-| --- | --- |
-| Starship | a copy of `shared/starship.toml` with a palette, through `STARSHIP_CONFIG` |
-| PSReadLine, zsh-syntax-highlighting, zsh-autosuggestions | `Set-PSReadLineOption -Colors`, `ZSH_HIGHLIGHT_STYLES`, `ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE` |
-| fzf | `FZF_DEFAULT_OPTS` (the port's `--color` options) |
-| bat | `BAT_THEME` and `BAT_CACHE_PATH`, a cache built with `bat cache --build` in the theme directory |
-| eza | `EZA_CONFIG_DIR` (a `theme.yml`) |
-| ripgrep | `RIPGREP_CONFIG_PATH` (the `--colors` lines) |
-| less | the port's `--use-color` options added to `LESS`, else `LESS_TERMCAP_*` |
-| hexyl | `HEXYL_COLOR_*` |
-| git | `theme/gitconfig`, read through the `[include]` in `shared/config/gitconfig`; your own `[color]` settings in `~/.gitconfig` still win |
-| gh | `GLAMOUR_STYLE` (the Markdown style of its pager) |
-| Docker | `BUILDKIT_COLORS` (the progress output of `docker build`) |
-| carapace | its `styles.json` (`~/.config/carapace`, `%APPDATA%\carapace` on Windows), only while it has none of its own; removed by `default` |
-| k9s (DevBox) | a skin, `nowhere.yaml` in its `skins` directory (`~/.config/k9s`, `%LOCALAPPDATA%\k9s` on Windows, or `K9S_CONFIG_DIR`), picked by `K9S_SKIN`; `config.yaml` is untouched. Removed by `default`; a `nowhere.yaml` you wrote is left alone. |
-| zsh's completion list | `zstyle ':completion:*' list-colors` |
-| server-motd | `theme/server-motd.toml`, a `[colors]` table the login banner's hook passes with `--colors`; `config.toml` is untouched. Written on every role, used where the MOTD runs (see [Servers and the MOTD](#servers-and-the-motd)). |
-| btop | `nowhere.theme` in btop's themes directory and `color_theme` in `btop.conf` (`~/.config/btop` on Linux; next to the btop4win binary on Windows). The old value is restored by `default`, and a `btop.conf` the script created is removed. |
-| nvim (`--editors`) | the script's own `plugin/nowhere-theme.lua` (`%LOCALAPPDATA%\nvim` on Windows); `init.lua` is untouched |
-| nano (`--editors`) | the color lines inside a `# >>> nowhere theme >>>` block in `~/.nanorc`, replaced each run; nothing outside the block is touched. (nano reads interface colors only from a nanorc, never from an included file.) |
-
-The terminal, `LS_COLORS` (eza would lay it over its own theme), screen (it takes only the terminal's color names) and VS Code (its themes are extensions) are out of scope (ADR 0013), as are the monitoring tools (ADR 0015): s-tui, bandwhich and nvtop draw only in the terminal's colors, and duf runs as `duf --theme ansi` in both shells so it does too; gdu keeps its own colors, set only in your own `~/.gdu.yaml`.
-
-Where the colors come from: `shared/themes.json` pins each theme's sources by repo, full commit SHA and the sha256 of its codeload tarball. The script downloads them into a temporary directory that is always deleted, builds the theme in a staging directory, and swaps it in only when every download verified, so a failed or offline run changes nothing. Nothing upstream is committed here. Inglenook's ports come from its built `Ports/<app>/dist/day|night` at a pinned commit, like any other upstream; its tarball is large (about 180 MB), so the first Inglenook run takes a while. A new theme is one entry in the manifest.
-
-An applied theme lives in `~/.config/nowhere/theme/` plus the **theme file**, `~/.config/nowhere/theme.ps1` or `theme.zsh`, next to the local override. Its first line names the theme (`# nowhere-theme: <name>`). The profile sources it after the last conf.d file, so its values win; a missing file is silent. Switching themes removes the previous theme's files. Bootstrap, `update` and the Ansible role never run the script, and an `update` that bumps a pin in `shared/themes.json` changes nothing on a machine until `theme <name>` runs again.
-
-A theme file you write by hand still works the same way; the script leaves it alone unless you pass `--force`.
+Nowhere used to ship a theme script (`theme <name>`). On a machine where it applied a theme, the next bootstrap or `update` removes what it wrote, and only that, naming each thing it removes: `~/.config/nowhere/theme/`, the theme file `~/.config/nowhere/theme.zsh` or `theme.ps1` when its first line is `# nowhere-theme: <name>`, `nowhere.theme` in btop's themes folder with `color_theme` in `btop.conf` put back as it was, the carapace `styles.json` and k9s `skins/nowhere.yaml` it created, nvim's `plugin/nowhere-theme.lua`, and the `# >>> nowhere theme >>>` block in `~/.nanorc`. The profile no longer loads a theme file; one you wrote yourself is left where it is.
 
 Machines bootstrapped while Nowhere still shipped Catppuccin colors keep the old `catppuccin-zsh-syntax-highlighting` clone under `~/.local/share/nowhere/plugins`. Nothing loads it any more; delete it by hand if you like.
 
@@ -192,8 +143,6 @@ Servers show `server-motd`, installed from a pinned commit of its repo with `uv 
 
 - Windows Server: the PowerShell profile (`60-motd.ps1`) runs it on the `server` role, in interactive login sessions only: `ssh host cmd` (`pwsh -c`), Ansible (`-NonInteractive -EncodedCommand`), `-File` scripts and redirected output never get the banner in their output. Config at `%ProgramData%\server-motd\config.toml`.
 - Linux Server: bootstrap writes `/etc/update-motd.d/50-server-motd`, which runs the binary by absolute path. Config at `/etc/server-motd/config.toml`. The ZSH profile never calls it. `server-motd` is installed system-wide with sudo (`UV_TOOL_DIR=/opt/nowhere/uv-tools`, binary in `/usr/local/bin`, both root-owned). If the binary is missing, the hook exits quietly and the login goes on.
-
-The banner follows the theme. `theme <name>` writes `~/.config/nowhere/theme/server-motd.toml`, a `[colors]` table (the theme's own server-motd port, else Nowhere's fallback from its terminal colors), and both hooks pass it with `--colors` when it exists, laid over `config.toml`'s own `[colors]` key by key; `theme default` removes it and the banner goes back to `config.toml`'s colors. On Windows the hook reads the logged-in user's file. On Linux the hook runs as root with no user, so bootstrap writes the bootstrapping user's path into it, and every login sees that user's theme: a Server has one admin. Root only reads that file as data, never runs it ([ADR 0018](docs/adr/0018-the-theme-colors-the-server-motd-banner.md)).
 
 Both configs are seeded from `shared/server-motd/config.toml.example`, mode owner-only, never overwritten. The seed is upstream's example config: the modules that work on every Server (IPs, uptime, CPU, memory, disks, logins, processes) are on, and `load` (Linux only), `updates` (Ubuntu only) and the service modules (Tautulli, qBittorrent, SABnzbd, rTorrent, Sonarr, Radarr, Lidarr) are there commented out. Uncomment what the Server runs, then check it with `server-motd --config <path> check --no-probe`. The keys are documented in Server-MOTD's [configuration reference](https://github.com/mookeyj79/Server-MOTD/blob/master/docs/configuration.md). On Windows, a per-user `%APPDATA%\server-motd\config.toml` takes precedence over the seeded one. DevBoxes and User machines never show the MOTD.
 
@@ -205,15 +154,13 @@ The one maintenance name on every role. On Windows it runs `Update-System`, whic
 
 ## Tests
 
-- `tests/zsh/run.sh`: real `zsh` against a throwaway HOME with a fake apt. Pinned downloads come from a local mirror: `NOWHERE_DOWNLOAD_MIRROR=<dir>` makes every checksum-pinned download read `<dir>/<sha256>` instead of the network, still verified (both bootstraps, pins, the font and the theme script). A fake curl serves only the uv installer, which has no pin. Needs `zsh` and `jq`. Run `bash tests/zsh/run.sh [scenario-id ...]`.
+- `tests/zsh/run.sh`: real `zsh` against a throwaway HOME with a fake apt. Pinned downloads come from a local mirror: `NOWHERE_DOWNLOAD_MIRROR=<dir>` makes every checksum-pinned download read `<dir>/<sha256>` instead of the network, still verified (both bootstraps, pins and the font). A fake curl serves only the uv installer, which has no pin. Needs `zsh` and `jq`. Run `bash tests/zsh/run.sh [scenario-id ...]`.
 - `tests/powershell/`: Pester 5.5+ against a real `pwsh` in a throwaway HOME. Run `Invoke-Pester tests/powershell` (slow, several minutes). Pester result files (`testResults.xml`) are git-ignored.
 - `tests/scenarios.txt` (and `tests/zsh/scenarios-*.txt`) lists the scenario ids and their pwsh counterparts. Before running anything, the zsh harness checks that every line is a well-formed record, no id appears twice, and the index and the `scenario_*` functions match in both directions (`tests/zsh/index.sh`). `Parity.Tests.ps1` checks the same records and that every counterpart it names exists.
-- `tests/parity.txt` is the one list **both** suites read (`Parity.Tests.ps1` and `scenarios-parity.sh`): core command names, tool guards, role gating, `EDITOR` defaults, the local override, the theme file, and missing-tool silence must be identical in pwsh and zsh. Each row picks a role, the tools on PATH (or `core` for a complete install) and a local override (or theme file), then checks a command, a variable or the hint count. Add a line there to extend the parity contract.
+- `tests/parity.txt` is the one list **both** suites read (`Parity.Tests.ps1` and `scenarios-parity.sh`): core command names, tool guards, role gating, `EDITOR` defaults, the local override, and missing-tool silence must be identical in pwsh and zsh. Each row picks a role, the tools on PATH (or `core` for a complete install) and a local override, then checks a command, a variable or the hint count. Add a line there to extend the parity contract.
 - `tests/syntax-colors.txt` is the other file both suites read: the color name of each token both shells color (command, string, comment, keyword, variable, error, ghost text), checked against PSReadLine (`Contract.Tests.ps1`) and `ZSH_HIGHLIGHT_STYLES` (`scenarios-line-editor.sh`).
-- The theme script's suites (`tests/zsh/scenarios-theme.sh` and `tests/powershell/Theme.Tests.ps1`, indexed in `tests/zsh/scenarios-theme.txt`) run offline against the small fixture ports in `tests/fixtures/themes/`, packed into tarballs and reached through `NOWHERE_THEME_BASE_URL` and `NOWHERE_THEME_MANIFEST`, two variables only the tests set.
 - `tests/uvtools-smoke.sh`: installs every `uvTools` pin in the install plan with the real `uv` (network), runs its `--help`, validates the seeded `server-motd` config with that pin's `check --no-probe`, and checks that pins recognises it at its pin from the real `uv tool list` output (and does not mistake another pin for it). Both sandboxes fake `uv`, so this is the only check of that listing format. Needs `uv`, `jq` and `bash` (and `pwsh` on Windows). Run `sh tests/uvtools-smoke.sh`.
-- `tests/starship-contrast.sh`: applies every theme in `shared/themes.json` with the real theme script (network) and checks the WCAG contrast of the prompt's segment text against each fill: at least 4.5 in every theme. Needs `jq`, `curl` and `bash`. Run `sh tests/starship-contrast.sh`.
-- CI (`.github/workflows/gitleaks.yml`) runs gitleaks, shellcheck, Pester on Windows, the zsh harness on Ubuntu, the Starship contrast check on Ubuntu, and the uvTools smoke test on both.
+- CI (`.github/workflows/gitleaks.yml`) runs gitleaks, shellcheck, Pester on Windows, the zsh harness on Ubuntu, and the uvTools smoke test on both.
 
 The sandboxes cannot show that a real machine feels right; use [`docs/real-machine-checklist.md`](docs/real-machine-checklist.md) after bootstrapping each role.
 

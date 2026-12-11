@@ -1,5 +1,7 @@
 # The theme colors the server-motd banner
 
+Superseded by [ADR 0019](0019-nowhere-does-no-theming.md): the theme script is gone.
+
 Extends [ADR 0013](0013-the-theme-script-colors-every-tool-with-colors.md); qualifies [ADR 0001](0001-linux-server-motd-root-owned.md).
 
 server-motd gained a `[colors]` table and a `--colors FILE` option that lays another file's `[colors]` over the config's, key by key (Server-MOTD#53). The banner is one more tool with colors, so the theme script colors it the way ADR 0013 colors the rest: the theme's own `server-motd` port in `shared/themes.json` where it has one (a TOML file with a `[colors]` table), else Nowhere's fallback, `theme/fallback/server-motd.toml`, filled from the terminal colors. Statuses keep their meaning: `ok` is the green slot, `warn` yellow, `crit` and `unavailable` red.

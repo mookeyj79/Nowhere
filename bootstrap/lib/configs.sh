@@ -12,7 +12,7 @@
 #    nano    a '# >>> nowhere config >>>' block at the top of ~/.nanorc with
 #            shared/config/nanorc and the syntax files that exist; replaced
 #            each run (nano reads options only from the nanorc itself, never
-#            from an included file). The theme script's own block is separate.
+#            from an included file)
 #    nvim    ~/.config/nvim/init.lua, a stub that runs shared/config/nvim.lua,
 #            only when there is no init.lua or init.vim
 #    screen  ~/.screenrc, a stub that sources shared/config/screenrc, only when

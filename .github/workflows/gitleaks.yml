@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck -x install.sh scripts/*.sh .githooks/pre-commit bootstrap/bootstrap.sh bootstrap/lib/*.sh zsh/core/bin/update theme/theme.sh tests/zsh/*.sh tests/uvtools-smoke.sh tests/starship-contrast.sh
+      - run: shellcheck -x install.sh scripts/*.sh .githooks/pre-commit bootstrap/bootstrap.sh bootstrap/lib/*.sh zsh/core/bin/update tests/zsh/*.sh tests/uvtools-smoke.sh
   uvtools-smoke:
     # The sandbox suites fake uv; this installs the real uvTools pins on both OSes.
     strategy:
@@ -33,13 +33,6 @@ jobs:
       - name: Install and run every uvTools pin with the real uv
         shell: bash
         run: sh tests/uvtools-smoke.sh
-  starship-contrast:
-    # Applies every theme from its pinned sources and checks the prompt's segment text.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Measure Starship segment text under every theme
-        run: sh tests/starship-contrast.sh
   pester:
     runs-on: windows-latest
     steps:

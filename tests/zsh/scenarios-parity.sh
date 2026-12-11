@@ -31,13 +31,6 @@ scenario_parity() {
         case "$ovr" in
             -) ;;
             empty) SESSION_LOCAL='' ;;
-            theme:*)
-                SESSION_THEME_FILE=''
-                pairs=${ovr#theme:}
-                while IFS= read -r pair; do
-                    [ -n "$pair" ] && SESSION_THEME_FILE+="export ${pair%%=*}='${pair#*=}'"$'\n'
-                done <<< "${pairs//;/$'\n'}"
-                ;;
             *)
                 SESSION_LOCAL=''
                 while IFS= read -r pair; do

@@ -1,5 +1,7 @@
 # The theme script colors every tool that has colors
 
+Superseded by [ADR 0019](0019-nowhere-does-no-theming.md): the theme script is gone.
+
 Extends [ADR 0005](0005-the-theme-script-applies-themes-on-request.md).
 
 ADR 0005 limited the theme script to the shell, the prompt and the tools around them, and left git, gh and `LS_COLORS` out. A themed shell then printed git's diffs, gh's Markdown and Docker's build steps in the terminal's own colors, which only match when the terminal is set to the same theme. The script now colors every tool Nowhere installs that has colors to set, the same way as the rest: the theme's own port where it has one (Inglenook has all four), else Nowhere's fallback filled from the theme's terminal colors.

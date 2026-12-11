@@ -1,6 +1,6 @@
 # =============================================================================
 #  40-profile.zsh
-#  Profile management: reload, edit, update, show aliases, theme.
+#  Profile management: reload, edit, update, show aliases.
 # =============================================================================
 
 reload() {
@@ -32,7 +32,3 @@ nowhere_run_script() {
 
 #  update is the script in core/bin (shared name with PowerShell's `update`).
 update() { nowhere_run_script update $NowhereProfileDir/core/bin/update "$@" }
-
-#  theme is the theme script in the clone (shared name with PowerShell's
-#  `theme`). It runs only when called: bootstrap and update never do.
-theme() { nowhere_run_script theme $NowhereRepoDir/theme/theme.sh "$@" }
