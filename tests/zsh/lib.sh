@@ -137,6 +137,9 @@ echo "apt-get $*" >> "$FAKE_BIN/apt.log"
 exit 0
 EOF
     printf '#!/bin/sh\nexec "$@"\n' > "$BS_BIN/sudo"
+    # Fake debconf-set-selections: debconf.txt holds every preseeded answer.
+    printf '#!/bin/sh\ncat >> "$FAKE_BIN/debconf.txt"\n' > "$BS_BIN/debconf-set-selections"
+    chmod +x "$BS_BIN/debconf-set-selections"
     # Fake code: a host VS Code must never install extensions from a test.
     printf '#!/bin/sh\necho "code $*" >> "$FAKE_BIN/code.log"\n' > "$BS_BIN/code"
     # Fake gsettings and xfconf-query: a host desktop's terminal settings are

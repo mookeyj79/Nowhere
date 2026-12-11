@@ -28,7 +28,8 @@ plan_fixture() {
     { "name": "capped",  "layer": "core", "packages": {},
       "release": { "version": "0.1.0", "url": "https://x/capped-{arch}.tar.gz", "caps": "cap_net_raw+ep",
                    "sha256": { "x64": "eee" } } },
-    { "name": "gputool", "layer": "core", "gpu": true, "packages": { "apt": "gpu-tool" } }
+    { "name": "gputool", "layer": "core", "gpu": true, "packages": { "apt": "gpu-tool" } },
+    { "name": "notuser", "layer": "core", "roles": ["devbox", "server"], "packages": { "apt": "not-user" } }
   ],
   "python": "3.12",
   "uvTools": [
@@ -52,6 +53,10 @@ scenario_plan_layers() {
     out=$(plan devbox --arch x64 --tools "$d/tools.json" --plugins "$d/plugins.json")
     assert_line "$out" "$(printf 'apt\tapt-dev')"
     assert_eq "$(count_matching "$out" '^release	fancy')" 1 'dev release missing on a devbox'
+    # roles narrows a tool to those roles
+    assert_line "$out" "$(printf 'apt\tnot-user')"
+    assert_line "$(plan server --arch x64 --tools "$d/tools.json" --plugins "$d/plugins.json")" "$(printf 'apt\tnot-user')"
+    assert_no_line "$(plan user --arch x64 --tools "$d/tools.json" --plugins "$d/plugins.json")" "$(printf 'apt\tnot-user')"
 }
 scenario_plan_release() {
     local d out; d=$(plan_fixture)
@@ -112,7 +117,7 @@ scenario_plan_distro() {
     assert_eq "$(distro_of 'ID=fedora\nVERSION_ID=41\n')" '- -' 'Fedora'
     # kubectl's repository is one flat suite, the same on every distro
     assert_line "$(NOWHERE_OS_RELEASE=$d/os-release plan devbox --distro ubuntu --codename noble)" \
-        "$(printf 'aptrepo\tkubectl\tkubectl\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key\t%s\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/\t/\t-\tkubernetes-client' \
+        "$(printf 'aptrepo\tkubectl\tkubectl\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key\t%s\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/\t/\t-\tkubernetes-client\t-' \
             "$(jq -r '.tools[] | select(.name == "kubectl") | .aptRepo.signer.sha256' "$REPO_ROOT/shared/tools.json")")"
 }
 scenario_plan_noarch() {
@@ -134,6 +139,9 @@ scenario_plan_python() {
 
 scenario_plan_gui() {
     assert_match "$(NOWHERE_GUI=1 plan devbox --distro debian --codename trixie)" $'^aptrepo\tcode\t'
+    # code's own repository question is answered no: Nowhere has added the repository
+    assert_eq "$(NOWHERE_GUI=1 plan devbox --distro debian --codename trixie | awk -F'\t' '$2 == "code" { print $10 }')" \
+        'code code/add-microsoft-repo boolean false'
     local out; out=$(NOWHERE_GUI=0 plan devbox --distro debian --codename trixie)
     ! grep -q $'\tcode\t' <<< "$out" || fail "code planned without a desktop"
     assert_match "$out" $'^aptrepo\tgh\t'

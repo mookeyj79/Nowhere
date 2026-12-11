@@ -81,6 +81,8 @@ scenario_dev_boot_repos() {
     assert_line "$src" 'Suites: /'; assert_no_line "$src" 'Components: -'
     [ -f "$d/keyrings/nowhere-gh.gpg" ] || fail "gh's binary key should be a .gpg keyring"
     [ -f "$d/keyrings/nowhere-code.asc" ] || fail "code's armored key should be a .asc keyring"
+    # code's question about adding Microsoft's repository is answered before it installs
+    assert_line "$(cat "$BS_BIN/debconf.txt")" 'code code/add-microsoft-repo boolean false'
     # apt-get update runs after the repositories are added, before their packages
     assert_eq "$(grep -B1 -xF 'apt-get install -y kubectl' "$BS_BIN/apt.log" | head -n 1)" 'apt-get update' \
         'kubectl installed without an apt-get update after its repository'

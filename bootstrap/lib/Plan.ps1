@@ -25,7 +25,7 @@ function Get-NowherePlan {
     )
     $manifest = Get-Content -LiteralPath $ToolsPath -Raw | ConvertFrom-Json
     $layers = if ($Role -eq 'devbox') { 'core', 'dev' } else { 'core' }
-    foreach ($t in @($manifest.tools | Where-Object { $_.layer -in $layers })) {
+    foreach ($t in @($manifest.tools | Where-Object { $_.layer -in $layers -and (-not $_.PSObject.Properties['roles'] -or $Role -in $_.roles) })) {
         if ($t.packages.winget) { [pscustomobject]@{ Kind = 'winget'; Name = $t.name; Id = $t.packages.winget } }
         if ($t.installer) { [pscustomobject]@{ Kind = 'installer'; Name = $t.name; Installer = $t.installer } }
     }
