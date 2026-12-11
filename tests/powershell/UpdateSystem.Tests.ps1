@@ -105,6 +105,8 @@ Describe 'Invoke-NowhereToolsUpdate' {
         New-Item -ItemType Directory -Path (Join-Path $script:Fx 'shared'), (Join-Path $script:Fx 'powershell'), (Join-Path $script:Fx 'bootstrap') -Force | Out-Null
         Copy-Item (Join-Path $script:RepoRoot 'bootstrap/lib') (Join-Path $script:Fx 'bootstrap/lib') -Recurse
         Copy-Item (Join-Path $script:RepoRoot 'shared/tools.json') (Join-Path $script:Fx 'shared/tools.json')
+        # The real cleanup would read this machine's home; this one records that it ran.
+        Set-Content (Join-Path $script:Fx 'bootstrap/lib/ThemeCleanup.ps1') ('Set-Content "{0}" ran' -f (Join-Path $script:Fx 'cleanup.ran'))
         Set-Content (Join-Path $script:Fx 'powershell/modules.json') '{"modules":[]}'
         $script:UvDir = Join-Path $script:Fx 'uvbin'
         New-Item -ItemType Directory -Path $script:UvDir | Out-Null
@@ -126,6 +128,10 @@ Describe 'Invoke-NowhereToolsUpdate' {
         $log | Should -Match 'self update'
         $src = ((Get-Content (Join-Path $script:RepoRoot 'shared/tools.json') -Raw | ConvertFrom-Json).uvTools | Where-Object name -eq 'server-motd').source
         $log | Should -Match ('tool install "?server-motd @ ' + [regex]::Escape($src))
+    }
+    It 'removes what the old theme script left, after the pins' {
+        Invoke-NowhereToolsUpdate -Role server -RepoRoot $script:Fx 6> $null | Should -BeTrue
+        Join-Path $script:Fx 'cleanup.ran' | Should -Exist
     }
     It 'a devbox gets no server-only uv tools' {
         Invoke-NowhereToolsUpdate -Role devbox -RepoRoot $script:Fx 6> $null
@@ -188,6 +194,7 @@ Describe 'Invoke-NowhereUpdate' {
         New-Item -ItemType Directory -Path (Join-Path $script:Fx 'bootstrap/lib'), (Join-Path $script:Fx 'uvbin') -Force | Out-Null
         $script:Pins = Join-Path $script:Fx 'bootstrap/lib/Sync-Pins.ps1'
         Set-Content $script:Pins 'param($Role, $RepoRoot) exit 0'
+        Set-Content (Join-Path $script:Fx 'bootstrap/lib/ThemeCleanup.ps1') ''
         $script:Mods = Join-Path $script:Fx 'update.d'
         New-Item -ItemType Directory -Path $script:Mods | Out-Null
         Set-Content (Join-Path $script:Mods 'Alpha.ps1') 'exit 0'

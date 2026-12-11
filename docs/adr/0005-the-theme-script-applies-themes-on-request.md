@@ -1,5 +1,7 @@
 # The theme script applies themes on request
 
+Superseded by [ADR 0019](0019-nowhere-does-no-theming.md): the theme script is gone.
+
 Supersedes [ADR 0002](0002-nowhere-does-not-apply-themes.md).
 
 Nowhere now ships a theme script, `theme/theme.ps1` and `theme/theme.sh`, separate from bootstrap. Bootstrap still gives the default colors (every color one of the terminal's sixteen, by name), and bootstrap, `update` and the Ansible role still never run the script, ask about a theme or take a theme flag. The user runs `theme` for an fzf picker, `theme <name>` to apply a theme, `theme --list`, or `theme default` to go back. It applies a theme only to the tools Nowhere installs: Starship, PSReadLine, the zsh plugins, fzf, bat, eza, less, ripgrep, hexyl and btop, and nvim and nano only with `--editors`. It never touches the terminal, so the script ends with a link to the theme's own terminal port.

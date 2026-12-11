@@ -79,10 +79,9 @@ Set-PSReadLineKeyHandler -Key '"', "'" -BriefDescription SmartInsertQuote `
 
 # --- Syntax colors: the terminal's sixteen ------------------------------------
 #  SGR codes for the terminal's own palette (30-37 normal, 90-97 bright), so the
-#  command line follows the terminal's theme. 39 is the terminal's foreground;
-#  7 (reverse video) marks the selection. The tokens zsh also colors take the
-#  same color there (tests/syntax-colors.txt). A theme file
-#  (~/.config/nowhere/theme.ps1) loads after this one and can change any of them.
+#  command line follows the terminal's color scheme. 39 is the terminal's
+#  foreground; 7 (reverse video) marks the selection. The tokens zsh also
+#  colors take the same color there (tests/syntax-colors.txt).
 Set-PSReadLineOption -Colors @{
     Command            = "`e[34m"   # blue
     Comment            = "`e[90m"   # bright black

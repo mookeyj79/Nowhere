@@ -108,15 +108,6 @@ Describe 'profile: server-motd at login' {
         $r.Errors | Should -BeNullOrEmpty
         ($r.Output -join "`n") | Should -Match 'server-motd'
     }
-    It 'passes the theme''s colors with --colors only when the theme wrote them' {
-        $r = Invoke-NowhereSession -Role server -Tools 'server-motd' -Probe $script:AsInteractive
-        ($r.Output -join "`n") | Should -Not -Match '--colors'
-        $make = "`$c = Join-Path `$HOME '.config/nowhere/theme/server-motd.toml'; `$null = New-Item -ItemType Directory -Force (Split-Path `$c); Set-Content `$c '[colors]'; `"colors=`$c`"; "
-        $r = Invoke-NowhereSession -Role server -Tools 'server-motd' -Probe ($make + $script:AsInteractive)
-        $r.Errors | Should -BeNullOrEmpty
-        $c = ($r.Output | Where-Object { $_ -like 'colors=*' }) -replace '^colors=', ''
-        $r.Output | Should -Contain "server-motd --colors $c"
-    }
     It 'server does not run it in a command session (ssh host cmd, Ansible, scripts)' {
         $r = Invoke-NowhereSession -Role server -Tools 'server-motd'
         $r.Errors | Should -BeNullOrEmpty

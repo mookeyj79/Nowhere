@@ -18,33 +18,15 @@ scenario_local_nowhere_home() {
     assert_line "$OUT" "home=$REPO_ROOT"
 }
 
-# --- profile: theme file -----------------------------------------------------------
-# A complete install with silent shims, so that a clean start prints nothing.
-theme_silent_shim() { printf "#!/bin/sh\n" > "$1"; }
-scenario_theme_file_sourced() {
-    reset_session; SESSION_TOOLS=$CORE_TOOLS; SESSION_PLUGINS=$ALL_PLUGINS; SESSION_SHIM=theme_silent_shim
-    SESSION_THEME_FILE='echo "theme ran"'
-    session devbox
-    assert_empty "$ERR"
-    assert_eq "$OUT" 'theme ran' 'theme file output'
-}
-scenario_theme_file_last() {
-    reset_session; SESSION_TOOLS=$CORE_TOOLS; SESSION_PLUGINS=$ALL_PLUGINS; SESSION_SHIM=theme_silent_shim
-    SESSION_THEME_FILE='ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE=fg=red
-ZSH_HIGHLIGHT_STYLES[comment]=fg=yellow'
-    session devbox 'echo "ghost=$ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE"; echo "comment=$ZSH_HIGHLIGHT_STYLES[comment]"
-        echo "string=$ZSH_HIGHLIGHT_STYLES[single-quoted-argument]"'
-    assert_empty "$ERR"
-    assert_line "$OUT" 'ghost=fg=red'
-    assert_line "$OUT" 'comment=fg=yellow'
-    assert_line "$OUT" 'string=fg=green'   # untouched: still the conf.d style
-}
-scenario_theme_file_absent() {
-    reset_session; SESSION_TOOLS=$CORE_TOOLS; SESSION_PLUGINS=$ALL_PLUGINS; SESSION_SHIM=theme_silent_shim
+# --- profile: clean start ---------------------------------------------------------
+# A complete install with silent shims prints nothing at startup.
+silent_shim() { printf "#!/bin/sh\n" > "$1"; }
+scenario_clean_start() {
+    reset_session; SESSION_TOOLS=$CORE_TOOLS; SESSION_PLUGINS=$ALL_PLUGINS; SESSION_SHIM=silent_shim
     session devbox
     assert_eq "$CODE" 0 'exit code'
     assert_empty "$ERR"
-    assert_empty "$OUT" 'no theme file prints nothing'
+    assert_empty "$OUT" 'a clean start printed something'
 }
 
 # --- profile: plugin directory convention ----------------------------------------

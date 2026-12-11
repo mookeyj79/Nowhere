@@ -1,5 +1,7 @@
 # Bootstrap installs the monitoring tools
 
+Amended by [ADR 0019](0019-nowhere-does-no-theming.md): there is no theme script any more, so "Settings and colors" below only records why duf runs as `duf --theme ansi`, which stays.
+
 btop was the only monitoring tool Nowhere installed. The rest (disk space, disk usage, CPU clocks and temperatures, bandwidth per process, GPU load) came from a private setup script on one Linux Mint machine, so a server or a fresh DevBox had none of them. Bootstrap now installs five more, all in the core layer, since a server needs them as much as a DevBox does:
 
 | Tool | Linux | Windows |

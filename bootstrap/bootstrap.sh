@@ -22,12 +22,12 @@
 #       server, server-motd as a system-wide uv tool; zsh plugins at their
 #       pinned SHAs
 #    4. server only: server-motd config seeded (no overwrite, 600) and the
-#       root-owned update-motd.d hook, which passes this user's theme colors
-#       (~/.config/nowhere/theme/server-motd.toml) with --colors when they exist
-#    5. ~/.zshrc stub (a different existing stub is backed up), then the tool
-#       settings (lib/configs.sh: git include, a block in ~/.nanorc, nvim and
-#       screen stubs, btop's update interval, VS Code extensions on a devbox),
-#       and on a devbox or user machine with a desktop the pinned Nerd Font,
+#       root-owned update-motd.d hook
+#    5. ~/.zshrc stub (a different existing stub is backed up), then what the
+#       old theme script left behind removed (lib/theme-cleanup.sh), then the
+#       tool settings (lib/configs.sh: git include, a block in ~/.nanorc,
+#       nvim and screen stubs, btop's update interval, VS Code extensions on a
+#       devbox), and on a devbox or user machine with a desktop the pinned Nerd Font,
 #       set in the terminals still on their default font (lib/font.sh)
 #    6. local override seeded from local.zsh.example if missing, mode 600
 #    7. git core.hooksPath = .githooks in this clone; skipped when the folder was
@@ -199,13 +199,7 @@ if grep -qx server-motd <<< "$(planned uvtool)"; then
     # update-motd.d runs with a bare environment (no ~/.local/bin on PATH, no
     # HOME), so the hook calls the binary by absolute path. It exits quietly if
     # the binary is gone, so a broken install can never break a login.
-    # The banner follows the bootstrapping user's theme: the hook passes their
-    # theme/server-motd.toml with --colors when it exists. Root only reads it
-    # as data: server-motd parses it as TOML and takes #rrggbb values (ADR 0018).
-    MOTD_COLORS=$CONFIG_DIR/theme/server-motd.toml
-    case "$MOTD_COLORS" in *"'"*) die "home path must not contain a single quote" ;; esac
-    printf '#!/bin/sh\nPATH=/usr/local/bin:/usr/bin:/bin\n[ -x '"'%s'"' ] || exit 0\n[ -f '"'%s'"' ] && exec '"'%s'"' --colors '"'%s'"'\nexec '"'%s'"'\n' \
-        "$MOTD_BIN" "$MOTD_COLORS" "$MOTD_BIN" "$MOTD_COLORS" "$MOTD_BIN" > "$TMP/50-server-motd"
+    printf '#!/bin/sh\nPATH=/usr/local/bin:/usr/bin:/bin\n[ -x '"'%s'"' ] || exit 0\nexec '"'%s'"'\n' "$MOTD_BIN" "$MOTD_BIN" > "$TMP/50-server-motd"
     if ! $SUDO cmp -s "$TMP/50-server-motd" "$MOTD_DIR/50-server-motd"; then
         $SUDO install -D -m 755 "$TMP/50-server-motd" "$MOTD_DIR/50-server-motd"
         step "wrote $MOTD_DIR/50-server-motd"
@@ -229,6 +223,7 @@ if [ ! -e "$ZSHRC" ] || [ "$CURRENT" != "$STUB" ]; then
 fi
 
 # --- 5b. Tool settings ---------------------------------------------------------
+bash "$LIB/theme-cleanup.sh" || die "could not remove what the old theme script left"
 bash "$LIB/configs.sh" "$ROLE" "$REPO_ROOT" || die "could not write the tool settings"
 bash "$LIB/font.sh" "$ROLE" "$REPO_ROOT" || die "could not install the font"
 

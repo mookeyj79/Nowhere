@@ -49,28 +49,8 @@ One file in `~/.config/nowhere/update.d/` that keeps one of a machine's own tool
 _Avoid_: update hook, plugin, extra
 
 **Default colors**:
-How Nowhere looks with no theme applied: every color is one of the terminal's sixteen, by name, so the shell follows whatever scheme the terminal has. What bootstrap gives and what the theme script returns to.
-_Avoid_: no theme, stock colors, base theme
-
-**Theme**:
-A named color scheme in exactly one variant, such as `catppuccin-mocha`, `tokyo-night-storm` or `inglenook-night`, that the theme script can apply to the tools Nowhere installs. Light and dark versions are separate themes.
-_Avoid_: flavour, colorscheme, variant
-
-**Theme script**:
-The per-OS script, separate from bootstrap, that applies a theme or returns to the default colors. Only the user runs it; bootstrap and `update` never do.
-_Avoid_: theme installer, theme picker
-
-**Port**:
-A theme project's own files for one tool, such as Catppuccin's fzf colors, fetched by the theme script at a pinned commit when a theme is applied. Never kept in the repo.
-_Avoid_: upstream theme, official theme
-
-**Fallback**:
-Nowhere's own template for one tool, filled from a theme's published palette, used when that theme has no port for the tool.
-_Avoid_: generated theme, custom port
-
-**Theme file**:
-The optional per-machine file, kept outside the repo next to the local override, that sets the shell's colors for an applied theme. Sourced after every conf.d file, so its values win. Written by the theme script and removed when it returns to the default colors; bootstrap and `update` never create one.
-_Avoid_: theme, color config
+Nowhere's only colors: every color it sets is one of the terminal's sixteen, by name, so the shell follows whatever scheme the terminal has. Nowhere applies no theme (ADR 0019).
+_Avoid_: stock colors, base theme
 
 **Stub**:
 The few-line file at a shell's own startup path (`$PROFILE`, `~/.zshrc`) that sources the profile from the repo clone.
@@ -81,7 +61,7 @@ The numbered directory of small profile files (`core/conf.d`, `dev/conf.d`) that
 _Avoid_: profile.d, includes
 
 **Parity list**:
-`tests/parity.txt`, the single list of core command names and key behaviours (tool guards, role gating, `EDITOR` defaults, the local override, the theme file, missing-tool silence) that both the Pester and zsh suites read, so every role is checked against one definition of "feels the same".
+`tests/parity.txt`, the single list of core command names and key behaviours (tool guards, role gating, `EDITOR` defaults, the local override, missing-tool silence) that both the Pester and zsh suites read, so every role is checked against one definition of "feels the same".
 _Avoid_: scenario copy, mirror tests
 
 **Server MOTD**:
@@ -95,4 +75,3 @@ _Avoid_: banner script, motd profile
 - The **install plan** is read from the **manifests** for a **role**; **pins** apply it, from bootstrap and from `update`.
 - `update` runs the machine's **update modules** after the **pins**.
 - The **parity list** is how the shells are proven to agree on **core**.
-- The **theme script** applies one **theme** at a time by writing the **theme file** from each tool's **port**, or its **fallback** where there is no port; with none applied, a machine has the **default colors**.

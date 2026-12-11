@@ -30,7 +30,3 @@
 	ui = auto
 [help]
 	autoCorrect = prompt
-# The theme script's colors (theme/theme.sh, theme/theme.ps1), when a theme is
-# applied. git skips an include whose file does not exist.
-[include]
-	path = ~/.config/nowhere/theme/gitconfig

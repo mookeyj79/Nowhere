@@ -1,5 +1,7 @@
 # Nowhere configures the tools it installs
 
+Amended by [ADR 0019](0019-nowhere-does-no-theming.md): there is no theme script or theme any more, so the lines below about a theme winning over these settings no longer apply. The rest stands.
+
 Until now Nowhere installed its tools and set up only the shell, the prompt and their environment. Every tool ran on its upstream defaults unless its owner configured it by hand on each machine. Nowhere now ships settings for the tools it installs, in `shared/config/`, and points each tool at them in the least intrusive way that tool allows:
 
 1. **A variable the profile sets** (`conf.d/05-tools`), naming a file in the clone: `BAT_CONFIG_PATH`, `RIPGREP_CONFIG_PATH`, the fzf variables, `LESS`, `LESSOPEN` and `MANPAGER`. A pull changes these at the next shell, and nothing outside the clone is written.

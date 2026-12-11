@@ -1,6 +1,6 @@
 # =============================================================================
 #  40-profile.ps1
-#  Profile management: reload, edit, update, show aliases, theme.
+#  Profile management: reload, edit, update, show aliases.
 # =============================================================================
 
 # =============================================================================
@@ -41,13 +41,3 @@ function Update-System {
     & (Join-Path $global:NowhereProfileDir 'core/bin/Update-System.ps1') @args
 }
 Set-Alias -Name update -Value Update-System
-
-# The theme script in the clone (shared name with zsh's `theme`). It runs only
-# when called: bootstrap and update never do.
-function Set-NowhereTheme {
-    $themeScript = Join-Path $global:NowhereRepoDir 'theme/theme.ps1'
-    if (-not (Test-Path -LiteralPath $themeScript)) { Write-Error "theme: $themeScript not found"; return }
-    & $themeScript @args
-}
-Set-Alias -Name theme -Value Set-NowhereTheme
-

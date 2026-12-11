@@ -13,7 +13,8 @@
 #    4. pins (bootstrap/lib/pins.sh, the same module bootstrap uses): release
 #       binaries (bandwhich with its capabilities), uv tools (the login banner
 #       on a server) and zsh plugins moved to their pins, installed if missing;
-#       never floats past a pin
+#       never floats past a pin. Then what the old theme script left behind is
+#       removed (bootstrap/lib/theme-cleanup.sh, as bootstrap does; ADR 0019)
 #    5. uv self update, then uv python upgrade (skipped when uv is not on PATH)
 #    6. update modules: each executable in ~/.config/nowhere/update.d, one
 #       line per module (see update_modules below)
@@ -71,6 +72,7 @@ update_snap() {
 update_pins() {
     step "pinned tools and plugins ($ROLE)"
     bash "$REPO_ROOT/bootstrap/lib/pins.sh" "$ROLE" || warn "some pins could not be brought into place"
+    bash "$REPO_ROOT/bootstrap/lib/theme-cleanup.sh" || warn "could not remove what the old theme script left"
 }
 
 # --- 3. uv --------------------------------------------------------------------------

@@ -2,10 +2,9 @@
 #  05-tools.zsh
 #  Settings for the tools Nowhere installs, through each tool's own variables.
 #  The config files live in the clone (shared/config/), so a pull updates
-#  them. The theme file loads last and adds to or replaces these: its BAT_THEME
-#  beats the ansi theme in bat.conf, and its ripgreprc repeats
-#  shared/config/ripgreprc before the colors. Bootstrap wires the tools that
-#  have no variable (git, nano, nvim, screen, btop).
+#  them. Colors stay the terminal's sixteen (bat.conf picks bat's ansi
+#  theme). Bootstrap wires the tools that have no variable
+#  (git, nano, nvim, screen, btop).
 #  Mirrors powershell/core/conf.d/05-tools.ps1.
 # =============================================================================
 

@@ -44,7 +44,8 @@
 #    Invoke-NowhereToolsUpdate -Role -RepoRoot
 #      the Tools step: uv self update and uv python upgrade, then the pins
 #      (Invoke-NowhereSyncPins runs bootstrap/lib/Sync-Pins.ps1; its exit 1
-#      fails the step).
+#      fails the step), then bootstrap/lib/ThemeCleanup.ps1, which removes what
+#      the old theme script left behind (ADR 0019).
 #
 #    Invoke-NowhereUpdateModules -Dir
 #      the Modules step's runner: each .ps1 in ~/.config/nowhere/update.d, in name
@@ -139,6 +140,9 @@ function Invoke-NowhereToolsUpdate {
         Write-Host 'uv not found, skipping uv self update (run bootstrap)'
     }
     if (-not (Invoke-NowhereSyncPins -Role $Role -RepoRoot $RepoRoot)) { $ok = $false }
+    # What the old theme script left behind, removed as bootstrap does (ADR 0019).
+    try { & (Join-Path $RepoRoot 'bootstrap/lib/ThemeCleanup.ps1') | Out-Host }
+    catch { Write-Warning "could not remove what the old theme script left: $_"; $ok = $false }
     $ok
 }
 

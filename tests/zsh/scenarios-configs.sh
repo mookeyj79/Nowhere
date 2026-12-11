@@ -36,7 +36,7 @@ scenario_cfg_write() {
 scenario_cfg_keep() {
     cfg_sandbox
     printf '[user]\n\tname = Me\n' > "$BS_HOME/.gitconfig"
-    printf 'set nowrap\n# >>> nowhere theme >>>\nset titlecolor red\n# <<< nowhere theme <<<\n' > "$BS_HOME/.nanorc"
+    printf 'set nowrap\n# >>> mine >>>\nset titlecolor red\n# <<< mine <<<\n' > "$BS_HOME/.nanorc"
     mkdir -p "$BS_HOME/.config/nvim" "$BS_HOME/.config/btop"
     echo 'vim.o.number = false' > "$BS_HOME/.config/nvim/init.lua"
     echo 'my screen' > "$BS_HOME/.screenrc"
@@ -46,7 +46,7 @@ scenario_cfg_keep() {
     local nano; nano=$(cat "$BS_HOME/.nanorc")
     assert_line "$nano" 'set linenumbers'
     assert_eq "$(sed -n '/<<< nowhere config <<</,$p' "$BS_HOME/.nanorc" | tail -n +2)" \
-        "$(printf 'set nowrap\n# >>> nowhere theme >>>\nset titlecolor red\n# <<< nowhere theme <<<')"
+        "$(printf 'set nowrap\n# >>> mine >>>\nset titlecolor red\n# <<< mine <<<')"
     assert_eq "$(cat "$BS_HOME/.config/nvim/init.lua")" 'vim.o.number = false'
     assert_match "$BS_OUT" 'init.lua is yours, so it was left alone'
     assert_eq "$(cat "$BS_HOME/.screenrc")" 'my screen'
@@ -217,4 +217,51 @@ scenario_font_terminals() {
     font_run; assert_eq "$BS_CODE" 0 "font.sh failed: $BS_OUT"
     assert_no_line "$(bs_log gsettings.log)" "gsettings set $schema use-system-font false"
     ! grep -q -- ' -s ' <<< "$(bs_log xfconf.log)" || fail 'xfconf font changed'
+}
+
+# --- the old theme script's leftovers (bootstrap/lib/theme-cleanup.sh) -------------
+# theme_leftovers: a home where a theme was applied with --editors and never
+# taken off, beside files of the owner's own that must stay.
+theme_leftovers() {
+    local c=$BS_HOME/.config
+    mkdir -p "$c/nowhere/theme" "$c/btop/themes" "$c/carapace" "$c/k9s/skins" "$c/nvim/plugin"
+    printf 'theme=nord\neditors=1\nbtop=color_theme = "Default"\ncarapace=created\n' > "$c/nowhere/theme/state"
+    printf '# nowhere-theme: nord\nexport BAT_THEME=nord\n' > "$c/nowhere/theme.zsh"
+    echo 'my own colors' > "$c/nowhere/theme.ps1"
+    echo 'theme[main_bg]="#000000"' > "$c/btop/themes/nowhere.theme"
+    echo 'mine' > "$c/btop/themes/mine.theme"
+    printf 'color_theme = "nowhere"\nupdate_ms = 500\n' > "$c/btop/btop.conf"
+    echo '{}' > "$c/carapace/styles.json"
+    printf '# nowhere-theme: nord\nk9s:\n' > "$c/k9s/skins/nowhere.yaml"
+    echo 'k9s:' > "$c/k9s/skins/mine.yaml"
+    printf -- '-- nowhere-theme: nord\nvim.cmd.colorscheme("nord")\n' > "$c/nvim/plugin/nowhere-theme.lua"
+    printf 'set nowrap\n# >>> nowhere theme >>>\nset titlecolor red\n# <<< nowhere theme <<<\n' > "$BS_HOME/.nanorc"
+}
+cleanup_run() { bs_run bootstrap/lib/theme-cleanup.sh; assert_eq "$BS_CODE" 0 "theme-cleanup.sh failed: $BS_OUT"; }
+
+scenario_theme_cleanup() {
+    new_bootstrap_sandbox; theme_leftovers; cleanup_run
+    local c=$BS_HOME/.config
+    assert_eq "$(cat "$c/btop/btop.conf")" "$(printf 'color_theme = "Default"\nupdate_ms = 500')"
+    [ ! -e "$c/btop/themes/nowhere.theme" ] || fail 'btop theme left'
+    assert_file "$c/btop/themes/mine.theme"
+    [ ! -e "$c/carapace" ] || fail 'carapace styles left'
+    [ ! -e "$c/k9s/skins/nowhere.yaml" ] || fail 'k9s skin left'
+    assert_file "$c/k9s/skins/mine.yaml"
+    [ ! -e "$c/nvim/plugin/nowhere-theme.lua" ] || fail 'nvim plugin file left'
+    assert_eq "$(cat "$BS_HOME/.nanorc")" 'set nowrap'
+    [ ! -e "$c/nowhere/theme" ] || fail 'theme directory left'
+    [ ! -e "$c/nowhere/theme.zsh" ] || fail 'marked theme file left'
+    assert_eq "$(cat "$c/nowhere/theme.ps1")" 'my own colors'
+    assert_match "$BS_OUT" "removed the old theme's color_theme in $c/btop/btop.conf"
+    assert_match "$BS_OUT" "removed the old theme's file \\($c/nowhere/theme.zsh\\)"
+    assert_eq "$(grep -c '^==> removed' <<< "$BS_OUT")" 8 "one line per removal: $BS_OUT"
+}
+
+scenario_theme_cleanup_rerun() {
+    new_bootstrap_sandbox; theme_leftovers; cleanup_run
+    local before; before=$(cd "$BS_HOME" && find . -type f -exec sha256sum {} + | sort)
+    cleanup_run
+    assert_empty "$BS_OUT" 'a second run reported something'
+    assert_eq "$(cd "$BS_HOME" && find . -type f -exec sha256sum {} + | sort)" "$before" 'files changed'
 }
