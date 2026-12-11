@@ -7,10 +7,12 @@
 #
 #    0. prerequisites (jq, curl, ca-certificates, unzip) via apt
 #    1. apt packages from the install plan (lib/plan.sh: shared/tools.json,
-#       core always, dev on devbox; nvtop only with a GPU; libcap2-bin for
+#       core always, dev on devbox; the distro's python3, pip, setuptools and
+#       wheel on a devbox or server; nvtop only with a GPU; libcap2-bin for
 #       setcap), then the tools that come from a vendor's
 #       apt repository (kubectl, docker, gh, and code on a desktop), each repository added
-#       with its sha256-pinned signing key
+#       with its sha256-pinned signing key and its package's debconf questions
+#       answered first; apt-get runs non-interactive, so no package asks
 #    2. uv via Astral's official installer, only when not on PATH
 #    3. pins (lib/pins.sh --strict): pinned release binaries (starship,
 #       carapace, gitleaks, eza, hexyl, bandwhich, and on a devbox helm, k9s,
@@ -64,6 +66,9 @@ export PATH="$BIN_DIR:$PATH"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
+# apt-get never asks: a package's maintainer scripts take their debconf
+# defaults or the answers preseeded below (debconf). An interactive dialog
+# from a script run under sudo can leave the terminal unable to take input.
 APT_UPDATED=""
 apt_ensure() {
     local pkg
@@ -75,7 +80,7 @@ apt_ensure() {
             APT_UPDATED=1
         fi
         step "installing $pkg"
-        $SUDO apt-get install -y "$pkg" || die "apt-get failed to install $pkg"
+        $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "$pkg" || die "apt-get failed to install $pkg"
     done
 }
 
@@ -123,7 +128,7 @@ write_sources() {
         echo "Signed-By: $keyring"
     } > "$1"
 }
-while IFS=$'\t' read -r _ tool pkg key_url key_sha uris suites comps replaces; do
+while IFS=$'\t' read -r _ tool pkg key_url key_sha uris suites comps replaces debconf; do
     src=$APT_DIR/sources.list.d/nowhere-$tool.sources
     # Installed already: bring the sources file Nowhere wrote for it up to date
     # (an older bootstrap's lacks Architectures) with the keyring it names, and
@@ -160,6 +165,11 @@ while IFS=$'\t' read -r _ tool pkg key_url key_sha uris suites comps replaces; d
             step "added the $tool apt repository ($src)"
             APT_UPDATED=""
         fi
+    fi
+    # The answers the package's maintainer scripts would ask for (debconf):
+    # code would ask whether to add Microsoft's repository, already added here.
+    if [ "$debconf" != - ] && ! dpkg -s "$pkg" > /dev/null 2>&1; then
+        tr ';' '\n' <<< "$debconf" | $SUDO debconf-set-selections || die "$tool: debconf-set-selections failed"
     fi
     apt_ensure "$pkg"
 done < <(awk -F'\t' '$1 == "aptrepo"' <<< "$PLAN")

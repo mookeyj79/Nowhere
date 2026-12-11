@@ -22,6 +22,7 @@ BeforeAll {
     { "name": "corewg", "layer": "core", "packages": { "winget": "W.Core", "apt": "core" } },
     { "name": "devwg",  "layer": "dev",  "packages": { "winget": "W.Dev" } },
     { "name": "aptonly", "layer": "core", "packages": { "apt": "aptonly" } },
+    { "name": "notuser", "layer": "core", "roles": ["devbox", "server"], "packages": { "winget": "W.NotUser" } },
     { "name": "uv",     "layer": "core", "installer": "astral", "packages": {} }
   ],
   "python": "3.12",
@@ -60,8 +61,12 @@ Describe 'Get-NowherePlan' {
     It 'layers: core everywhere, dev on a devbox only' {
         $server = Get-NowherePlan -Role server -RepoRoot $script:Fx
         $devbox = Get-NowherePlan -Role devbox -RepoRoot $script:Fx
-        ($server | Where-Object Kind -eq 'winget').Id | Should -Be @('W.Core')
-        ($devbox | Where-Object Kind -eq 'winget').Id | Should -Be @('W.Core', 'W.Dev')
+        ($server | Where-Object Kind -eq 'winget').Id | Should -Be @('W.Core', 'W.NotUser')
+        ($devbox | Where-Object Kind -eq 'winget').Id | Should -Be @('W.Core', 'W.Dev', 'W.NotUser')
+    }
+    It 'roles narrows a tool to those roles' {
+        $user = Get-NowherePlan -Role user -RepoRoot $script:Fx
+        ($user | Where-Object Kind -eq 'winget').Id | Should -Be @('W.Core')
     }
     It 'plans the uv installer and skips tools with no winget package' {
         $plan = Get-NowherePlan -Role server -RepoRoot $script:Fx

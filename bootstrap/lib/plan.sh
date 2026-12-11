@@ -9,7 +9,7 @@
 #  harness fakes read this instead of interpreting the manifests themselves.
 #
 #    apt       <package>
-#    aptrepo   <tool> <package> <key-url> <key-sha256> <uris> <suites> <components> <replaces>
+#    aptrepo   <tool> <package> <key-url> <key-sha256> <uris> <suites> <components> <replaces> <debconf>
 #    installer <tool> <installer>                 (uv: astral)
 #    release   <tool> <version> <url> <sha256> <archive> <member> <versionArgs> <caps>
 #    python    <minor version>                    (uv's default python, every role)
@@ -21,7 +21,8 @@
 #  (file capabilities for setcap, bandwhich's) is '-' when there are none. No
 #  field is ever empty, so a tab IFS reads every line field for field.
 #
-#  A tool with "gui": true (VS Code) is left out unless the machine has a
+#  A tool with "roles" is planned only for those roles (the distro's python3
+#  packages: devbox and server). A tool with "gui": true (VS Code) is left out unless the machine has a
 #  desktop (NOWHERE_GUI=1 or 0 overrides the check). A tool with "gpu": true
 #  (nvtop) is left out unless the machine has an NVIDIA, AMD or Intel GPU
 #  (NOWHERE_GPU=1 or 0 overrides the check).
@@ -30,7 +31,8 @@
 #  /etc/os-release, or NOWHERE_OS_RELEASE): Ubuntu and Mint publish as ubuntu
 #  and UBUNTU_CODENAME, Debian and LMDE as debian and DEBIAN_CODENAME or
 #  VERSION_CODENAME. An unknown distro gives '-' for key-url and uris.
-#  components and replaces (comma-separated) are '-' when there are none.
+#  components and replaces (comma-separated) and debconf (selections joined
+#  by ';') are '-' when there are none.
 # =============================================================================
 set -euo pipefail
 
@@ -105,7 +107,7 @@ jq -r --argjson dev "$DEV" --argjson gui "$GUI" --argjson gpu "$GPU" --arg arch 
     def fill($v; $a): gsub("\\{version\\}"; $v) | gsub("\\{arch\\}"; $a);
     def repofill($v): gsub("\\{version\\}"; $v) | gsub("\\{distro\\}"; $distro) | gsub("\\{codename\\}"; $codename);
     def known: $distro != "-" and $codename != "-";
-    (.tools[] | select(.layer == "core" or ($dev and .layer == "dev")) | select($gui or (.gui | not)) | select($gpu or (.gpu | not)) |
+    (.tools[] | select(.layer == "core" or ($dev and .layer == "dev")) | select((.roles // [$role]) | index($role)) | select($gui or (.gui | not)) | select($gpu or (.gpu | not)) |
         (select(.aptRepo | not) | .packages.apt // empty | ["apt", .]),
         (select(.aptRepo and .packages.apt) | select((.aptRepo.noArch[$distro] // []) | index($arch) | not) |
             .aptRepo as $r | ($r.version // "-") as $v |
@@ -115,7 +117,8 @@ jq -r --argjson dev "$DEV" --argjson gui "$GUI" --argjson gpu "$GPU" --arg arch 
              (if known then ($r.uris | repofill($v)) else "-" end),
              ($r.suites | repofill($v)),
              ($r.components // "-"),
-             (($r.replaces // []) | if length == 0 then "-" else join(",") end)]),
+             (($r.replaces // []) | if length == 0 then "-" else join(",") end),
+             (($r.debconf // []) | if length == 0 then "-" else join(";") end)]),
         (select(.installer) | ["installer", .name, .installer]),
         (select(.release) | .name as $n | .release as $r | ($r.arch[$arch] // $arch) as $a |
             ($r.sha256[$arch] // "-") as $sum |
