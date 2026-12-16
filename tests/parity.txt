@@ -83,6 +83,7 @@ editor-unset|both|unset|-|-|env|EDITOR|nano
 # Pager defaults
 pager-less|both|server|-|-|env|PAGER|less
 pager-less-opts|both|server|-|-|env|LESS|-R -F -X -i
+starship-log|both|server|starship|-|env|STARSHIP_LOG|error
 # Local override: optional, and its values beat the defaults
 local-none|both|devbox|-|-|cmd|goto|present
 local-wins|both|devbox|-|NowhereEditor=vim|env|EDITOR|vim

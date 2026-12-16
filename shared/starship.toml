@@ -7,6 +7,10 @@
 
 "$schema" = 'https://starship.rs/config-schema.json'
 
+# Folder scan allowance in ms (default 30): a cold cache on a hard disk
+# takes longer, and a timed-out scan drops the language modules.
+scan_timeout = 200
+
 format = """
 [](red)\
 $os\
