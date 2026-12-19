@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  plan.sh <devbox|user|server> [--arch x64|arm64|-] [--distro debian|ubuntu|-]
-#          [--codename NAME] [--tools FILE] [--plugins FILE]
+#          [--codename NAME] [--tools FILE] [--plugins FILE] [--modules FILE]
 #
-#  The Linux install plan: what shared/tools.json and zsh/plugins.json ask for
+#  The Linux install plan: what shared/tools.json, zsh/plugins.json and
+#  powershell/modules.json ask for
 #  on this role, one action per line, tab-separated. Reads files only and
 #  installs nothing. bootstrap.sh, pins.sh, the uvTools smoke test and the zsh
 #  harness fakes read this instead of interpreting the manifests themselves.
@@ -15,6 +16,7 @@
 #    python    <minor version>                    (uv's default python, every role)
 #    uvtool    <tool> <spec>                      (name==version or name @ source)
 #    plugin    <name> <repo> <sha>
+#    module    <name> <version>                  (PowerShell module, through pwsh)
 #
 #  Release fields are resolved for --arch (default: this machine). An arch the
 #  manifest has no binary or checksum for gives '-' for url and sha256; caps
@@ -33,10 +35,13 @@
 #  VERSION_CODENAME. An unknown distro gives '-' for key-url and uris.
 #  components and replaces (comma-separated) and debconf (selections joined
 #  by ';') are '-' when there are none.
+#
+#  Modules are planned only where pwsh is (a Linux DevBox, not Ubuntu arm64),
+#  filtered by "roles" (default every role) and "platforms" (default both).
 # =============================================================================
 set -euo pipefail
 
-usage() { echo "usage: plan.sh <devbox|user|server> [--arch x64|arm64|-] [--distro debian|ubuntu|-] [--codename NAME] [--tools FILE] [--plugins FILE]" >&2; exit 2; }
+usage() { echo "usage: plan.sh <devbox|user|server> [--arch x64|arm64|-] [--distro debian|ubuntu|-] [--codename NAME] [--tools FILE] [--plugins FILE] [--modules FILE]" >&2; exit 2; }
 [ $# -ge 1 ] || usage
 ROLE=$1; shift
 case "$ROLE" in devbox | user | server) ;; *) usage ;; esac
@@ -44,6 +49,7 @@ case "$ROLE" in devbox | user | server) ;; *) usage ;; esac
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 TOOLS=$REPO_ROOT/shared/tools.json
 PLUGINS=$REPO_ROOT/zsh/plugins.json
+MODULES=$REPO_ROOT/powershell/modules.json
 case "$(uname -m)" in
     x86_64 | amd64) ARCH=x64 ;;
     aarch64 | arm64) ARCH=arm64 ;;
@@ -71,6 +77,7 @@ while [ $# -gt 0 ]; do
         --codename) CODENAME=${2:?}; shift 2 ;;
         --tools) TOOLS=${2:?}; shift 2 ;;
         --plugins) PLUGINS=${2:?}; shift 2 ;;
+        --modules) MODULES=${2:?}; shift 2 ;;
         *) usage ;;
     esac
 done
@@ -103,7 +110,7 @@ case "${NOWHERE_GPU:-}" in
 esac
 
 # shellcheck disable=SC2016  # $dev, $gui, $gpu, $arch, $role, $distro, $codename are jq variables
-jq -r --argjson dev "$DEV" --argjson gui "$GUI" --argjson gpu "$GPU" --arg arch "$ARCH" --arg role "$ROLE" --arg distro "$DISTRO" --arg codename "$CODENAME" '
+TOOL_PLAN=$(jq -r --argjson dev "$DEV" --argjson gui "$GUI" --argjson gpu "$GPU" --arg arch "$ARCH" --arg role "$ROLE" --arg distro "$DISTRO" --arg codename "$CODENAME" '
     def fill($v; $a): gsub("\\{version\\}"; $v) | gsub("\\{arch\\}"; $a);
     def repofill($v): gsub("\\{version\\}"; $v) | gsub("\\{distro\\}"; $distro) | gsub("\\{codename\\}"; $codename);
     def known: $distro != "-" and $codename != "-";
@@ -132,8 +139,14 @@ jq -r --argjson dev "$DEV" --argjson gui "$GUI" --argjson gpu "$GPU" --arg arch 
     (.python // empty | ["python", .]),
     (.uvTools[]? | select(.roles | index($role)) | select((.platforms // ["linux"]) | index("linux")) |
         ["uvtool", .name, (if .source then "\(.name) @ \(.source)" else "\(.name)==\(.version)" end)])
-    | @tsv' "$TOOLS"
+    | @tsv' "$TOOLS")
+[ -z "$TOOL_PLAN" ] || printf '%s\n' "$TOOL_PLAN"
 
 if [ -f "$PLUGINS" ]; then
     jq -r '.plugins[] | ["plugin", .name, .repo, .sha] | @tsv' "$PLUGINS"
+fi
+
+if [ -f "$MODULES" ] && grep -q $'^aptrepo\tpwsh\t' <<< "$TOOL_PLAN"; then
+    jq -r --arg role "$ROLE" '.modules[] | select((.roles // [$role]) | index($role)) |
+        select((.platforms // ["linux"]) | index("linux")) | ["module", .name, .version] | @tsv' "$MODULES"
 fi

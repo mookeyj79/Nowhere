@@ -9,3 +9,4 @@ plan-noarch|zsh|n/a (vendor apt repositories are Linux only)|pwsh comes from Mic
 plan-python|zsh|Plan.Tests: Get-NowherePlan / plans the default Python|one python line with the pinned minor version, on every role
 plan-gui|zsh|n/a (Windows always has a desktop)|a "gui" tool (code) is planned only with a desktop: NOWHERE_GUI=1 plans it, 0 leaves it out
 plan-gpu|zsh|n/a (nvtop is Linux only)|a "gpu" tool (nvtop) is planned only with an NVIDIA, AMD or Intel GPU: NOWHERE_GPU=1 plans it, 0 leaves it out
+plan-modules|zsh|Plan.Tests: Get-NowherePlan / plans modules by role and platform|module lines only where pwsh is planned (not Ubuntu arm64, not a server), filtered by roles and platforms (default both)

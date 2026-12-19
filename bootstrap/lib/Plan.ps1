@@ -11,7 +11,7 @@
 #        Kind installer  Name, Installer        (uv: astral)
 #        Kind python     Version                (uv's default python, every role)
 #        Kind uvtool     Name, Spec             (name==version or name @ source)
-#        Kind module     Name, Version
+#        Kind module     Name, Version, SkipPublisherCheck
 #
 #  The Linux plan is bootstrap/lib/plan.sh: same manifest, same spec rule.
 # =============================================================================
@@ -35,8 +35,9 @@ function Get-NowherePlan {
         [pscustomobject]@{ Kind = 'uvtool'; Name = $u.name; Spec = $spec }
     }
     if (Test-Path -LiteralPath $ModulesPath) {
-        foreach ($m in @((Get-Content -LiteralPath $ModulesPath -Raw | ConvertFrom-Json).modules)) {
-            [pscustomobject]@{ Kind = 'module'; Name = $m.name; Version = $m.version }
+        $modules = @((Get-Content -LiteralPath $ModulesPath -Raw | ConvertFrom-Json).modules)
+        foreach ($m in @($modules | Where-Object { $_ -and (-not $_.PSObject.Properties['roles'] -or $Role -in $_.roles) -and (-not $_.PSObject.Properties['platforms'] -or 'windows' -in $_.platforms) })) {
+            [pscustomobject]@{ Kind = 'module'; Name = $m.name; Version = $m.version; SkipPublisherCheck = [bool]$m.skipPublisherCheck }
         }
     }
 }

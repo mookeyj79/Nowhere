@@ -9,9 +9,14 @@ BeforeAll {
     $script:Sync = Join-Path $script:RepoRoot 'bootstrap/lib/Sync-Pins.ps1'
     # Pester mocks only commands that exist; PowerShellGet is not on every host.
     if (-not (Get-Command Install-Module -ErrorAction SilentlyContinue)) {
-        function global:Install-Module { param($Name, $RequiredVersion, $Scope, [switch]$Force, [switch]$AllowClobber) }
+        function global:Install-Module { param($Name, $RequiredVersion, $Scope, [switch]$Force, [switch]$AllowClobber, [switch]$SkipPublisherCheck) }
         $script:DefinedInstallModule = $true
     }
+    if (-not (Get-Command Install-PSResource -ErrorAction SilentlyContinue)) {
+        function global:Install-PSResource { param($Name, $Version, $Repository, $Scope, [switch]$TrustRepository) }
+        $script:DefinedInstallPSResource = $true
+    }
+    $script:ModulePin = Join-Path $script:RepoRoot 'bootstrap/lib/module-pin.ps1'
 
     function New-PlanFixture {
         param([object[]]$Modules = @(@{ name = 'HaveIt'; version = '1.0.0' }, @{ name = 'NeedIt'; version = '2.0.0' }))
@@ -52,6 +57,7 @@ BeforeAll {
 
 AfterAll {
     if ($script:DefinedInstallModule) { Remove-Item function:global:Install-Module -ErrorAction SilentlyContinue }
+    if ($script:DefinedInstallPSResource) { Remove-Item function:global:Install-PSResource -ErrorAction SilentlyContinue }
 }
 
 Describe 'Get-NowherePlan' {
@@ -88,6 +94,20 @@ Describe 'Get-NowherePlan' {
     It 'plans every pinned module at its version' {
         $m = Get-NowherePlan -Role devbox -RepoRoot $script:Fx | Where-Object Kind -eq 'module'
         $m | ForEach-Object { "$($_.Name) $($_.Version)" } | Should -Be @('HaveIt 1.0.0', 'NeedIt 2.0.0')
+    }
+    It 'plans modules by role and platform, with their publisher check' {
+        $fx = New-PlanFixture -Modules @(
+            @{ name = 'Everywhere'; version = '1.0' },
+            @{ name = 'DevOnly'; version = '2.0'; roles = @('devbox'); skipPublisherCheck = $true },
+            @{ name = 'LinuxOnly'; version = '3.0'; platforms = @('linux') },
+            @{ name = 'WinOnly'; version = '4.0'; platforms = @('windows') })
+        try {
+            $dev = @(Get-NowherePlan -Role devbox -RepoRoot $fx | Where-Object Kind -eq 'module')
+            $dev.Name | Should -Be @('Everywhere', 'DevOnly', 'WinOnly')
+            ($dev | Where-Object Name -eq 'DevOnly').SkipPublisherCheck | Should -BeTrue
+            ($dev | Where-Object Name -eq 'Everywhere').SkipPublisherCheck | Should -BeFalse
+            (Get-NowherePlan -Role server -RepoRoot $fx | Where-Object Kind -eq 'module').Name | Should -Be @('Everywhere', 'WinOnly')
+        } finally { Remove-Item $fx -Recurse -Force -ErrorAction SilentlyContinue }
     }
     It 'plans the shipped manifests on every role' {
         foreach ($role in 'devbox', 'user', 'server') {
@@ -146,6 +166,14 @@ Describe 'Sync-Pins' {
         Mock Install-Module { throw 'boom' }
         { & $script:Sync -Role devbox -RepoRoot $script:Fx -Strict 6> $null } | Should -Throw '*HaveIt*'
     }
+    It 'skips the publisher check only for a module that asks for it' {
+        $fx = New-PlanFixture -Modules @(@{ name = 'Plain'; version = '1.0.0' }, @{ name = 'Inbox'; version = '2.0.0'; skipPublisherCheck = $true })
+        Mock Get-Module { }
+        Mock Install-Module { }
+        try { & $script:Sync -Role devbox -RepoRoot $fx 6> $null } finally { Remove-Item $fx -Recurse -Force -ErrorAction SilentlyContinue }
+        Should -Invoke Install-Module -Times 1 -Exactly -ParameterFilter { $Name -eq 'Inbox' -and $SkipPublisherCheck }
+        Should -Invoke Install-Module -Times 1 -Exactly -ParameterFilter { $Name -eq 'Plain' -and -not $SkipPublisherCheck }
+    }
     Context 'uv tools' {
         BeforeEach {
             Mock Get-Module { [pscustomobject]@{ Version = [version]'1.0.0' } }
@@ -166,5 +194,28 @@ Describe 'Sync-Pins' {
             $LASTEXITCODE | Should -Not -Be 1
             "$out" | Should -Match 'uv not found'
         }
+    }
+}
+
+Describe 'module-pin.ps1 (Linux)' {
+    It 'installs exactly the pinned version when it is missing' {
+        Mock Get-Module { [pscustomobject]@{ Version = [version]'1.9.0' } }
+        Mock Install-PSResource { }
+        & $script:ModulePin -Name Tool -Version 2.0.0 6> $null
+        $LASTEXITCODE | Should -Be 0
+        Should -Invoke Install-PSResource -Times 1 -Exactly -ParameterFilter { $Name -eq 'Tool' -and $Version -eq '[2.0.0]' -and $Scope -eq 'CurrentUser' }
+    }
+    It 'does nothing when the pinned version is installed' {
+        Mock Get-Module { [pscustomobject]@{ Version = [version]'2.0.0' } }
+        Mock Install-PSResource { }
+        & $script:ModulePin -Name Tool -Version 2.0.0 6> $null
+        $LASTEXITCODE | Should -Be 0
+        Should -Invoke Install-PSResource -Times 0 -Exactly
+    }
+    It 'exits 1 when the install fails' {
+        Mock Get-Module { }
+        Mock Install-PSResource { throw 'boom' }
+        & $script:ModulePin -Name Tool -Version 2.0.0 2> $null 6> $null
+        $LASTEXITCODE | Should -Be 1
     }
 }

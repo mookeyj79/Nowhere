@@ -4,6 +4,7 @@ dev-tool-gating|zsh|n/a (parity list: role-*)|each family and kns appear only wh
 dev-kns|zsh|Contract.Tests: dev alias layer / kns switches namespace|kns sets the namespace, d and default map to default; absent on server
 dev-editor|zsh|n/a (parity list: editor-devbox)|devbox EDITOR and VISUAL are code --wait, local override wins, server stays nano
 dev-boot-tools|zsh|n/a (apt on Linux)|bootstrap devbox installs kubectl docker gh code packages; server installs none
+dev-boot-modules|zsh|Plan.Tests: module-pin.ps1 (Linux) / installs exactly the pinned version when it is missing|bootstrap devbox installs the linux modules (Pester, PSScriptAnalyzer) at their pins through pwsh, stops without pwsh; server runs no pwsh
 dev-boot-repos|zsh|n/a (apt on Linux)|vendor repositories get a pinned key and a deb822 sources file for the distro family, once
 dev-boot-repo-refresh|zsh|n/a (apt on Linux)|an installed tool's sources file from an older bootstrap gains Architectures, with no key download
 dev-boot-repo-debian|zsh|n/a (apt on Linux)|on Debian the docker repository is the debian one at the release codename

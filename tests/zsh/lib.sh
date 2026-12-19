@@ -178,6 +178,10 @@ echo "setcap $*" >> "$FAKE_BIN/setcap.log"
 echo "$2 $1 $(stat -c %y "$2")" >> "$FAKE_BIN/caps.txt"
 EOF
     chmod +x "$BS_BIN/setcap"
+    # Fake pwsh: pwsh.log has each call (module-pin.ps1 <name> <version>), so a
+    # test never installs a module from the gallery.
+    printf '#!/bin/sh\necho "pwsh $*" >> "$FAKE_BIN/pwsh.log"\n' > "$BS_BIN/pwsh"
+    chmod +x "$BS_BIN/pwsh"
     # Fake curl: only the uv installer is downloaded without a pin (a tiny
     # script); every pinned download comes from the mirror (BS_MIRROR) instead.
     cat > "$BS_BIN/curl" << 'EOF'
@@ -290,7 +294,7 @@ for d, _, fs in os.walk("."):
 
     # A minimal clone: the real bootstrap, manifests and example, in a fresh git repo.
     local p
-    for p in bootstrap shared/tools.json shared/server-motd shared/config zsh/plugins.json zsh/local.zsh.example .githooks; do
+    for p in bootstrap shared/tools.json shared/server-motd shared/config zsh/plugins.json zsh/local.zsh.example powershell/modules.json .githooks; do
         mkdir -p "$BS_CLONE/$(dirname "$p")"
         cp -r "$REPO_ROOT/$p" "$BS_CLONE/$p"
     done
@@ -334,12 +338,12 @@ z.close()' "$BS_ROOT/rel/FiraCode.zip" "$BS_ROOT/fontsrc"
 }
 
 # host_bin  a directory of links to everything in /usr/bin and /bin except uv,
-# uvx, flatpak and snap, made once per run. The bootstrap sandbox uses it for host tools
+# uvx, pwsh, flatpak and snap, made once per run. The bootstrap sandbox uses it for host tools
 # (git, jq, coreutils, the shells) instead of listing /usr/bin, which can hold a
 # distro uv: bootstrap would find that uv before the fake one is installed,
 # skip the installer and run real `uv tool install`s against the network. A
 # host flatpak or snap (GitHub's Ubuntu runners have snap) would make update
-# run the real `snap refresh`.
+# run the real `snap refresh`. A host pwsh would install real modules.
 host_bin() {
     local hb=${TMPDIR:-/tmp}/nowhere-hostbin d
     if [ ! -d "$hb" ]; then
@@ -348,7 +352,7 @@ host_bin() {
             # merged /usr makes /bin a duplicate; ln keeps the first link and goes on
             [ -d "$d" ] && ln -s "$d"/* "$hb.part/" 2> /dev/null
         done
-        rm -f "$hb.part/uv" "$hb.part/uvx" "$hb.part/flatpak" "$hb.part/snap"
+        rm -f "$hb.part/uv" "$hb.part/uvx" "$hb.part/pwsh" "$hb.part/flatpak" "$hb.part/snap"
         mv "$hb.part" "$hb"
     fi
     echo "$hb"

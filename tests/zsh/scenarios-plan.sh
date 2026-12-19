@@ -157,3 +157,26 @@ scenario_plan_gpu() {
     assert_line "$(NOWHERE_GPU=1 plan server)" "$(printf 'apt\tnvtop')"
     assert_no_match "$(NOWHERE_GPU=0 plan devbox)" $'\tnvtop$'
 }
+scenario_plan_modules() {
+    # modules: only where pwsh is planned, filtered by role and platform
+    local d; d=$(new_dir)
+    cat > "$d/tools.json" << 'EOF'
+{ "tools": [
+    { "name": "pwsh", "layer": "dev", "packages": { "apt": "powershell" },
+      "aptRepo": { "signer": { "url": "https://x/key", "sha256": "fff" }, "uris": "https://x/{distro}", "suites": "{codename}",
+                   "noArch": { "ubuntu": ["arm64"] } } }
+  ] }
+EOF
+    cat > "$d/modules.json" << 'EOF'
+{ "modules": [
+    { "name": "Everywhere", "version": "1.0" },
+    { "name": "DevOnly", "version": "2.0", "roles": ["devbox"] },
+    { "name": "WinOnly", "version": "3.0", "platforms": ["windows"] },
+    { "name": "LinuxOnly", "version": "4.0", "platforms": ["linux"] }
+  ] }
+EOF
+    mods() { plan "$@" --tools "$d/tools.json" --plugins "$d/none.json" --modules "$d/modules.json" | awk -F'\t' '$1 == "module" { print $2 "=" $3 }' | paste -sd' '; }
+    assert_eq "$(mods devbox --distro debian --codename trixie --arch x64)" 'Everywhere=1.0 DevOnly=2.0 LinuxOnly=4.0'
+    assert_empty "$(mods devbox --distro ubuntu --codename noble --arch arm64)" 'modules planned without pwsh'
+    assert_empty "$(mods server --distro debian --codename trixie --arch x64)" 'modules planned on a server, which has no pwsh'
+}
