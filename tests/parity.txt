@@ -21,6 +21,7 @@ core-reload|both|server|-|-|cmd|reload|present
 core-editp|both|server|-|-|cmd|editp|present
 core-aliases|both|server|-|-|cmd|aliases|present
 core-update|both|server|-|-|cmd|update|present
+core-update-system|both|server|-|-|cmd|update-system|present
 core-goto|both|server|-|-|cmd|goto|present
 core-mkcd|both|server|-|-|cmd|mkcd|present
 core-gcl|both|server|-|-|cmd|gcl|present
