@@ -9,6 +9,8 @@
 #              and python3 (links in ~/.local/bin)
 #    uvtool    uv tools at their pinned spec, machine-wide
 #    plugin    zsh plugins at their pinned SHA, in ~/.local/share/nowhere/plugins
+#    module    PowerShell modules at exactly their pinned version, for the
+#              user, through pwsh (module-pin.ps1; a Linux DevBox only)
 #  Anything already at its pin is left alone, so it is safe to run any number
 #  of times. bootstrap.sh runs it with --strict (stop at the first failure);
 #  update runs it without (report each failure, carry on, exit 1 at the end).
@@ -138,6 +140,15 @@ pin_plugin() {
     git -C "$dir" -c advice.detachedHead=false checkout --quiet "$sha" || fail "checkout failed: $name"
 }
 
+# --- PowerShell modules -----------------------------------------------------------
+pin_module() {
+    local name=$1 version=$2
+    if ! command -v pwsh > /dev/null 2>&1; then
+        if $STRICT; then fail "pwsh not found; cannot install module $name"; else echo "pwsh not found, skipping module $name (run bootstrap)"; fi
+        return
+    fi
+    pwsh -NoProfile -NonInteractive -File "$HERE/module-pin.ps1" "$name" "$version" || fail "module $name $version not installed"
+}
 # --- main -----------------------------------------------------------------------
 command -v jq > /dev/null 2>&1 || { fail "jq not found (run bootstrap)"; exit 1; }
 PLAN=$(bash "$HERE/plan.sh" "$ROLE") || { fail "cannot read the install plan"; exit 1; }
@@ -149,6 +160,7 @@ while IFS=$'\t' read -r kind a b c d e f g h; do
         release) pin_release "$a" "$b" "$c" "$d" "$e" "$f" "$g" "$h" ;;
         python) pin_python "$a" ;;
         uvtool) pin_uvtool "$a" "$b" ;;
+        module) pin_module "$a" "$b" ;;
         plugin)
             if $HAVE_GIT; then pin_plugin "$a" "$b" "$c"; else fail "git not found, skipping plugin $a"; fi ;;
     esac

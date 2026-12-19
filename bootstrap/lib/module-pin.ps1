@@ -1,0 +1,27 @@
+# =============================================================================
+#  module-pin.ps1 <name> <version>
+#
+#  Brings one PowerShell module to exactly its pinned version, for the current
+#  user, on Linux: pins.sh runs it through pwsh for each module line in the
+#  plan. Does nothing when that version is already installed. Exits 1 when the
+#  install fails.
+#
+#  It uses Install-PSResource, which pwsh 7.4+ ships with PSGallery already
+#  registered; Install-Module finds no repository on a fresh Linux pwsh. On
+#  Windows, Sync-Pins.ps1 installs the modules itself.
+# =============================================================================
+param(
+    [Parameter(Mandatory)] [string]$Name,
+    [Parameter(Mandatory)] [string]$Version
+)
+
+if (Get-Module -ListAvailable -Name $Name | Where-Object { $_.Version -eq [version]$Version }) { exit 0 }
+Write-Host "==> installing module $Name $Version"
+try {
+    # [x] is NuGet's exact-version range: a bare version would allow newer ones.
+    Install-PSResource -Name $Name -Version "[$Version]" -Repository PSGallery -Scope CurrentUser -TrustRepository -ErrorAction Stop
+} catch {
+    Write-Error "module $Name $Version could not be installed: $_" -ErrorAction Continue
+    exit 1
+}
+exit 0

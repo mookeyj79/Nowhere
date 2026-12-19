@@ -68,6 +68,27 @@ scenario_dev_boot_tools() {
     installed=$(bs_log installed.txt)
     for p in $pkgs; do assert_no_line "$installed" "$p"; done
 }
+scenario_dev_boot_modules() {
+    # a Linux DevBox gets the modules with no platform or with linux, through pwsh
+    local log want
+    new_bootstrap_sandbox
+    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    log=$(bs_log pwsh.log)
+    for want in $(jq -r '.modules[] | select((.roles // ["devbox"]) | index("devbox")) | select((.platforms // ["linux"]) | index("linux")) | "\(.name):\(.version)"' "$REPO_ROOT/powershell/modules.json"); do
+        assert_line "$log" "pwsh -NoProfile -NonInteractive -File $BS_CLONE/bootstrap/lib/module-pin.ps1 ${want%%:*} ${want#*:}"
+    done
+    assert_no_match "$log" 'PSReadLine'
+    # no pwsh: a strict bootstrap stops and says why
+    new_bootstrap_sandbox
+    rm "$BS_BIN/pwsh"
+    run_bootstrap devbox
+    assert_eq "$BS_CODE" 1 'bootstrap carried on without pwsh'
+    assert_match "$BS_OUT" 'pwsh not found; cannot install module'
+    # a server gets none
+    new_bootstrap_sandbox
+    run_bootstrap server; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    assert_empty "$(bs_log pwsh.log)" 'pwsh run on a server'
+}
 scenario_dev_boot_repos() {
     new_bootstrap_sandbox
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"

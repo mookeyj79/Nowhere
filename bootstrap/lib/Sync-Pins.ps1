@@ -65,7 +65,9 @@ foreach ($m in @($plan | Where-Object Kind -eq 'module')) {
     Write-Host "==> installing module $($m.Name) $($m.Version)"
     try {
         $ErrorActionPreference = 'Stop'
-        Install-Module -Name $m.Name -RequiredVersion $m.Version -Scope CurrentUser -Force -AllowClobber
+        # Pester: Windows ships 3.4.0 signed by another publisher (modules.json).
+        $skip = if ($m.SkipPublisherCheck) { @{ SkipPublisherCheck = $true } } else { @{} }
+        Install-Module -Name $m.Name -RequiredVersion $m.Version -Scope CurrentUser -Force -AllowClobber @skip
     } catch {
         Fail "module $($m.Name) $($m.Version) could not be installed: $_"
     } finally {

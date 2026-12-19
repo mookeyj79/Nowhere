@@ -20,7 +20,7 @@
 #       capabilities it needs to see traffic (sudo setcap); uv's Python at
 #       the pinned minor version as the default python and python3; on a
 #       server, server-motd as a system-wide uv tool; zsh plugins at their
-#       pinned SHAs
+#       pinned SHAs; on a devbox, PowerShell modules at their pins via pwsh
 #    4. server only: server-motd config seeded (no overwrite, 600) and the
 #       root-owned update-motd.d hook
 #    5. ~/.zshrc stub (a different existing stub is backed up), then what the
