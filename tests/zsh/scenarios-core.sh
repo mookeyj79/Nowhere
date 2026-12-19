@@ -98,8 +98,8 @@ scenario_core_update() {
     # without the execute bit (a clone with core.fileMode off can lose it)
     reset_session; SESSION_TOOLS=""; SESSION_REAL="mkdir bash"
     session server 'NowhereProfileDir=$HOME/fake; mkdir -p $NowhereProfileDir/core/bin; f=$NowhereProfileDir/core/bin/update
-        print "#!/bin/sh\necho updated \$*" > $f; update --now'
-    assert_line "$OUT" 'updated --now'
+        print "#!/bin/sh\necho updated \$*" > $f; update --now; update-system --full'
+    assert_line "$OUT" 'updated --now'; assert_line "$OUT" 'updated --full'
 }
 scenario_core_goto() {
     reset_session; SESSION_TOOLS=""; SESSION_REAL="mkdir"
