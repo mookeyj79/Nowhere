@@ -46,6 +46,61 @@ Six roles: DevBox, User and Server, each on Windows or Linux. A **core** layer i
 
 The role is set by the stub (below). A missing or unknown role behaves as `server`. Linux support: Debian 13+, Ubuntu 24.04+ and Linux Mint 22+ (LMDE too).
 
+## Tools it installs
+
+Bootstrap installs these and `update` keeps them at their pins (`shared/tools.json`, `powershell/modules.json`, `shared/config/vscode-extensions.txt`). Every role gets the core tools; a DevBox adds the dev tools.
+
+**Core (every role)**
+
+| Tool | What it is | Windows | Linux |
+| --- | --- | --- | --- |
+| Starship | The prompt | ✓ | ✓ |
+| zoxide | `z`, a `cd` that learns your folders | ✓ | ✓ |
+| fzf | Fuzzy finder for history, files and folders | ✓ | ✓ |
+| eza | `ls` with colors, icons and git status | ✓ | ✓ |
+| bat | `cat` with syntax highlighting | ✓ | ✓ |
+| carapace | Tab completions for hundreds of commands | ✓ | ✓ |
+| uv | Python and Python tools; Python 3.14 is the default `python` | ✓ | ✓ |
+| git | Version control | ✓ | ✓ |
+| less | Pager | ✓ | ✓ |
+| ripgrep | `rg`, fast text search | ✓ | ✓ |
+| fd | Fast file search | ✓ | ✓ |
+| nano | Text editor (`EDITOR` on User and Server) | ✓ | ✓ |
+| Neovim | Text editor | ✓ | ✓ |
+| hexyl | Hex viewer | ✓ | ✓ |
+| btop | CPU, memory, disk, network and processes | ✓ | ✓ |
+| duf | Free space on every drive | ✓ | ✓ |
+| gdu | Disk usage browser | ✓ | ✓ |
+| gitleaks | Blocks commits that contain secrets | ✓ | ✓ |
+| dos2unix | Line ending converter | ✓ | ✓ |
+| zsh | The shell |  | ✓ |
+| screen | Terminal multiplexer |  | ✓ |
+| s-tui | CPU clocks, temperatures, power and a stress test |  | ✓ |
+| bandwhich | Bandwidth per process and connection |  | ✓ |
+| nvtop | GPU load, memory and processes (only with a GPU) |  | ✓ |
+| Python 3 with pip, setuptools and wheel | The distro's Python, for apt scripts and Ansible (DevBox and Server) |  | ✓ |
+| FiraCode Nerd Font | The terminal and editor font (not on a server) | ✓ | ✓ |
+| PSReadLine, PSFzf | PowerShell line editing and fzf keys | ✓ |  |
+| PSWindowsUpdate | Windows Update from PowerShell | ✓ |  |
+| server-motd | The login banner (Server only) | ✓ | ✓ |
+
+**Dev (DevBox only)**
+
+| Tool | What it is | Windows | Linux |
+| --- | --- | --- | --- |
+| VS Code | Editor (`EDITOR` on a DevBox), with the extensions below | ✓ | ✓ |
+| gh | GitHub CLI | ✓ | ✓ |
+| kubectl, Helm, k9s | Kubernetes CLI, package manager and TUI | ✓ | ✓ |
+| Docker CLI | Containers | ✓ | ✓ |
+| OpenTofu | Infrastructure as code | ✓ | ✓ |
+| sops, age | Encrypted secrets files | ✓ | ✓ |
+| prek | Git hooks from `.pre-commit-config.yaml` | ✓ | ✓ |
+| PowerShell 7 | The Windows shell, on Linux too |  | ✓ |
+| Ansible | `ansible-core`; Windows runs it through WSL |  | ✓ |
+| Python headers | `python3-dev`, for building Python packages |  | ✓ |
+
+VS Code extensions: Python, Ruff, PowerShell, ShellCheck, YAML, Even Better TOML, EditorConfig, OpenTofu, HCL, Ansible, Container Tools, Kubernetes, GitHub Pull Requests, Remote - SSH, Remote - WSL (Windows only), markdownlint, Code Spell Checker, Project Manager and Notepad++ keymap.
+
 ## Setup
 
 On a fresh machine, one line installs git (and PowerShell 7 on Windows) with apt or winget, clones the repo to `~/.nowhere` (set `NOWHERE_DIR` to put it elsewhere, or re-run to fast-forward it; a clone at the old default, `~/Nowhere`, is moved there), and runs bootstrap for the role. On Linux, bootstrap also makes zsh the login shell (a terminal that is already open keeps its shell; on a desktop, log out and back in).
