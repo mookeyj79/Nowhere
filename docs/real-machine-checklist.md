@@ -11,7 +11,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `~/.config/nowhere/local.ps1` or `local.zsh` exists, owner-only, and was not overwritten by the second bootstrap.
 - [ ] `git config core.hooksPath` prints `.githooks`. Staging a fake secret and committing is blocked by gitleaks.
 - [ ] Core commands exist: `reload`, `editp`, `aliases`, `update`, `goto`, `mkcd`, `gcl`, `workon`, `..` to `.....`. With eza: `ll`, `la`, `lt`. With git: `gst`, `gco`, `glog`.
-- [ ] `echo $EDITOR` (`$env:EDITOR`) matches the role: `code --wait` on a DevBox, `nano` on a User machine or a Server.
+- [ ] `echo $EDITOR` (`$env:EDITOR`) matches the role: `code --wait` on a DevBox (`nano` on a Linux DevBox without VS Code), `nano` on a User machine or a Server.
 - [ ] Keybindings: Up/Down search history by prefix, Ctrl+R opens fzf history, Tab shows menu completion, autosuggestions appear in grey.
 - [ ] `z <dir>` (zoxide) jumps after visiting a directory twice.
 - [ ] `reload` re-sources the profile without errors.

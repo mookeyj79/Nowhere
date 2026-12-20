@@ -40,7 +40,7 @@ Six roles: DevBox, User and Server, each on Windows or Linux. A **core** layer i
 | Windows DevBox | PowerShell 7 | core + dev | `bootstrap/bootstrap.ps1 devbox` | `code --wait` | kubectl/helm/docker/tofu aliases, Ansible via WSL |
 | Windows User | PowerShell 7 | core | `bootstrap/bootstrap.ps1 user` | `nano` | `update` = every step but WSL |
 | Windows Server | PowerShell 7 | core | `bootstrap/bootstrap.ps1 server` | `nano` | `server-motd` at login, `update` = Windows Update, winget and pins |
-| Linux DevBox | ZSH | core + dev | `bootstrap/bootstrap.sh devbox` | `code --wait` | dev aliases, tools guarded by presence |
+| Linux DevBox | ZSH | core + dev | `bootstrap/bootstrap.sh devbox` | `code --wait`, or `nano` without VS Code | dev aliases, tools guarded by presence |
 | Linux User | ZSH | core | `bootstrap/bootstrap.sh user` | `nano` | the same `update` as every Linux role |
 | Linux Server | ZSH | core | `bootstrap/bootstrap.sh server` | `nano` | `server-motd` via the root `update-motd.d` hook |
 

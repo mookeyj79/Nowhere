@@ -86,7 +86,7 @@ $global:NowhereCoreTools = @(Get-Content -LiteralPath (Join-Path $global:Nowhere
     Where-Object { $_ -and $_ -notmatch '^\s*#' })
 $global:NowhereHintShown = $false
 
-# Editor: nano by default (dev layer switches to 'code --wait'); local.ps1 can set $NowhereEditor
+# Editor: nano by default (dev layer switches to 'code --wait' when code is on PATH); local.ps1 can set $NowhereEditor
 $env:EDITOR = if ($NowhereEditor) { $NowhereEditor } else { 'nano' }
 $env:VISUAL = $env:EDITOR
 
