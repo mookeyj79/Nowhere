@@ -147,6 +147,19 @@ scenario_plan_gui() {
     assert_match "$out" $'^aptrepo\tgh\t'
 }
 
+# Detection itself (NOWHERE_GUI unset). env -u clears the WSL variables, as
+# the suite also runs inside WSL; systemctl is not consulted once DISPLAY is set.
+scenario_plan_gui_wsl() {
+    local args=(devbox --distro debian --codename trixie)
+    assert_match "$(env -u NOWHERE_GUI -u WSL_DISTRO_NAME -u WSL_INTEROP DISPLAY=:0 bash "$REPO_ROOT/bootstrap/lib/plan.sh" "${args[@]}")" \
+        $'^aptrepo\tcode\t' 'a graphical session did not count as a desktop'
+    assert_no_match "$(env -u NOWHERE_GUI WSL_DISTRO_NAME=Debian DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 bash "$REPO_ROOT/bootstrap/lib/plan.sh" "${args[@]}")" \
+        $'\tcode\t' 'code planned in WSL'
+    assert_no_match "$(env -u NOWHERE_GUI -u WSL_DISTRO_NAME WSL_INTEROP=/run/WSL/1_interop DISPLAY=:0 bash "$REPO_ROOT/bootstrap/lib/plan.sh" "${args[@]}")" \
+        $'\tcode\t' 'code planned in WSL (WSL_INTEROP only)'
+    assert_match "$(NOWHERE_GUI=1 WSL_DISTRO_NAME=Debian plan "${args[@]}")" $'^aptrepo\tcode\t' 'NOWHERE_GUI=1 did not win in WSL'
+}
+
 scenario_plan_gpu() {
     local d out; d=$(plan_fixture)
     assert_line "$(NOWHERE_GPU=1 plan server --tools "$d/tools.json" --plugins "$d/plugins.json")" "$(printf 'apt\tgpu-tool')"

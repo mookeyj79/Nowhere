@@ -361,12 +361,14 @@ host_bin() {
 # bs_run <script in the clone> [args...]  run a clone script in the sandbox with
 # the fakes first on PATH, then host_bin and the root-owned paths moved under BS_ROOT. The
 # script sees NOWHERE_ROLE=$BS_ROLE (default server), as the stub would set it.
-# Sets BS_OUT (stdout and stderr together) and BS_CODE.
+# Sets BS_OUT (stdout and stderr together) and BS_CODE. BS_WSL and BS_DISPLAY
+# fake WSL_DISTRO_NAME and DISPLAY; the host's never reach the script.
 bs_run() {
     local script=$1; shift
     BS_CODE=0
     BS_OUT=$(env -i HOME="$BS_HOME" PATH="$BS_BIN:$(host_bin)" FAKE_BIN="$BS_BIN" GIT_CONFIG_NOSYSTEM=1 \
         NOWHERE_ROLE="${BS_ROLE:-server}" NOWHERE_GUI="$NOWHERE_GUI" NOWHERE_GPU="$NOWHERE_GPU" \
+        WSL_DISTRO_NAME="${BS_WSL:-}" DISPLAY="${BS_DISPLAY:-}" \
         NOWHERE_MOTD_DIR="$BS_MOTD_DIR" NOWHERE_MOTD_CONFIG_DIR="$BS_MOTD_CONF" \
         NOWHERE_UVTOOL_DIR="$BS_UVTOOL_DIR" NOWHERE_UVTOOL_BIN_DIR="$BS_UVTOOL_BIN" \
         NOWHERE_APT_DIR="$BS_APT_DIR" NOWHERE_OS_RELEASE="$BS_OS_RELEASE" NOWHERE_DOWNLOAD_MIRROR="$BS_MIRROR" \

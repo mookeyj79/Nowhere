@@ -11,7 +11,7 @@ helpers-extract|both|Profile.Tests: extract and copypath / extract unpacks a zip
 helpers-extract-missing|both|Profile.Tests: extract and copypath / extract names a file it cannot unpack|a missing file is named on stderr, with a failing status
 font-install|both|Bootstrap.Tests: font / installs the pinned font for the user, once|the font's files (not the Mono variant) land in the user's font folder with a version marker; a re-run downloads nothing
 font-badsum|both|Bootstrap.Tests: font / refuses a download that does not match its checksum|a mismatched zip installs nothing and fails
-font-skip|both|Bootstrap.Tests: font / skips a server|nothing is downloaded on a server (on Linux, nor without a desktop)
+font-skip|both|Bootstrap.Tests: font / skips a server|nothing is downloaded on a server (on Linux, nor without a desktop or in WSL)
 font-terminals|both|Bootstrap.Tests: font / sets it in the terminals still on their default font|the terminal takes the font (VS Code's come from cfg-code-settings); one chosen by hand keeps it
 theme-cleanup|both|Bootstrap.Tests: old theme cleanup / removes only what the theme script wrote|btop's color_theme back to the recorded line and its nowhere.theme gone; carapace styles, the k9s skin, the nvim plugin file, the nano block, theme/ and a marked theme file removed; the owner's files kept; each removal named
 theme-cleanup-rerun|both|Bootstrap.Tests: old theme cleanup / a second run changes nothing|nothing left to remove: no output and no file changed
