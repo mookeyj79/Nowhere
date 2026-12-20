@@ -31,6 +31,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `ansible-playbook --version` runs inside the WSL distro named in the override (default `debian`); a Windows path argument is translated.
 - [ ] `update` (as administrator) runs Windows Update, winget, Microsoft Store apps, `uv self update` plus pins (uv tools and modules), WSL and disk cleanup and reports each step.
 - [ ] After `update -Store`, the Microsoft Store's Library shows no pending updates, including apps winget doesn't list (WhatsApp, To Do, Photos).
+- [ ] `update -Winget` upgrades a per-user app (one installed with `winget install --scope user`) under `Per-user apps for <you>:`, with one UAC prompt in all, and afterwards `winget upgrade` lists nothing but pinned apps. No `\Nowhere\WingetUserPass-*` task is left in Task Scheduler.
 - [ ] No MOTD banner is shown.
 
 ## Windows User
@@ -38,6 +39,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `$PROFILE` stub sets `NOWHERE_ROLE = 'user'`; dev aliases (`topl`, `kgp`, `dcup`) and `ansible-playbook` are absent, even with their tools installed.
 - [ ] No dev tools were installed (kubectl, helm, k9s, docker, tofu, sops, age, gh, VS Code) and no `server-motd` (`uv tool list`).
 - [ ] `update` (as administrator) runs Windows Update, winget, Microsoft Store apps, `uv self update` plus pins, and disk cleanup, but not WSL; `update -WSL` is opt-in.
+- [ ] Signed in as a standard user, `update` elevated with the admin account's password still upgrades that user's per-user apps (`Per-user apps for <user>:`), not the admin's.
 - [ ] No MOTD banner is shown.
 
 ## Windows Server
@@ -48,6 +50,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] The MOTD banner prints on login in an interactive session, and not in the output of a non-interactive SSH command (`ssh host Get-Date`).
 - [ ] Over SSH (OpenSSH with PowerShell as DefaultShell) the same banner and prompt appear.
 - [ ] `update` runs Windows Update, winget (if present) and the pins (server-motd at its pin) only; `update -WSL` and `-DiskCleanup` are opt-in.
+- [ ] Over SSH, `update -Winget` says it is skipping per-user apps and does not fail.
 - [ ] `server-motd install-profile` was not run, and the profile contains exactly one MOTD hook (no double banner).
 
 ## Linux DevBox

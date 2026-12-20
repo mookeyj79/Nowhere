@@ -223,7 +223,9 @@ Describe 'Invoke-NowhereUpdate' {
         Mock Import-Module { } -ParameterFilter { "$Name" -eq 'PSWindowsUpdate' }
         Mock Add-WUServiceManager { }
         Mock Install-WindowsUpdate { [pscustomobject]@{ Title = 'Update'; Result = 'Installed' } }
-        Mock Start-Process { } -ParameterFilter { $FilePath -eq 'cleanmgr.exe' }    }
+        Mock Start-Process { } -ParameterFilter { $FilePath -eq 'cleanmgr.exe' }
+        Mock Get-NowhereDesktopUser { $null }   # no desktop: the per-user pass is skipped
+    }
     AfterEach {
         $env:PATH = $script:SavedPath
         Remove-Item Env:FAKE_UV_EXIT -ErrorAction SilentlyContinue
@@ -285,10 +287,173 @@ Describe 'Invoke-NowhereUpdate' {
         }
         & $script:Failed (& $script:Run -Steps 'Winget') | Should -Be @('Winget')
     }
+    It 'the elevated pass upgrades only machine-wide packages' {
+        & $script:Failed (& $script:Run -Steps 'Winget') | Should -BeNullOrEmpty
+        Should -Invoke winget -ParameterFilter { "$args" -match '^upgrade --source winget --scope machine' }
+        Should -Invoke winget -Times 0 -Exactly -ParameterFilter { "$args" -match '--scope user' }
+    }
+    It 'runs the per-user pass as the desktop user, with the pins, in the same step' {
+        Mock Get-NowhereDesktopUser { 'PC\kid' }
+        Mock Invoke-NowhereUserWingetPass { $true }
+        & $script:Failed (& $script:Run -Steps 'Winget') | Should -BeNullOrEmpty
+        Should -Invoke Invoke-NowhereUserWingetPass -Times 1 -Exactly -ParameterFilter { $User -eq 'PC\kid' -and $PinIds -contains 'Valve.Steam' }
+    }
+    It 'a failed per-user pass fails the Winget step' {
+        Mock Get-NowhereDesktopUser { 'PC\kid' }
+        Mock Invoke-NowhereUserWingetPass { $false }
+        & $script:Failed (& $script:Run -Steps 'Winget') | Should -Be @('Winget')
+    }
+    It 'with no desktop user the per-user pass is skipped, not failed' {
+        Mock Invoke-NowhereUserWingetPass { $false }
+        $text = (Invoke-NowhereUpdate -Steps 'Winget' -Role server -RepoRoot $script:Fx -ModuleDir $script:Mods 6>&1 3> $null |
+            Where-Object { $_ -is [System.Management.Automation.InformationRecord] }) -join "`n"
+        $text | Should -Match 'skipping per-user apps'
+        Should -Invoke Invoke-NowhereUserWingetPass -Times 0 -Exactly
+    }
     It 'a failed Store app fails the Store step; the agent''s fallback does not' {
         Mock powershell.exe { $global:LASTEXITCODE = 1 }
         & $script:Failed (& $script:Run -Steps 'Store') | Should -Be @('Store')
         Mock powershell.exe { $global:LASTEXITCODE = 2 }
         & $script:Failed (& $script:Run -Steps 'Store') | Should -BeNullOrEmpty
+    }
+}
+
+# The per-user pass's runner, with the Task Scheduler mocked: Start-ScheduledTask
+# plays the user pass by writing its log and result into the folder.
+Describe 'Invoke-NowhereUserWingetPass' {
+    BeforeAll {
+        # Mock needs a command to replace, with its parameters; these exist only on Windows.
+        $stubs = @{
+            'New-ScheduledTaskAction'     = { param($Execute, $Argument) }
+            'New-ScheduledTaskPrincipal'  = { param($UserId, $LogonType, $RunLevel) }
+            'New-ScheduledTaskSettingsSet' = { param([switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, $ExecutionTimeLimit) }
+            'Register-ScheduledTask'      = { param($TaskName, $TaskPath, $Action, $Principal, $Settings, [switch]$Force) }
+            'Start-ScheduledTask'         = { param($TaskName, $TaskPath) }
+            'Stop-ScheduledTask'          = { param($TaskName, $TaskPath) }
+            'Get-ScheduledTask'           = { param($TaskName, $TaskPath) }
+            'Get-ScheduledTaskInfo'       = { param($TaskName, $TaskPath) }
+            'Unregister-ScheduledTask'    = { param($TaskName, $TaskPath, [switch]$Confirm) }
+            'icacls'                      = { }
+        }
+        foreach ($name in $stubs.Keys) {
+            if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { Set-Item "function:global:$name" $stubs[$name] }
+        }
+        $script:PassDir = { @(Get-ChildItem -LiteralPath $script:Root -Directory -Filter 'user-pass-*') }
+    }
+    BeforeEach {
+        $script:Root = Join-Path ([IO.Path]::GetTempPath()) ('nowhere-userpass-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $script:Root | Out-Null
+        Mock icacls { $global:LASTEXITCODE = 0 }
+        Mock New-ScheduledTaskAction { [pscustomobject]@{ Execute = $Execute; Argument = $Argument } }
+        Mock New-ScheduledTaskPrincipal { [pscustomobject]@{ UserId = $UserId; LogonType = $LogonType; RunLevel = $RunLevel } }
+        Mock New-ScheduledTaskSettingsSet { [pscustomobject]@{} }
+        Mock Register-ScheduledTask { } -RemoveParameterType Action, Principal, Settings   # CimInstance on Windows
+        Mock Start-ScheduledTask {
+            $dir = (& $script:PassDir)[0].FullName
+            Set-Content (Join-Path $dir 'pass.log') "[*] Spotify`n    [!] Error - Installer failed with exit code: 1603"
+            Set-Content (Join-Path $dir 'pass.done') '1'
+        }
+        Mock Get-ScheduledTask { [pscustomobject]@{ State = 'Ready' } }
+        Mock Get-ScheduledTaskInfo { [pscustomobject]@{ LastTaskResult = 1 } }
+        Mock Stop-ScheduledTask { }
+        Mock Unregister-ScheduledTask { }
+    }
+    AfterEach { Remove-Item $script:Root -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'runs the pass as the user, interactive and limited, and gives them the folder' {
+        Invoke-NowhereUserWingetPass -User 'PC\kid' -PinIds 'Valve.Steam', 'Discord.Discord' -Root $script:Root 6> $null 3> $null
+        Should -Invoke New-ScheduledTaskPrincipal -Times 1 -Exactly -ParameterFilter {
+            $UserId -eq 'PC\kid' -and $LogonType -eq 'Interactive' -and $RunLevel -eq 'Limited' }
+        Should -Invoke New-ScheduledTaskAction -Times 1 -Exactly -ParameterFilter {
+            $Argument -match 'WingetUserPass\.ps1' -and $Argument -match '-PinIds "Valve\.Steam,Discord\.Discord"' }
+        Should -Invoke icacls -Times 1 -Exactly -ParameterFilter { "$args" -match 'PC\\kid:\(OI\)\(CI\)M' }
+    }
+    It 'prints the pass''s lines and returns its result' {
+        $all = @(Invoke-NowhereUserWingetPass -User 'PC\kid' -Root $script:Root 6>&1 3> $null)
+        $all[-1] | Should -BeFalse
+        ($all | Where-Object { $_ -is [System.Management.Automation.InformationRecord] }) -join '' |
+            Should -Be '[*] Spotify    [!] Error - Installer failed with exit code: 1603'
+    }
+    It 'returns true when the pass succeeded' {
+        Mock Start-ScheduledTask { Set-Content (Join-Path (& $script:PassDir)[0].FullName 'pass.done') '0' }
+        Invoke-NowhereUserWingetPass -User 'PC\kid' -Root $script:Root 6> $null | Should -BeTrue
+    }
+    It 'removes the task and the folder afterwards' {
+        Invoke-NowhereUserWingetPass -User 'PC\kid' -Root $script:Root 6> $null 3> $null
+        Should -Invoke Unregister-ScheduledTask -Times 1 -Exactly
+        & $script:PassDir | Should -BeNullOrEmpty
+    }
+    It 'a task that ends without a result fails the pass' {
+        Mock Start-ScheduledTask { }
+        Mock Get-Date { [datetime]::new(2026, 1, 1).AddSeconds($script:Tick++ * 20) }
+        $script:Tick = 0
+        Mock Start-Sleep { }
+        $warnings = @(Invoke-NowhereUserWingetPass -User 'PC\kid' -Root $script:Root 6> $null 3>&1 |
+            Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object Message)
+        $warnings | Should -Match 'ended without a result \(task result 1\)'
+        & $script:PassDir | Should -BeNullOrEmpty
+    }
+    It 'a task that cannot be registered fails the pass and leaves nothing behind' {
+        Mock Register-ScheduledTask { throw 'access denied' } -RemoveParameterType Action, Principal, Settings
+        $all = @(Invoke-NowhereUserWingetPass -User 'PC\kid' -Root $script:Root 6> $null 3>&1)
+        $all[-1] | Should -BeFalse
+        ($all | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Message | Should -Match 'access denied'
+        & $script:PassDir | Should -BeNullOrEmpty
+    }
+}
+
+# WingetUserPass.ps1 run for real, in its own pwsh, with a fake winget first on PATH.
+Describe 'WingetUserPass.ps1' {
+    BeforeEach {
+        $script:Dir = Join-Path ([IO.Path]::GetTempPath()) ('nowhere-pass-' + [guid]::NewGuid().ToString('N'))
+        $script:Bin = Join-Path $script:Dir 'bin'
+        $bin = $script:Bin
+        New-Item -ItemType Directory -Path $bin | Out-Null
+        Copy-Item (Join-Path $script:RepoRoot 'powershell/core/lib/UpdateSystem.ps1'), (Join-Path $script:RepoRoot 'powershell/core/lib/WingetUserPass.ps1') $script:Dir
+        # A winget that logs its arguments: Git is upgradable and fails, the pin list is empty, nothing is installed.
+        $fake = @'
+Add-Content $env:FAKE_WINGET_LOG "$args"
+$row = { param($n, $i, $v, $a) '{0,-30}{1,-30}{2,-13}{3,-13}{4}' -f $n, $i, $v, $a, 'winget' }
+switch -Regex ("$args") {
+    '^upgrade --source' { & $row 'Name' 'Id' 'Version' 'Available'; '-' * 92; & $row 'Git' 'Git.Git' '2.44.0' '2.45.1'; '1 upgrade available.'; exit 0 }
+    '^upgrade --id' { 'Installer failed with exit code: 1603'; exit 1 }
+    '^list ' { exit 1 }
+}
+exit 0
+'@
+        if ($IsWindows) { Set-Content (Join-Path $bin 'winget.ps1') $fake }
+        else {
+            Set-Content (Join-Path $bin 'winget') ("#!/usr/bin/env pwsh`n" + $fake)
+            chmod +x (Join-Path $bin 'winget')
+        }
+        $script:Log = Join-Path $script:Dir 'pass.log'
+        $script:Done = Join-Path $script:Dir 'pass.done'
+        $script:Pass = {
+            $env:PATH = $script:Bin + [IO.Path]::PathSeparator + $env:PATH
+            $env:FAKE_WINGET_LOG = Join-Path $script:Dir 'winget.log'
+            & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $script:Dir 'WingetUserPass.ps1') `
+                -Log $script:Log -Done $script:Done -PinIds 'Valve.Steam,Discord.Discord'
+        }
+        $script:SavedPath = $env:PATH
+    }
+    AfterEach {
+        $env:PATH = $script:SavedPath
+        Remove-Item Env:FAKE_WINGET_LOG -ErrorAction SilentlyContinue
+        Remove-Item $script:Dir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'upgrades only per-user packages and logs each app on one line' {
+        & $script:Pass
+        Get-Content $script:Log | Should -Be @('[*] Git', '    [!] Error - Installer failed with exit code: 1603')
+        (Get-Content $script:Done -Raw).Trim() | Should -Be '1'
+        $calls = Get-Content (Join-Path $script:Dir 'winget.log')
+        $calls | Where-Object { $_ -match '^upgrade' } | ForEach-Object { $_ | Should -Match '--scope user' }
+        $calls | Should -Contain 'pin list --accept-source-agreements'
+    }
+    It 'writes 0 when nothing needs upgrading' {
+        $fakePath = if ($IsWindows) { Join-Path $script:Dir 'bin/winget.ps1' } else { Join-Path $script:Dir 'bin/winget' }
+        (Get-Content $fakePath -Raw) -replace "'Git' 'Git.Git'", "'Zzz' ''" | Set-Content $fakePath
+        & $script:Pass
+        (Get-Content $script:Done -Raw).Trim() | Should -Be '0'
     }
 }
