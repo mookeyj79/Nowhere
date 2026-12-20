@@ -47,9 +47,12 @@ scenario_dev_kns() {
     assert_line "$OUT" kns=0
 }
 scenario_dev_editor() {
-    reset_session; SESSION_TOOLS=""
+    reset_session; SESSION_TOOLS="code"
     session devbox 'echo "editor=$EDITOR"; echo "visual=$VISUAL"'
     assert_line "$OUT" 'editor=code --wait'; assert_line "$OUT" 'visual=code --wait'
+    SESSION_TOOLS=""
+    session devbox 'echo "editor=$EDITOR"; echo "visual=$VISUAL"'
+    assert_line "$OUT" editor=nano; assert_line "$OUT" visual=nano
     SESSION_LOCAL='NowhereEditor=vim'
     session devbox 'echo "editor=$EDITOR"; echo "visual=$VISUAL"'
     assert_line "$OUT" editor=vim; assert_line "$OUT" visual=vim

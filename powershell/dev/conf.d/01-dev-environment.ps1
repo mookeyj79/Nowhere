@@ -3,7 +3,9 @@
 #  Dev-machine defaults; local.ps1 values still win.
 # =============================================================================
 
-if (-not $NowhereEditor) { $env:EDITOR = 'code --wait' }
+# VS Code waits for the file, when it is here: a headless DevBox has none, so
+# EDITOR stays the core default (nano).
+if (-not $NowhereEditor -and (Test-NowhereTool code)) { $env:EDITOR = 'code --wait' }
 $env:VISUAL = $env:EDITOR
 
 # OpenTofu keeps one copy of each provider for every project

@@ -3,7 +3,9 @@
 #  Dev-machine defaults; local.zsh values still win.
 # =============================================================================
 
-[[ -z $NowhereEditor ]] && export EDITOR='code --wait'
+# VS Code waits for the file, when it is here: a headless DevBox has none, so
+# EDITOR stays the core default (nano). In WSL, `code` is the Windows host's.
+[[ -z $NowhereEditor ]] && nowhere_tool code && export EDITOR='code --wait'
 export VISUAL=$EDITOR
 
 # OpenTofu keeps one copy of each provider for every project

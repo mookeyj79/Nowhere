@@ -63,7 +63,7 @@ nowhere_cached_init() {
 }
 
 # --- Editor ---------------------------------------------------------------------------
-#  nano by default (the dev layer switches to 'code --wait'); local.zsh can set NowhereEditor
+#  nano by default (the dev layer switches to 'code --wait' when code is on PATH); local.zsh can set NowhereEditor
 export EDITOR=${NowhereEditor:-nano}
 export VISUAL=$EDITOR
 

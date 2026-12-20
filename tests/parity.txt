@@ -77,7 +77,8 @@ role-ansible-server|pwsh|server|-|-|cmd|ansible-playbook|absent
 role-ansible-unset|pwsh|unset|-|-|cmd|ansible-playbook|absent
 role-ansible-user|pwsh|user|-|-|cmd|ansible-playbook|absent
 # EDITOR defaults
-editor-devbox|both|devbox|-|-|env|EDITOR|code --wait
+editor-devbox|both|devbox|code|-|env|EDITOR|code --wait
+editor-devbox-no-code|both|devbox|-|-|env|EDITOR|nano
 editor-server|both|server|-|-|env|EDITOR|nano
 editor-user|both|user|-|-|env|EDITOR|nano
 editor-unset|both|unset|-|-|env|EDITOR|nano
