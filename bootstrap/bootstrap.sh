@@ -5,7 +5,10 @@
 #  Readies a Debian, Ubuntu or Linux Mint machine for Nowhere. Safe to re-run: every step
 #  checks state first and does nothing when already done.
 #
-#    0. prerequisites (jq, curl, ca-certificates, unzip) via apt
+#    0. prerequisites (jq, curl, ca-certificates, unzip, tzdata, locales) via
+#       apt, then the timezone (America/Chicago on a devbox or user machine,
+#       Etc/UTC on a server; left to Windows in WSL) and the en_US.UTF-8
+#       locale (lib/locale.sh)
 #    1. apt packages from the install plan (lib/plan.sh: shared/tools.json,
 #       core always, dev on devbox; the distro's python3, pip, setuptools and
 #       wheel on a devbox or server; nvtop only with a GPU; libcap2-bin for
@@ -37,7 +40,8 @@
 #  Everything is rooted at $HOME and the clone this script lives in, so the
 #  sandbox tests only need a throwaway HOME and a fake package manager on PATH.
 #  NOWHERE_MOTD_DIR, NOWHERE_MOTD_CONFIG_DIR, NOWHERE_UVTOOL_BIN_DIR and
-#  NOWHERE_APT_DIR move the root-owned paths for those tests, and
+#  NOWHERE_APT_DIR, NOWHERE_ETC_DIR and NOWHERE_ZONEINFO_DIR move the
+#  root-owned paths for those tests, and
 #  NOWHERE_OS_RELEASE stands in for /etc/os-release.
 # =============================================================================
 set -euo pipefail
@@ -85,7 +89,8 @@ apt_ensure() {
 }
 
 # --- 0. Prerequisites (the plan needs jq) ---------------------------------------
-apt_ensure jq curl ca-certificates unzip
+apt_ensure jq curl ca-certificates unzip tzdata locales
+bash "$LIB/locale.sh" "$ROLE" || die "could not set the timezone and locale"
 
 PLAN=$(bash "$LIB/plan.sh" "$ROLE") || die "cannot read the install plan"
 # planned <kind>: the first field after the kind, one line per planned action

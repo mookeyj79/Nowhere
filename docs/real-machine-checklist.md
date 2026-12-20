@@ -16,6 +16,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `z <dir>` (zoxide) jumps after visiting a directory twice.
 - [ ] `reload` re-sources the profile without errors.
 - [ ] `uv --version` works.
+- [ ] On Linux, in a new login: `locale` shows `LANG=en_US.UTF-8`, and `date` shows Central time on a DevBox or User machine (the Windows zone in WSL) and UTC on a Server.
 - [ ] A local override value takes effect (for example `NowhereEditor='vim'` then `reload`).
 
 ## Old theme cleanup (a machine where `theme <name>` was run)
