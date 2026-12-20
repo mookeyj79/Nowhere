@@ -193,7 +193,8 @@ scenario_font_skip() {
     new_bootstrap_sandbox
     font_run server; assert_eq "$BS_CODE" 0
     NOWHERE_GUI=0 font_run devbox; assert_eq "$BS_CODE" 0
-    assert_empty "$(bs_fetched)" 'downloaded on a server or without a desktop'
+    NOWHERE_GUI='' BS_WSL=Debian BS_DISPLAY=:0 font_run devbox; assert_eq "$BS_CODE" 0
+    assert_empty "$(bs_fetched)" 'downloaded on a server, without a desktop or in WSL'
     assert_no_file "$BS_HOME/$FONT_DIR_REL"
 }
 

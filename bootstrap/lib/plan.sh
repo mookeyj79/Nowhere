@@ -25,7 +25,7 @@
 #
 #  A tool with "roles" is planned only for those roles (the distro's python3
 #  packages: devbox and server). A tool with "gui": true (VS Code) is left out unless the machine has a
-#  desktop (NOWHERE_GUI=1 or 0 overrides the check). A tool with "gpu": true
+#  desktop (desktop.sh; WSL has none; NOWHERE_GUI=1 or 0 overrides the check). A tool with "gpu": true
 #  (nvtop) is left out unless the machine has an NVIDIA, AMD or Intel GPU
 #  (NOWHERE_GPU=1 or 0 overrides the check).
 #
@@ -85,16 +85,13 @@ done
 DEV=false
 [ "$ROLE" = devbox ] && DEV=true
 
-# A tool marked "gui" (VS Code) is planned only on a machine with a desktop:
-# a graphical session now, or systemd booting to graphical.target.
-# NOWHERE_GUI=1 or 0 decides instead (the tests set it).
+# A tool marked "gui" (VS Code) is planned only on a machine with a desktop
+# (desktop.sh: NOWHERE_GUI decides, WSL has none, else a graphical session or
+# graphical.target).
+# shellcheck source=bootstrap/lib/desktop.sh
+. "$REPO_ROOT/bootstrap/lib/desktop.sh"
 GUI=false
-case "${NOWHERE_GUI:-}" in
-    1) GUI=true ;;
-    0) ;;
-    *) if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] ||
-          [ "$(systemctl get-default 2> /dev/null || true)" = graphical.target ]; then GUI=true; fi ;;
-esac
+if nowhere_has_desktop; then GUI=true; fi
 
 # A tool marked "gpu" (nvtop) is planned only on a machine with a GPU it can
 # read: a DRM card whose PCI vendor is NVIDIA, AMD or Intel (a VM's virtual

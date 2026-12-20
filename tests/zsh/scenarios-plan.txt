@@ -8,5 +8,6 @@ plan-distro|zsh|n/a (vendor apt repositories are Linux only)|aptrepo lines resol
 plan-noarch|zsh|n/a (vendor apt repositories are Linux only)|pwsh comes from Microsoft's repository for the distro and codename, on a devbox only, and is left out where noArch says Microsoft has no package (Ubuntu arm64)
 plan-python|zsh|Plan.Tests: Get-NowherePlan / plans the default Python|one python line with the pinned minor version, on every role
 plan-gui|zsh|n/a (Windows always has a desktop)|a "gui" tool (code) is planned only with a desktop: NOWHERE_GUI=1 plans it, 0 leaves it out
+plan-gui-wsl|zsh|n/a (Windows always has a desktop)|with NOWHERE_GUI unset, a graphical session counts as a desktop but WSL never does, even with WSLg's DISPLAY; NOWHERE_GUI=1 still plans code there
 plan-gpu|zsh|n/a (nvtop is Linux only)|a "gpu" tool (nvtop) is planned only with an NVIDIA, AMD or Intel GPU: NOWHERE_GPU=1 plans it, 0 leaves it out
 plan-modules|zsh|Plan.Tests: Get-NowherePlan / plans modules by role and platform|module lines only where pwsh is planned (not Ubuntu arm64, not a server), filtered by roles and platforms (default both)

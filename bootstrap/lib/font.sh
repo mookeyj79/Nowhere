@@ -5,8 +5,8 @@
 #  Installs the pinned Nerd Font (the 'font' entry of shared/tools.json) for
 #  the current user and makes it the font of the terminals that are still on
 #  their default font. Run by bootstrap.sh; safe to re-run. Only on a devbox or
-#  user machine with a desktop (the same check as the install plan; NOWHERE_GUI
-#  overrides it): a server is reached over SSH, where the font that counts is
+#  user machine with a desktop (desktop.sh, the install plan's check: WSL has
+#  none, NOWHERE_GUI overrides it): a server is reached over SSH, where the font that counts is
 #  the one on the machine you connect from.
 #
 #    font     the release zip, checked against its sha256, unpacked (only the
@@ -28,13 +28,11 @@ step() { echo "==> $*"; }
 # shellcheck source=bootstrap/lib/fetch.sh
 . "$(dirname "${BASH_SOURCE[0]}")/fetch.sh"
 
+# shellcheck source=bootstrap/lib/desktop.sh
+. "$(dirname "${BASH_SOURCE[0]}")/desktop.sh"
+
 [ "$ROLE" != server ] || exit 0
-case "${NOWHERE_GUI:-}" in
-    1) ;;
-    0) exit 0 ;;
-    *) [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] ||
-        [ "$(systemctl get-default 2> /dev/null || true)" = graphical.target ] || exit 0 ;;
-esac
+nowhere_has_desktop || exit 0
 
 font=$(jq -c '.font' "$REPO_ROOT/shared/tools.json")
 name=$(jq -r '.name' <<< "$font")

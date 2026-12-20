@@ -11,6 +11,10 @@
 # Editor override (default: nano on servers and user machines, 'code --wait' on devboxes)
 # NowhereEditor='code --wait'
 
+# Desktop or not, for VS Code and the font (default: detected; WSL never has
+# one). Exported, so update installs by the same answer as bootstrap (ADR 0021).
+# export NOWHERE_GUI=0
+
 # Extra or overriding `goto` bookmarks (name=path)
 # typeset -A NowhereGotoBookmarks=(src "$HOME/src")
 
