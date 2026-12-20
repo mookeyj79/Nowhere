@@ -7,4 +7,4 @@ So bootstrap and `install.ps1` install with `--scope machine`. That needs an ele
 ## Considered options
 
 - **Require an elevated bootstrap.** Every tool would be machine-wide, but a non-admin run would install nothing, and the tests run bootstrap unelevated.
-- **Keep the default scope and upgrade per user.** `update` would need an unelevated second pass for winget, while Windows Update and the Store step need elevation.
+- **Keep the default scope and upgrade per user.** `update` would need an unelevated second pass for winget, while Windows Update and the Store step need elevation. ADR 0023 later added that pass, for the per-user packages bootstrap doesn't install.

@@ -37,6 +37,18 @@
 #      table is cut by the header's column positions (names and ids can hold
 #      spaces).
 #
+#    Invoke-NowhereWingetUpdate -PinIds
+#      the Winget step, in two passes (ADR 0023): machine-wide packages here,
+#      elevated (Update-WingetSource -Scope machine), then the per-user ones
+#      as the user signed in to this session's desktop, unelevated
+#      (Invoke-NowhereUserWingetPass). With nobody signed in (SSH) the user
+#      pass is skipped with a note. Either pass failing fails the step.
+#
+#    Invoke-NowhereUserWingetPass -User -PinIds
+#      runs WingetUserPass.ps1 as -User with a limited token, through a
+#      one-off scheduled task, and prints its output as it comes. The task
+#      and its folder under ProgramData are removed afterwards.
+#
 #    Get-WingetFailureReason -Lines -ExitCode
 #      $null when one package's upgrade succeeded (or had nothing applicable),
 #      else a one-line reason taken from its output.
@@ -198,15 +210,17 @@ function Get-WingetPinIds {
 #   [*] AppName
 #       [!] Error - <reason>        (only when that app fails)
 # Output is captured per app so a failure is reported right under its own app
-# instead of at the end. $false when any app failed.
+# instead of at the end. -Scope (user or machine) limits it to packages
+# installed in that scope. $false when any app failed.
 function Update-WingetSource {
-    param([Parameter(Mandatory)][string]$Source)
+    param([Parameter(Mandatory)][string]$Source, [ValidateSet('', 'user', 'machine')][string]$Scope = '')
     $ok = $true
-    $table = winget upgrade --source $Source --include-unknown --accept-source-agreements --disable-interactivity 2>$null
+    $scopeArgs = @(if ($Scope) { '--scope', $Scope })
+    $table = winget upgrade --source $Source @scopeArgs --include-unknown --accept-source-agreements --disable-interactivity 2>$null
     foreach ($pkg in @(ConvertFrom-WingetUpgradeTable -Lines $table)) {
         Write-Host -ForegroundColor Green -NoNewline "[*]"
         Write-Host " $($pkg.Name)"
-        $out = winget upgrade --id $pkg.Id --source $Source --include-unknown `
+        $out = winget upgrade --id $pkg.Id --source $Source @scopeArgs --include-unknown `
             --accept-source-agreements --accept-package-agreements --silent --disable-interactivity 2>&1 |
             ForEach-Object { "$_" }
         $reason = Get-WingetFailureReason -Lines $out -ExitCode $LASTEXITCODE
@@ -215,6 +229,129 @@ function Update-WingetSource {
             Write-Host " Error - $reason"
             $ok = $false
         }
+    }
+    $ok
+}
+
+# Pins the self-updating apps that are installed, so they drop out of the
+# upgrade list. winget keeps pins per user, so each pass pins for itself.
+# Silent unless something gets pinned or a pin fails.
+function Add-WingetPins {
+    param([AllowEmptyCollection()] [string[]]$PinIds = @())
+    $ok = $true
+    $pinned = winget pin list --accept-source-agreements 2>$null | Out-String
+    foreach ($id in $PinIds) {
+        if ($pinned -match [regex]::Escape($id)) { continue }
+        winget list --id $id --exact --accept-source-agreements 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { continue }   # not installed
+        winget pin add --id $id --exact --accept-source-agreements 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) { Write-Host "  Pinned $id" } else { Write-Warning "Could not pin $id"; $ok = $false }
+    }
+    $ok
+}
+
+# The user signed in to the desktop of the session update runs in: the owner of
+# that session's explorer.exe, as DOMAIN\user. That is who owns the per-user
+# apps, even when elevation went through another (admin) account. $null when
+# the session has no desktop (SSH, a service).
+function Get-NowhereDesktopUser {
+    $session = (Get-Process -Id $PID).SessionId
+    $shell = Get-CimInstance Win32_Process -Filter "Name = 'explorer.exe' AND SessionId = $session" -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $shell) { return $null }
+    $owner = Invoke-CimMethod -InputObject $shell -MethodName GetOwner -ErrorAction SilentlyContinue
+    if (-not $owner -or $owner.ReturnValue -ne 0 -or -not $owner.User) { return $null }
+    if ($owner.Domain) { "$($owner.Domain)\$($owner.User)" } else { $owner.User }
+}
+
+# Prints the complete lines of the user pass's log from line -From on, colored
+# as the elevated pass colors its own, and returns how many lines are shown.
+# The log is read with sharing, as the user pass may be writing to it.
+function Show-UserPassLog {
+    param([Parameter(Mandatory)][string]$Log, [int]$From = 0)
+    if (-not (Test-Path -LiteralPath $Log)) { return $From }
+    try {
+        $stream = [IO.File]::Open($Log, 'Open', 'Read', 'ReadWrite')
+        try { $text = (New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)).ReadToEnd() }
+        finally { $stream.Dispose() }
+    } catch { return $From }
+    $lines = $text -split "`r?`n"
+    $complete = $lines.Count - 1   # the last piece has no newline yet (or is empty)
+    for ($i = $From; $i -lt $complete; $i++) {
+        $line = $lines[$i]
+        if ($line -match '^(\s*)(\[\*\]|\[!\])(.*)$') {
+            $color = if ($Matches[2] -eq '[*]') { 'Green' } else { 'Red' }
+            Write-Host -NoNewline $Matches[1]
+            Write-Host -ForegroundColor $color -NoNewline $Matches[2]
+            Write-Host $Matches[3]
+        } else { Write-Host $line }
+    }
+    [Math]::Max($From, $complete)
+}
+
+# Runs WingetUserPass.ps1 as -User, unelevated, and waits for it. An elevated
+# process can't drop its own rights, so the pass runs as a one-off scheduled
+# task with an interactive, limited-rights principal: it starts at once in the
+# user's own logon session, needs no password and shows no UAC prompt. The pass
+# and its log live in a folder under ProgramData that -User may write to, as
+# an admin's own temp folder is out of a standard user's reach.
+function Invoke-NowhereUserWingetPass {
+    param(
+        [Parameter(Mandatory)][string]$User,
+        [AllowEmptyCollection()] [string[]]$PinIds = @(),
+        [string]$Root = (Join-Path $env:ProgramData 'Nowhere'),
+        [int]$TimeoutMinutes = 120,
+        [int]$PollSeconds = 1
+    )
+    $id = [guid]::NewGuid().ToString('N')
+    $dir = Join-Path $Root "user-pass-$id"
+    $log = Join-Path $dir 'pass.log'
+    $done = Join-Path $dir 'pass.done'
+    $task = @{ TaskName = "WingetUserPass-$id"; TaskPath = '\Nowhere\' }
+    $ok = $false
+    try {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'UpdateSystem.ps1'), (Join-Path $PSScriptRoot 'WingetUserPass.ps1') -Destination $dir
+        icacls $dir /grant "${User}:(OI)(CI)M" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "could not let $User write to $dir" }
+
+        $pwsh = (Get-Process -Id $PID).Path
+        $argLine = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Log "{1}" -Done "{2}" -PinIds "{3}"' -f
+            (Join-Path $dir 'WingetUserPass.ps1'), $log, $done, ($PinIds -join ',')
+        $action = New-ScheduledTaskAction -Execute $pwsh -Argument $argLine
+        $principal = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+            -ExecutionTimeLimit (New-TimeSpan -Minutes $TimeoutMinutes)
+        Register-ScheduledTask @task -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+        Start-ScheduledTask @task
+
+        $started = Get-Date
+        $shown = 0
+        $elapsed = 0
+        while (-not (Test-Path -LiteralPath $done)) {
+            $shown = Show-UserPassLog -Log $log -From $shown
+            $elapsed = ((Get-Date) - $started).TotalSeconds
+            # A task that is no longer running and wrote no result has died.
+            if ($elapsed -ge 15 -and "$((Get-ScheduledTask @task).State)" -notin 'Running', 'Queued') { break }
+            if ($elapsed -ge $TimeoutMinutes * 60) {
+                Stop-ScheduledTask @task
+                Write-Warning "The per-user winget pass was still running after $TimeoutMinutes minutes; stopped it"
+                break
+            }
+            Start-Sleep -Seconds $PollSeconds
+        }
+        $shown = Show-UserPassLog -Log $log -From $shown
+        if (Test-Path -LiteralPath $done) {
+            $ok = (Get-Content -LiteralPath $done -Raw).Trim() -eq '0'
+        } elseif ($elapsed -lt $TimeoutMinutes * 60) {
+            Write-Warning "The per-user winget pass ended without a result (task result $((Get-ScheduledTaskInfo @task).LastTaskResult))"
+        }
+    } catch {
+        Write-Warning "Could not run the per-user winget pass as ${User}: $_"
+        $ok = $false
+    } finally {
+        Unregister-ScheduledTask @task -Confirm:$false -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
     }
     $ok
 }
@@ -246,25 +383,26 @@ function Invoke-NowhereWindowsUpdate {
 function Invoke-NowhereWingetUpdate {
     param([string[]]$PinIds = (Get-WingetPinIds))
     Write-UpdateHeader 'Updating Applications...'
-    $ok = $true
-
-    # Pin first so pinned apps drop out of the upgrade list. Silent unless something
-    # gets pinned or a pin fails.
-    $pinned = winget pin list --accept-source-agreements 2>$null | Out-String
-    foreach ($id in $PinIds) {
-        if ($pinned -match [regex]::Escape($id)) { continue }
-        winget list --id $id --exact --accept-source-agreements 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { continue }   # not installed
-        winget pin add --id $id --exact --accept-source-agreements 2>&1 | Out-Null
-        if ($LASTEXITCODE -eq 0) { Write-Host "  Pinned $id" } else { Write-Warning "Could not pin $id"; $ok = $false }
-    }
+    $ok = Add-WingetPins -PinIds $PinIds
 
     # Preview table: what is about to be updated. The [*] lines below are what is
     # being worked on right now.
     winget upgrade | Out-Host
     Write-Host ""
 
-    if (-not (Update-WingetSource -Source winget)) { $ok = $false }
+    # Machine-wide packages, here and elevated.
+    if (-not (Update-WingetSource -Source winget -Scope machine)) { $ok = $false }
+
+    # Per-user packages, as their owner and unelevated: an elevated winget
+    # skips them, installs a second copy, or meets an installer that refuses
+    # to run as admin.
+    $user = Get-NowhereDesktopUser
+    if (-not $user) {
+        Write-Host "  No one is signed in to this session's desktop; skipping per-user apps"
+    } else {
+        Write-Host "  Per-user apps for ${user}:"
+        if (-not (Invoke-NowhereUserWingetPass -User $user -PinIds $PinIds)) { $ok = $false }
+    }
     Write-Host -NoNewline "`n"
     $ok
 }
