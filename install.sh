@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  install.sh <devbox|user|server>
+#  install.sh <devbox|user|server> [--infrastructure|--no-infrastructure]
 #
 #  The one-line install for a fresh Debian, Ubuntu or Linux Mint machine:
 #
@@ -8,21 +8,23 @@
 #
 #    1. git (and ca-certificates) via apt, only when git is missing
 #    2. the clone at NOWHERE_DIR (default ~/.nowhere): cloned when absent,
-#       fast-forwarded when it is already a clone. A clone at the old
-#       default, ~/Nowhere, is moved there first (bootstrap then points the
-#       stub at the new place)
+#       fast-forwarded when it is already a clone
 #    3. bootstrap/bootstrap.sh <role> from that clone: the apt packages, pins,
 #       stub, local override and zsh as the login shell
+#
+#  On a devbox, bootstrap asks whether to add the infrastructure tools
+#  (Kubernetes, Docker, OpenTofu, Ansible...); the options answer ahead.
 #
 #  Safe to re-run. NOWHERE_REPO points it at another remote (the tests use a
 #  local one).
 # =============================================================================
 set -euo pipefail
 
-usage() { echo "usage: install.sh <devbox|user|server>" >&2; exit 2; }
-[ $# -eq 1 ] || usage
-ROLE=$1
-case "$ROLE" in devbox | user | server) ;; *) usage ;; esac
+usage() { echo "usage: install.sh <devbox|user|server> [--infrastructure|--no-infrastructure (devbox only)]" >&2; exit 2; }
+case "$*" in
+    devbox | user | server | "devbox --infrastructure" | "devbox --no-infrastructure") ROLE=$1 ;;
+    *) usage ;;
+esac
 
 REPO=${NOWHERE_REPO:-https://github.com/mookeyj79/Nowhere.git}
 DIR=${NOWHERE_DIR:-$HOME/.nowhere}
@@ -42,10 +44,6 @@ if ! command -v git > /dev/null 2>&1; then
 fi
 
 # --- 2. clone -----------------------------------------------------------------------
-if [ -z "${NOWHERE_DIR:-}" ] && [ ! -e "$DIR" ] && [ -d "$HOME/Nowhere/.git" ]; then
-    step "moving the clone from ~/Nowhere to $DIR"
-    mv "$HOME/Nowhere" "$DIR" || die "could not move ~/Nowhere to $DIR"
-fi
 if [ -d "$DIR/.git" ]; then
     step "updating $DIR"
     git -C "$DIR" pull --ff-only || die "could not fast-forward $DIR; sort it out by hand, then re-run"
@@ -57,6 +55,6 @@ else
 fi
 
 # --- 3. bootstrap -------------------------------------------------------------------
-bash "$DIR/bootstrap/bootstrap.sh" "$ROLE" || die "bootstrap failed; fix the error above and re-run"
+bash "$DIR/bootstrap/bootstrap.sh" "$@" || die "bootstrap failed; fix the error above and re-run"
 
 step "Nowhere installed ($ROLE) in $DIR; open a new terminal"

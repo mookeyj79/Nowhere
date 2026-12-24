@@ -77,5 +77,5 @@ export WORKON_HOME=$HOME/.venvs
 # Cache for generated init scripts and completions
 export NOWHERE_CACHE_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/nowhere
 
-# Local bin (uv and the pinned gitleaks land here)
+# Local bin (uv and the pinned release binaries land here)
 [[ -d $HOME/.local/bin ]] && path=($HOME/.local/bin $path)

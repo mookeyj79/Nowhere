@@ -1,6 +1,7 @@
 # VS Code extensions bootstrap installs on a DevBox (one id per line), for the
 # languages and tools Nowhere sets up. Extensions you add yourself stay.
-# A second word limits a line to one platform: windows or linux.
+# A second word limits a line: windows or linux to that platform, infrastructure
+# to a DevBox with the infrastructure tools.
 ms-python.python
 charliermarsh.ruff
 ms-vscode.powershell
@@ -8,15 +9,10 @@ timonwong.shellcheck
 redhat.vscode-yaml
 tamasfe.even-better-toml
 editorconfig.editorconfig
-opentofu.vscode-opentofu
-hashicorp.hcl
-redhat.ansible
-ms-azuretools.vscode-containers
-ms-kubernetes-tools.vscode-kubernetes-tools
-github.vscode-pull-request-github
 ms-vscode-remote.remote-ssh
 ms-vscode-remote.remote-wsl windows
-davidanson.vscode-markdownlint
-streetsidesoftware.code-spell-checker
-alefragnani.project-manager
-ms-vscode.notepadplusplus-keybindings
+opentofu.vscode-opentofu infrastructure
+hashicorp.hcl infrastructure
+redhat.ansible infrastructure
+ms-azuretools.vscode-containers infrastructure
+ms-kubernetes-tools.vscode-kubernetes-tools infrastructure

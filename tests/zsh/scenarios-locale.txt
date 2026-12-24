@@ -1,5 +1,3 @@
 # zsh-only scenarios for bootstrap/lib/locale.sh (same format as ../scenarios.txt).
-locale-timezone-roles|zsh|n/a (Linux only)|devbox and user get America/Chicago, server Etc/UTC, in /etc/localtime and /etc/timezone
-locale-timezone-wsl|zsh|n/a (Linux only)|in WSL the timezone is left to Windows
-locale-generated|zsh|n/a (Linux only)|en_US.UTF-8 is enabled in locale.gen, generated once, and set as LANG with other lines kept
-locale-already-set|zsh|n/a (Linux only)|a machine already on the zone and locale is left untouched, and a second run changes nothing
+locale-kept|zsh|n/a (Linux only)|a machine already on a UTF-8 locale, whatever its language, is left untouched
+locale-set|zsh|n/a (Linux only)|with no locale or one that is not UTF-8, LANG becomes C.UTF-8 and other lines are kept; a second run changes nothing

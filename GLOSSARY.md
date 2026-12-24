@@ -16,6 +16,10 @@ _Avoid_: base, common
 What a DevBox adds on top of the core; User machines and Servers do not load it.
 _Avoid_: extras, dev tools
 
+**Infrastructure tools**:
+The part of the dev tools for Kubernetes, containers, OpenTofu, secrets files and Ansible, which a DevBox has only if its owner said yes.
+_Avoid_: homelab tools, ops layer
+
 **Shared**:
 Files that are not tied to any shell and serve both PowerShell and ZSH, such as the prompt config and the tool manifest.
 _Avoid_: common, global

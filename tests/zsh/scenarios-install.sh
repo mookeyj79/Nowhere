@@ -27,7 +27,7 @@ EOF
     printf '#!/bin/sh\n' > "$IN_BIN/zsh"
     echo /bin/bash > "$IN_BIN/shell"
     chmod +x "$IN_BIN"/*
-    printf '#!/usr/bin/env bash\necho "bootstrap $1" >> "%s/bootstrap.log"\n' "$IN_BIN" > "$IN_REMOTE/bootstrap/bootstrap.sh"
+    printf '#!/usr/bin/env bash\necho "bootstrap $*" >> "%s/bootstrap.log"\n' "$IN_BIN" > "$IN_REMOTE/bootstrap/bootstrap.sh"
     git -C "$IN_REMOTE" init -q
     git -C "$IN_REMOTE" add -A
     git -C "$IN_REMOTE" -c user.name=t -c user.email=t@t commit -q -m init
@@ -73,19 +73,12 @@ scenario_install_reject() {
     assert_match "$IN_OUT" 'is not a git clone'
     assert_empty "$(in_log bootstrap.log)" "bootstrap ran"
 }
-scenario_install_move_old() {
-    new_install_sandbox
-    git clone -q "$IN_REMOTE" "$IN_HOME/Nowhere"
-    run_install devbox
+scenario_install_infrastructure() {
+    new_install_sandbox; run_install devbox --no-infrastructure
     assert_eq "$IN_CODE" 0 "$IN_OUT"
-    assert_no_file "$IN_HOME/Nowhere"
-    assert_file "$IN_HOME/.nowhere/.git"
-    assert_eq "$(in_log bootstrap.log)" "bootstrap devbox"
-    # with both present, or NOWHERE_DIR set, nothing moves
-    new_install_sandbox
-    git clone -q "$IN_REMOTE" "$IN_HOME/Nowhere"
-    IN_OUT=$(env -i HOME="$IN_HOME" PATH="$IN_BIN:$IN_ROOT/host" NOWHERE_REPO="$IN_REMOTE" NOWHERE_DIR="$IN_HOME/elsewhere" \
-        GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 bash "$REPO_ROOT/install.sh" user 2>&1) || fail "$IN_OUT"
-    assert_file "$IN_HOME/Nowhere/.git"
-    assert_file "$IN_HOME/elsewhere/.git"
+    assert_eq "$(in_log bootstrap.log)" "bootstrap devbox --no-infrastructure"
+    # only a devbox has the choice
+    new_install_sandbox; run_install server --infrastructure
+    assert_eq "$IN_CODE" 2 "$IN_OUT"
+    assert_no_file "$IN_HOME/.nowhere"
 }

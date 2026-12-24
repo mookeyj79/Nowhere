@@ -22,8 +22,7 @@ cfg_run() { bs_run bootstrap/lib/configs.sh "${1:-server}" "$BS_CLONE"; assert_e
 scenario_cfg_write() {
     cfg_sandbox; cfg_run
     local cfg=$BS_CLONE/shared/config
-    assert_eq "$(head -n 2 "$BS_HOME/.gitconfig")" "$(printf '[include]\n\tpath = %s/gitconfig' "$cfg")"
-    assert_eq "$(GIT_CONFIG_NOSYSTEM=1 HOME=$BS_HOME git config --global --includes init.defaultBranch)" main 'git reads the include'
+    assert_no_file "$BS_HOME/.gitconfig"
     local nano; nano=$(cat "$BS_HOME/.nanorc")
     assert_eq "$(head -n 1 <<< "$nano")" '# >>> nowhere config >>>'
     assert_line "$nano" 'set linenumbers'
@@ -35,14 +34,12 @@ scenario_cfg_write() {
 
 scenario_cfg_keep() {
     cfg_sandbox
-    printf '[user]\n\tname = Me\n' > "$BS_HOME/.gitconfig"
     printf 'set nowrap\n# >>> mine >>>\nset titlecolor red\n# <<< mine <<<\n' > "$BS_HOME/.nanorc"
     mkdir -p "$BS_HOME/.config/nvim" "$BS_HOME/.config/btop"
     echo 'vim.o.number = false' > "$BS_HOME/.config/nvim/init.lua"
     echo 'my screen' > "$BS_HOME/.screenrc"
     printf 'color_theme = "x"\nupdate_ms = 1000\n' > "$BS_HOME/.config/btop/btop.conf"
     cfg_run
-    assert_eq "$(tail -n 2 "$BS_HOME/.gitconfig")" "$(printf '[user]\n\tname = Me')"
     local nano; nano=$(cat "$BS_HOME/.nanorc")
     assert_line "$nano" 'set linenumbers'
     assert_eq "$(sed -n '/<<< nowhere config <<</,$p' "$BS_HOME/.nanorc" | tail -n +2)" \
@@ -71,10 +68,16 @@ scenario_cfg_code_ext() {
     local log; log=$(bs_log code.log)
     assert_no_line "$log" 'code --install-extension ms-python.python'
     assert_line "$log" 'code --install-extension charliermarsh.ruff'
-    assert_line "$log" 'code --install-extension github.vscode-pull-request-github'
+    assert_line "$log" 'code --install-extension redhat.ansible'
     assert_line "$log" 'code --install-extension ms-vscode-remote.remote-ssh'
     assert_no_line "$log" 'code --install-extension ms-vscode-remote.remote-wsl' 'a Windows-only extension on Linux'
-    assert_no_match "$log" 'install-extension (windows|linux)'
+    assert_no_match "$log" 'install-extension (windows|linux|infrastructure)'
+    # without the infrastructure tools, not their extensions either
+    rm "$BS_BIN/code.log"
+    BS_INFRA=0 cfg_run devbox
+    log=$(bs_log code.log)
+    assert_line "$log" 'code --install-extension charliermarsh.ruff'
+    assert_no_match "$log" 'ansible|opentofu|kubernetes|containers|hashicorp'
 }
 
 scenario_cfg_code_settings() {
@@ -85,22 +88,22 @@ scenario_cfg_code_settings() {
     cfg_run devbox
     assert_eq "$(jq -r '."editor.fontFamily"' "$vs")" "'FiraCode Nerd Font', monospace"
     assert_eq "$(jq -r '."terminal.integrated.fontFamily"' "$vs")" "'FiraCode Nerd Font'"
-    assert_eq "$(jq -r '."editor.linkedEditing"' "$vs")" true
+    assert_eq "$(jq -r '."editor.fontLigatures"' "$vs")" true
     assert_eq "$(jq -r 'has("$comment")' "$vs")" false
     # a value set by hand stays; a missing key is added
     printf '{"editor.fontSize": 14, "terminal.integrated.fontFamily": "Hack"}\n' > "$vs"
     cfg_run devbox
     assert_eq "$(jq -r '."terminal.integrated.fontFamily"' "$vs")" Hack
     assert_eq "$(jq -r '."editor.fontSize"' "$vs")" 14
-    assert_eq "$(jq -r '."editor.guides.bracketPairs"' "$vs")" active
+    assert_eq "$(jq -r '."editor.fontLigatures"' "$vs")" true
     assert_match "$BS_OUT" "added editor.fontFamily, .* to VS Code's settings"
     assert_no_match "$BS_OUT" 'terminal.integrated.fontFamily'
     # a settings file with comments is left alone, with the keys to add
-    printf '{\n  // mine\n  "editor.linkedEditing": false\n}\n' > "$vs"
+    printf '{\n  // mine\n  "editor.fontLigatures": false\n}\n' > "$vs"
     cfg_run devbox
     assert_match "$BS_OUT" 'has comments or is not plain JSON.*by hand: editor.fontFamily'
-    assert_no_match "$BS_OUT" 'by hand: .*linkedEditing'
-    assert_eq "$(cat "$vs")" "$(printf '{\n  // mine\n  "editor.linkedEditing": false\n}')"
+    assert_no_match "$BS_OUT" 'by hand: .*fontLigatures'
+    assert_eq "$(cat "$vs")" "$(printf '{\n  // mine\n  "editor.fontLigatures": false\n}')"
 }
 
 # --- the profile's tool settings (zsh/core/conf.d/05-tools.zsh) ----------------------
@@ -218,51 +221,4 @@ scenario_font_terminals() {
     font_run; assert_eq "$BS_CODE" 0 "font.sh failed: $BS_OUT"
     assert_no_line "$(bs_log gsettings.log)" "gsettings set $schema use-system-font false"
     ! grep -q -- ' -s ' <<< "$(bs_log xfconf.log)" || fail 'xfconf font changed'
-}
-
-# --- the old theme script's leftovers (bootstrap/lib/theme-cleanup.sh) -------------
-# theme_leftovers: a home where a theme was applied with --editors and never
-# taken off, beside files of the owner's own that must stay.
-theme_leftovers() {
-    local c=$BS_HOME/.config
-    mkdir -p "$c/nowhere/theme" "$c/btop/themes" "$c/carapace" "$c/k9s/skins" "$c/nvim/plugin"
-    printf 'theme=nord\neditors=1\nbtop=color_theme = "Default"\ncarapace=created\n' > "$c/nowhere/theme/state"
-    printf '# nowhere-theme: nord\nexport BAT_THEME=nord\n' > "$c/nowhere/theme.zsh"
-    echo 'my own colors' > "$c/nowhere/theme.ps1"
-    echo 'theme[main_bg]="#000000"' > "$c/btop/themes/nowhere.theme"
-    echo 'mine' > "$c/btop/themes/mine.theme"
-    printf 'color_theme = "nowhere"\nupdate_ms = 500\n' > "$c/btop/btop.conf"
-    echo '{}' > "$c/carapace/styles.json"
-    printf '# nowhere-theme: nord\nk9s:\n' > "$c/k9s/skins/nowhere.yaml"
-    echo 'k9s:' > "$c/k9s/skins/mine.yaml"
-    printf -- '-- nowhere-theme: nord\nvim.cmd.colorscheme("nord")\n' > "$c/nvim/plugin/nowhere-theme.lua"
-    printf 'set nowrap\n# >>> nowhere theme >>>\nset titlecolor red\n# <<< nowhere theme <<<\n' > "$BS_HOME/.nanorc"
-}
-cleanup_run() { bs_run bootstrap/lib/theme-cleanup.sh; assert_eq "$BS_CODE" 0 "theme-cleanup.sh failed: $BS_OUT"; }
-
-scenario_theme_cleanup() {
-    new_bootstrap_sandbox; theme_leftovers; cleanup_run
-    local c=$BS_HOME/.config
-    assert_eq "$(cat "$c/btop/btop.conf")" "$(printf 'color_theme = "Default"\nupdate_ms = 500')"
-    [ ! -e "$c/btop/themes/nowhere.theme" ] || fail 'btop theme left'
-    assert_file "$c/btop/themes/mine.theme"
-    [ ! -e "$c/carapace" ] || fail 'carapace styles left'
-    [ ! -e "$c/k9s/skins/nowhere.yaml" ] || fail 'k9s skin left'
-    assert_file "$c/k9s/skins/mine.yaml"
-    [ ! -e "$c/nvim/plugin/nowhere-theme.lua" ] || fail 'nvim plugin file left'
-    assert_eq "$(cat "$BS_HOME/.nanorc")" 'set nowrap'
-    [ ! -e "$c/nowhere/theme" ] || fail 'theme directory left'
-    [ ! -e "$c/nowhere/theme.zsh" ] || fail 'marked theme file left'
-    assert_eq "$(cat "$c/nowhere/theme.ps1")" 'my own colors'
-    assert_match "$BS_OUT" "removed the old theme's color_theme in $c/btop/btop.conf"
-    assert_match "$BS_OUT" "removed the old theme's file \\($c/nowhere/theme.zsh\\)"
-    assert_eq "$(grep -c '^==> removed' <<< "$BS_OUT")" 8 "one line per removal: $BS_OUT"
-}
-
-scenario_theme_cleanup_rerun() {
-    new_bootstrap_sandbox; theme_leftovers; cleanup_run
-    local before; before=$(cd "$BS_HOME" && find . -type f -exec sha256sum {} + | sort)
-    cleanup_run
-    assert_empty "$BS_OUT" 'a second run reported something'
-    assert_eq "$(cd "$BS_HOME" && find . -type f -exec sha256sum {} + | sort)" "$before" 'files changed'
 }

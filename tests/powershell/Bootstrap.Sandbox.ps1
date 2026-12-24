@@ -123,8 +123,10 @@ function Get-SandboxPath {
     @($Sandbox.Bin) + @($dirs | Select-Object -Unique) -join [IO.Path]::PathSeparator
 }
 
+# Invoke-Bootstrap <sandbox> [-Role] [-Options]  a devbox answers yes to the
+# infrastructure tools unless -Options says otherwise; '' gives no answer.
 function Invoke-Bootstrap {
-    param($Sandbox, [string]$Role = 'devbox')
+    param($Sandbox, [string]$Role = 'devbox', [string]$Options = $(if ($Role -eq 'devbox') { '-Infrastructure' }))
     $pwsh = (Get-Process -Id $PID).Path
     $path = Get-SandboxPath $Sandbox
     $modDir = Join-Path $Sandbox.Root 'modules'
@@ -144,13 +146,13 @@ function Invoke-RestMethod {
 }
 '@
     $script = Join-Path $Sandbox.Clone 'bootstrap/bootstrap.ps1'
-    $cmd = "$fakes`n& '$script' '$Role' -RepoRoot '$($Sandbox.Clone)' -ProfilePath '$($Sandbox.Profile)' -ConfigDir '$($Sandbox.Config)' -MotdConfigDir '$($Sandbox.MotdConfig)'"
+    $cmd = "$fakes`n& '$script' '$Role' $Options -RepoRoot '$($Sandbox.Clone)' -ProfilePath '$($Sandbox.Profile)' -ConfigDir '$($Sandbox.Config)' -MotdConfigDir '$($Sandbox.MotdConfig)'"
     # XDG_CONFIG_HOME and LOCALAPPDATA too: the tool settings step writes under them.
     $vars = @{ PATH = $path; HOME = $Sandbox.Home; USERPROFILE = $Sandbox.Home; FAKE_BIN = $Sandbox.Bin
                XDG_CONFIG_HOME = (Join-Path $Sandbox.Home '.config'); LOCALAPPDATA = (Join-Path $Sandbox.Home 'AppData/Local')
                APPDATA = (Join-Path $Sandbox.Home 'AppData/Roaming'); XDG_DATA_HOME = (Join-Path $Sandbox.Home '.local/share')
                NOWHERE_FONT_REGISTRY = $Sandbox.FontRegistry; NOWHERE_DOWNLOAD_MIRROR = $Sandbox.Mirror
-               FAKE_MODULES = $modDir; FAKE_UV_BODY = $script:FakeUv; PSModulePath = $modDir }
+               NOWHERE_INFRASTRUCTURE = $null; FAKE_MODULES = $modDir; FAKE_UV_BODY = $script:FakeUv; PSModulePath = $modDir }
     $saved = @{}
     foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
     try {
@@ -168,12 +170,12 @@ function Read-Log {
     if (Test-Path $f) { @(Get-Content $f) } else { @() }
 }
 
-# Invoke-Configs <sandbox> [-Role]  run bootstrap/lib/Configs.ps1 from the
+# Invoke-Configs <sandbox> [-Role] [-Infrastructure 0|1]  run bootstrap/lib/Configs.ps1 from the
 # sandbox clone in a child pwsh, with shims for nvim and btop and a fake code
 # (logging to code.log, listing ms-python.python as installed) first on PATH.
 # HomeDir, NvimDir, BtopDir, APPDATA and LOCALAPPDATA all point into the sandbox home.
 function Invoke-Configs {
-    param($Sandbox, [string]$Role = 'server')
+    param($Sandbox, [string]$Role = 'server', [string]$Infrastructure)
     foreach ($t in 'nvim', 'btop') {
         if ($IsWindows) { Set-Content (Join-Path $Sandbox.Bin "$t.cmd") '@exit /b 0' }
         else { $f = Join-Path $Sandbox.Bin $t; Set-Content $f "#!/bin/sh`nexit 0"; chmod +x $f }
@@ -188,27 +190,7 @@ if ($args[0] -eq '--list-extensions') { 'ms-python.python' }
     $cmd = "& '$script' -Role '$Role' -RepoRoot '$($Sandbox.Clone)' -HomeDir '$h' -NvimDir '$(Join-Path $h '.config/nvim')' -BtopDir '$(Join-Path $h '.config/btop')'"
     # APPDATA too: VS Code's settings live under it on Windows, and a test must never write the real one.
     $vars = @{ PATH = (Get-SandboxPath $Sandbox); HOME = $h; USERPROFILE = $h; XDG_CONFIG_HOME = (Join-Path $h '.config')
-               APPDATA = (Join-Path $h 'AppData/Roaming'); LOCALAPPDATA = (Join-Path $h 'AppData/Local') }
-    $saved = @{}
-    foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
-    try {
-        $out = & $pwsh -NoProfile -NoLogo -NonInteractive -Command $cmd 2>&1
-        $code = $LASTEXITCODE
-    } finally {
-        foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
-    }
-    [pscustomobject]@{ ExitCode = $code; Output = @($out | ForEach-Object { "$_" }) }
-}
-
-# Invoke-ThemeCleanup <sandbox>  run bootstrap/lib/ThemeCleanup.ps1 against the
-# sandbox home, with btop's folder at ~/.config/btop on every platform.
-function Invoke-ThemeCleanup {
-    param($Sandbox)
-    $pwsh = (Get-Process -Id $PID).Path
-    $h = $Sandbox.Home
-    $cmd = "& '$(Join-Path $Sandbox.Clone 'bootstrap/lib/ThemeCleanup.ps1')' -HomeDir '$h' -BtopDir '$(Join-Path $h '.config/btop')'"
-    $vars = @{ HOME = $h; USERPROFILE = $h; XDG_CONFIG_HOME = (Join-Path $h '.config'); K9S_CONFIG_DIR = $null
-               APPDATA = (Join-Path $h 'AppData/Roaming'); LOCALAPPDATA = (Join-Path $h 'AppData/Local') }
+               APPDATA = (Join-Path $h 'AppData/Roaming'); LOCALAPPDATA = (Join-Path $h 'AppData/Local'); NOWHERE_INFRASTRUCTURE = $Infrastructure }
     $saved = @{}
     foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
     try {

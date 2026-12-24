@@ -4,6 +4,9 @@
 #  and translating Windows paths to /mnt/<drive>/... automatically.
 # =============================================================================
 
+# Ansible is one of the infrastructure tools, which this machine said no to.
+if ($env:NOWHERE_INFRASTRUCTURE -eq '0') { return }
+
 #  Override the distro / pyenv env with $NowhereAnsibleWslDistro and
 #  $NowhereAnsiblePyenvEnv in local.ps1.
 $script:AnsibleWslDistro = if ($NowhereAnsibleWslDistro) { $NowhereAnsibleWslDistro } else { 'debian' }

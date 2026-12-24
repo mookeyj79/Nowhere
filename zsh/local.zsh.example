@@ -11,7 +11,7 @@
 # Editor override (default: nano on servers and user machines, 'code --wait' on devboxes with VS Code)
 # NowhereEditor='code --wait'
 
-# Desktop or not, for VS Code and the font (default: detected; WSL never has
+# Desktop or not, for VS Code, GParted and the font (default: detected; WSL never has
 # one). Exported, so update-system installs by the same answer as bootstrap (ADR 0021).
 # export NOWHERE_GUI=0
 

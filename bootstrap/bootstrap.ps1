@@ -1,8 +1,12 @@
 # =============================================================================
-#  bootstrap.ps1 <devbox|user|server>
+#  bootstrap.ps1 <devbox|user|server> [-Infrastructure|-NoInfrastructure]
 #
 #  Readies a Windows machine for Nowhere. Safe to re-run: every step checks
 #  state first and does nothing when already done.
+#
+#    On a devbox, first: whether to add the infrastructure tools (kubectl,
+#    helm, k9s, Docker CLI, OpenTofu, sops, age). The answer is a switch, else
+#    the one saved in the profile stub by the last run, else asked.
 #
 #    1. winget tools from the install plan (lib/Plan.ps1: shared/tools.json,
 #       core always, dev on devbox)
@@ -12,14 +16,10 @@
 #       shared/server-motd/config.toml.example; PowerShell modules from
 #       powershell/modules.json at exact versions
 #    4. stub at the profile path (a different existing stub is backed up),
-#       then what the old theme script left behind removed
-#       (lib/ThemeCleanup.ps1), then the tool settings (lib/Configs.ps1: git
-#       include, a block in ~/.nanorc, the nvim stub, btop's update interval,
+#       then the tool settings (lib/Configs.ps1: a block in ~/.nanorc, the nvim stub, btop's update interval,
 #       VS Code extensions on a devbox), and except on a server the pinned Nerd Font, set in
 #       the terminals still on their default font (lib/Font.ps1)
 #    5. local override seeded from local.ps1.example if missing, owner-only
-#    6. git core.hooksPath = .githooks in this clone; skipped when the folder was
-#       copied rather than cloned (no .git)
 #
 #  Server editions without winget (Windows Server 2022 and older): step 1 is
 #  skipped with a warning naming the tools to install by hand; everything
@@ -32,6 +32,8 @@ param(
     [Parameter(Mandatory, Position = 0)]
     [ValidateSet('devbox', 'user', 'server')]
     [string]$Role,
+    [switch]$Infrastructure,
+    [switch]$NoInfrastructure,
     [string]$RepoRoot = (Split-Path $PSScriptRoot -Parent),
     [string]$ProfilePath = $PROFILE.CurrentUserCurrentHost,
     [string]$ConfigDir = (Join-Path $HOME '.config/nowhere'),
@@ -58,6 +60,35 @@ function Copy-OwnerOnly($Source, $Dest) {
     }
     $true
 }
+
+# --- Infrastructure tools: yes or no (devbox) ---------------------------------
+if (($Infrastructure -or $NoInfrastructure) -and $Role -ne 'devbox') { throw '-Infrastructure and -NoInfrastructure are for a devbox' }
+if ($Infrastructure -and $NoInfrastructure) { throw 'pick one of -Infrastructure and -NoInfrastructure' }
+
+# The answer in the stub bootstrap wrote, 1 or 0. A devbox from before the
+# question has none there, and has the tools: that is a 1.
+function Get-SavedInfrastructure {
+    if (-not (Test-Path -LiteralPath $ProfilePath)) { return }
+    $lines = @(Get-Content -LiteralPath $ProfilePath)
+    if ($lines -notcontains "`$env:NOWHERE_ROLE = 'devbox'") { return }
+    if ($lines -contains "`$env:NOWHERE_INFRASTRUCTURE = '0'") { '0' } else { '1' }
+}
+# With nobody to ask, the answer is no: the tools can be added any time.
+function Read-Infrastructure {
+    Write-Host 'Infrastructure tools: kubectl, helm, k9s, Docker CLI, OpenTofu, sops and age.'
+    try { $reply = Read-Host 'Install them on this devbox? [y/N]' }
+    catch {
+        Step 'nobody to ask: leaving out the infrastructure tools (add them with -Infrastructure)'
+        $reply = ''
+    }
+    if ($reply -match '^\s*y') { '1' } else { '0' }
+}
+$answer = $null
+if ($Role -eq 'devbox') {
+    $answer = if ($Infrastructure) { '1' } elseif ($NoInfrastructure) { '0' } else { Get-SavedInfrastructure }
+    if (-not $answer) { $answer = Read-Infrastructure }
+}
+$env:NOWHERE_INFRASTRUCTURE = $answer      # read by Plan.ps1 and Configs.ps1
 
 # --- 1. Tools ----------------------------------------------------------------
 . (Join-Path $RepoRoot 'bootstrap/lib/Plan.ps1')
@@ -108,7 +139,7 @@ if (@($plan | Where-Object { $_.Kind -eq 'uvtool' -and $_.Name -eq 'server-motd'
 $entry = Join-Path $RepoRoot 'powershell/profile.ps1'
 $stub = @"
 # Nowhere stub (written by bootstrap.ps1). Logic lives in the clone.
-`$env:NOWHERE_ROLE = '$Role'
+`$env:NOWHERE_ROLE = '$Role'$(if ($answer) { "`n`$env:NOWHERE_INFRASTRUCTURE = '$answer'" })
 . '$entry'
 "@
 $current = if (Test-Path -LiteralPath $ProfilePath) { Get-Content -LiteralPath $ProfilePath -Raw }
@@ -124,7 +155,6 @@ if ($null -eq $current -or $current.TrimEnd() -ne $stub.TrimEnd()) {
 }
 
 # --- 4b. Tool settings ---------------------------------------------------------
-& (Join-Path $RepoRoot 'bootstrap/lib/ThemeCleanup.ps1')
 & (Join-Path $RepoRoot 'bootstrap/lib/Configs.ps1') -Role $Role -RepoRoot $RepoRoot
 & (Join-Path $RepoRoot 'bootstrap/lib/Font.ps1') -Role $Role -RepoRoot $RepoRoot
 
@@ -132,15 +162,6 @@ if ($null -eq $current -or $current.TrimEnd() -ne $stub.TrimEnd()) {
 $override = Join-Path $ConfigDir 'local.ps1'
 if (Copy-OwnerOnly (Join-Path $RepoRoot 'powershell/local.ps1.example') $override) {
     Step "seeded $override (owner-only)"
-}
-
-# --- 6. Secrets hook ---------------------------------------------------------
-# Only a git clone can commit, so a copied folder has nothing to guard.
-if (Test-Path (Join-Path $RepoRoot '.git')) {
-    & git -C $RepoRoot config core.hooksPath .githooks
-    if ($LASTEXITCODE -ne 0) { throw 'git config core.hooksPath failed' }
-} else {
-    Step "no .git in $RepoRoot (a copied folder): secrets hook skipped"
 }
 
 Step "bootstrap complete ($Role)"

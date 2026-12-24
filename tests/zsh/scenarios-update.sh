@@ -116,11 +116,11 @@ scenario_update_uvtool_repin() {
 }
 scenario_update_release_missing() {
     new_update_sandbox
-    rm -f "$BS_HOME/.local/bin/gitleaks"
+    rm -f "$BS_HOME/.local/bin/hexyl"
     run_update
     assert_eq "$BS_CODE" 0 "$BS_OUT"
-    [ -x "$BS_HOME/.local/bin/gitleaks" ] || fail 'gitleaks not reinstalled'
-    assert_eq "$(bs_fetched | grep -c gitleaks)" 1 'gitleaks not downloaded once'
+    [ -x "$BS_HOME/.local/bin/hexyl" ] || fail 'hexyl not reinstalled'
+    assert_eq "$(bs_fetched | grep -c hexyl)" 1 'hexyl not downloaded once'
     assert_eq "$(bs_fetched | grep -c starship)" 0 'starship downloaded though at its pin'
 }
 scenario_update_release_caps() {
@@ -211,6 +211,11 @@ scenario_update_repos() {
     assert_eq "$(cat "$own")" 'URIs: https://example.invalid/mine'
     BS_ROLE=devbox run_update
     assert_no_match "$BS_OUT" 'refreshed the'
+    # a no to the infrastructure tools doesn't leave their repositories to go stale
+    age_docker_repo
+    BS_ROLE=devbox BS_INFRA=0 run_update
+    assert_eq "$BS_CODE" 0 "$BS_OUT"
+    assert_docker_repo_fresh
 }
 scenario_update_repos_badkey() {
     new_update_repos_sandbox

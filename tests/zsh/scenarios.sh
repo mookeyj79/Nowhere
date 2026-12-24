@@ -151,22 +151,85 @@ scenario_boot_local_keep() {
     assert_eq "$(cksum < "$f")" "$before" 'override changed'
     assert_eq "$(stat -c %a "$f")" 644 'override mode touched'
 }
-scenario_boot_hooks() {
-    new_bootstrap_sandbox
-    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
-    assert_eq "$(git -C "$BS_CLONE" config core.hooksPath)" .githooks
-}
 scenario_boot_welcome() {
     new_bootstrap_sandbox
     run_bootstrap user; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
     assert_eq "$(tail -n 1 <<< "$BS_OUT")" 'Welcome to Nowhere.'
 }
-scenario_boot_hooks_copied() {
+scenario_boot_copied() {
     new_bootstrap_sandbox
     rm -rf "$BS_CLONE/.git"
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
-    assert_match "$BS_OUT" 'secrets hook skipped'
     assert_match "$BS_OUT" 'bootstrap complete'
+}
+# answer_bootstrap <reply>  bootstrap a devbox on a terminal of its own, typing
+# <reply> at the question. Stdin is closed, as the question must not read it (in
+# the one-line install it is the script). An empty <reply> gives no terminal.
+answer_bootstrap() {
+    printf 'exec python3 -I "$1" "$2" bash "$3" devbox < /dev/null\n' > "$BS_CLONE/on-tty.sh"
+    cat > "$BS_CLONE/on-tty.py" << 'PY'
+import os, pty, subprocess, sys
+reply, command = sys.argv[1], sys.argv[2:]
+if not reply:
+    sys.exit(subprocess.run(command, start_new_session=True).returncode)
+pid, fd = pty.fork()
+if pid == 0:
+    null = os.open("/dev/null", os.O_RDONLY)
+    os.dup2(null, 0)
+    os.execvp(command[0], command)
+seen, sent = b"", False
+while True:
+    try:
+        data = os.read(fd, 4096)
+    except OSError:
+        break
+    if not data:
+        break
+    seen += data
+    if not sent and b"[y/N]" in seen:
+        os.write(fd, reply.encode() + b"\n")
+        sent = True
+sys.stdout.write(seen.decode(errors="replace").replace("\r\n", "\n"))
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+PY
+    bs_run on-tty.sh "$BS_CLONE/on-tty.py" "$1" "$BS_CLONE/bootstrap/bootstrap.sh"
+    assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+}
+scenario_boot_infrastructure_ask() {
+    local z=.zshrc
+    new_bootstrap_sandbox; answer_bootstrap y
+    assert_match "$BS_OUT" 'Install them on this devbox'
+    assert_line "$(cat "$BS_HOME/$z")" "export NOWHERE_INFRASTRUCTURE='1'"
+    assert_file "$BS_HOME/.local/bin/helm"
+    new_bootstrap_sandbox; answer_bootstrap n
+    assert_line "$(cat "$BS_HOME/$z")" "export NOWHERE_INFRASTRUCTURE='0'"
+    assert_no_file "$BS_HOME/.local/bin/helm"
+    assert_no_line "$(bs_log installed.txt)" kubectl
+    assert_line "$(bs_log installed.txt)" gh
+    # nobody to ask: no, and it says how to add them
+    new_bootstrap_sandbox; answer_bootstrap ''
+    assert_line "$(cat "$BS_HOME/$z")" "export NOWHERE_INFRASTRUCTURE='0'"
+    assert_match "$BS_OUT" 'add them with --infrastructure'
+}
+scenario_boot_infrastructure_saved() {
+    local z
+    new_bootstrap_sandbox; z=$BS_HOME/.zshrc
+    run_bootstrap devbox --no-infrastructure; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    # a re-run keeps the saved no without asking; an option changes it
+    answer_bootstrap ''
+    assert_no_match "$BS_OUT" 'no terminal|Install them'
+    assert_line "$(cat "$z")" "export NOWHERE_INFRASTRUCTURE='0'"
+    run_bootstrap devbox --infrastructure; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    assert_file "$BS_HOME/.local/bin/helm"
+    # a devbox from before the question has no answer: it keeps its tools
+    sed -i '/INFRASTRUCTURE/d' "$z"
+    answer_bootstrap ''
+    assert_line "$(cat "$z")" "export NOWHERE_INFRASTRUCTURE='1'"
+    # the choice is a devbox's alone
+    run_bootstrap server; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    assert_no_match "$(cat "$z")" INFRASTRUCTURE
+    run_bootstrap server --infrastructure
+    assert_eq "$BS_CODE" 2 'accepted on a server'
 }
 scenario_boot_idempotent() {
     new_bootstrap_sandbox
@@ -186,18 +249,21 @@ scenario_boot_idempotent() {
 scenario_boot_gitleaks_release() {
     new_bootstrap_sandbox
     run_bootstrap server; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    assert_no_file "$BS_HOME/.local/bin/gitleaks" 'gitleaks on a server'
+    new_bootstrap_sandbox
+    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
     local ver; ver=$(jq -r '.tools[] | select(.name == "gitleaks") | .release.version' "$BS_CLONE/shared/tools.json")
     [ -x "$BS_HOME/.local/bin/gitleaks" ] || fail 'gitleaks not installed'
     assert_eq "$("$BS_HOME/.local/bin/gitleaks" version)" "gitleaks $ver"
     assert_match "$(bs_fetched)" "download/v$ver/gitleaks_${ver}_linux_"
     assert_no_line "$(bs_log installed.txt)" gitleaks
-    run_bootstrap server
+    run_bootstrap devbox
     assert_eq "$(bs_fetched | grep -c gitleaks)" 1 'gitleaks downloaded twice'
 }
 scenario_boot_gitleaks_badsum() {
     new_bootstrap_sandbox
     bs_tamper rel/gitleaks
-    run_bootstrap server
+    run_bootstrap devbox
     [ "$BS_CODE" -ne 0 ] || fail 'bad checksum accepted'
     assert_match "$BS_OUT" 'sha256 mismatch for https://github.com/gitleaks/'
     assert_match "$BS_OUT" 'pins: gitleaks .* not installed'
@@ -222,14 +288,14 @@ scenario_boot_release_core() {
     new_bootstrap_sandbox
     run_bootstrap server; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
     local t ver
-    for t in starship carapace gitleaks eza hexyl bandwhich; do
+    for t in starship carapace eza hexyl bandwhich; do
         ver=$(jq -r --arg n "$t" '.tools[] | select(.name == $n) | .release.version' "$BS_CLONE/shared/tools.json")
         [ -x "$BS_HOME/.local/bin/$t" ] || fail "$t not installed"
         assert_match "$("$BS_HOME/.local/bin/$t" --version)" "$t $ver"
     done
     assert_no_file "$BS_HOME/.local/bin/helm"
     run_bootstrap server; assert_eq "$BS_CODE" 0 "rerun failed: $BS_OUT"
-    for t in starship carapace gitleaks eza hexyl bandwhich; do
+    for t in starship carapace eza hexyl bandwhich; do
         assert_eq "$(bs_fetched | grep -c "$t")" 1 "$t downloaded twice"
     done
 }
@@ -269,8 +335,8 @@ scenario_boot_linux_routes() {
     # every release pins a version and a sha256 for both arches
     miss=$(jq -r '.tools[] | select(.release) | select((.release.version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$") | not) or (.release.sha256.x64 | test("^[0-9a-f]{64}$") | not) or (.release.sha256.arm64 | test("^[0-9a-f]{64}$") | not)) | .name' "$m")
     assert_empty "$miss" 'release pins incomplete'
-    # every dev tool has a Linux route too (code comes from Microsoft's repository)
-    miss=$(jq -r '.tools[] | select(.layer == "dev") | select((.packages.apt // .release // .installer) | not) | .name' "$m")
+    # every dev tool has a Linux route too, but DiskGenius, which is Windows only (Linux gets GParted)
+    miss=$(jq -r '.tools[] | select(.layer == "dev") | select(.name != "diskgenius") | select((.packages.apt // .release // .installer) | not) | .name' "$m")
     assert_empty "$miss" 'dev tools with no Linux route'
     # every vendor repository pins its key and names a package
     miss=$(jq -r '.tools[] | select(.aptRepo) | select(([.aptRepo.signer | ., .releases[]? | (.url and (.fingerprints | length > 0 and all(test("^[0-9A-F]{40}$"))))] | all | not) or (.packages.apt | not) or (.aptRepo.uris | not) or (.aptRepo.suites | not)) | .name' "$m")

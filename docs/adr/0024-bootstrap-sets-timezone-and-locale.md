@@ -1,5 +1,7 @@
 # Bootstrap sets the timezone and locale
 
+Superseded by [ADR 0027](0027-personal-choices-stay-out.md): the timezone is left alone, and so is any UTF-8 locale.
+
 A fresh Debian or Ubuntu image comes up on UTC with only the `C.UTF-8` locale, and a desktop install takes whatever was picked in its installer. Every Linux machine should instead be on English in UTF-8, with the clock in local time where a person sits at it and in UTC where logs from several servers are read side by side.
 
 Bootstrap sets both on every Linux role, through `bootstrap/lib/locale.sh`:

@@ -61,8 +61,9 @@ nowhere_refresh_repos() {
         $SUDO apt-get install -y gpg || { $SUDO apt-get update || true; $SUDO apt-get install -y gpg; } ||
             { REPO_PROBLEMS+=("gpg could not be installed, so no signing key was checked"); return 1; }
     fi
-    # Every tool with a repository, whatever this machine's role or desktop is now.
-    plan=$(NOWHERE_GUI=1 bash "$lib/plan.sh" devbox) || { REPO_PROBLEMS+=("cannot read the install plan"); return 1; }
+    # Every tool with a repository, whatever this machine's role, desktop or
+    # infrastructure answer is now.
+    plan=$(NOWHERE_GUI=1 NOWHERE_INFRASTRUCTURE=1 bash "$lib/plan.sh" devbox) || { REPO_PROBLEMS+=("cannot read the install plan"); return 1; }
     key=$(mktemp) || { REPO_PROBLEMS+=("cannot make a temporary file"); return 1; }
     while IFS=$'\t' read -r _ tool _ url fprs uris suites comps _; do
         { [ -e "$APT_DIR/sources.list.d/nowhere-$tool.sources" ] && [ "$uris" != - ]; } || continue

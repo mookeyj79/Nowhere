@@ -7,8 +7,6 @@
 #  tool keeps its own file: Nowhere adds a line or a marked block that points
 #  at the clone, and never replaces a file someone else wrote.
 #
-#    git     an [include] of shared/config/gitconfig at the top of
-#            ~/.gitconfig, so anything set further down in it wins
 #    nano    a '# >>> nowhere config >>>' block at the top of ~/.nanorc with
 #            shared/config/nanorc and the syntax files that exist; replaced
 #            each run (nano reads options only from the nanorc itself, never
@@ -20,7 +18,8 @@
 #    btop    update_ms = 500 in ~/.config/btop/btop.conf, when the file is
 #            missing or still has btop's default (2000)
 #    code    on a devbox, the extensions in shared/config/vscode-extensions.txt
-#            that are not installed yet (a failure warns and goes on), and the
+#            that are not installed yet (a failure warns and goes on; those marked
+#            infrastructure only with the infrastructure tools), and the
 #            settings in shared/config/vscode-settings.json that settings.json
 #            does not have yet (a settings file with comments is left alone,
 #            with a note naming the missing keys)
@@ -38,17 +37,6 @@ XDG=${XDG_CONFIG_HOME:-$HOME/.config}
 
 step() { echo "==> $*"; }
 note() { echo "configs: $*" >&2; }
-
-# --- git ---------------------------------------------------------------------------
-gitconfig=$HOME/.gitconfig
-if ! { [ -f "$gitconfig" ] && grep -qF -- "path = $CFG/gitconfig" "$gitconfig"; }; then
-    {
-        printf '[include]\n\tpath = %s/gitconfig\n' "$CFG"
-        [ -f "$gitconfig" ] && cat "$gitconfig"
-    } > "$gitconfig.nowhere"
-    mv "$gitconfig.nowhere" "$gitconfig"
-    step "included Nowhere's git settings in $gitconfig"
-fi
 
 # --- nano ----------------------------------------------------------------------------
 nanorc=$HOME/.nanorc
@@ -117,7 +105,11 @@ if [ "$ROLE" = devbox ] && command -v code > /dev/null 2>&1; then
     have=$(code --list-extensions 2> /dev/null | tr '[:upper:]' '[:lower:]') || have=""
     while read -r ext only _; do
         case "$ext" in '#'* | '') continue ;; esac
-        [ -z "$only" ] || [ "$only" = linux ] || continue
+        case "$only" in
+            '' | linux) ;;
+            infrastructure) [ "${NOWHERE_INFRASTRUCTURE:-}" != 0 ] || continue ;;
+            *) continue ;;
+        esac
         grep -qxF -- "${ext,,}" <<< "$have" && continue
         step "installing the VS Code extension $ext"
         code --install-extension "$ext" > /dev/null 2>&1 || note "could not install the VS Code extension $ext"

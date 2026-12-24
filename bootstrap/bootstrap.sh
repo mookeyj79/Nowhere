@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  bootstrap.sh <devbox|user|server>
+#  bootstrap.sh <devbox|user|server> [--infrastructure|--no-infrastructure]
 #
 #  Readies a Debian, Ubuntu or Linux Mint machine for Nowhere. Safe to re-run: every step
 #  checks state first and does nothing when already done.
 #
-#    0. prerequisites (jq, curl, ca-certificates, unzip, tzdata, locales) via
-#       apt, then the timezone (America/Chicago on a devbox or user machine,
-#       Etc/UTC on a server; left to Windows in WSL) and the en_US.UTF-8
-#       locale (lib/locale.sh)
+#    On a devbox, first: whether to add the infrastructure tools (kubectl,
+#    helm, k9s, Docker CLI, OpenTofu, sops, age, Ansible). The answer is an
+#    option, else the one saved in ~/.zshrc by the last run, else asked.
+#
+#    0. prerequisites (jq, curl, ca-certificates, unzip) via apt, then a UTF-8
+#       default locale when the machine has none (lib/locale.sh)
 #       Vendor apt repositories an earlier run added are refreshed here too
 #       (lib/apt-repo.sh: renewed keys, moved pins)
 #    1. apt packages from the install plan (lib/plan.sh: shared/tools.json,
@@ -20,38 +22,39 @@
 #       answered first; apt-get runs non-interactive, so no package asks
 #    2. uv via Astral's official installer, only when not on PATH
 #    3. pins (lib/pins.sh --strict): pinned release binaries (starship,
-#       carapace, gitleaks, eza, hexyl, bandwhich, and on a devbox helm, k9s,
-#       tofu, sops, age) into ~/.local/bin, sha256-checked, bandwhich with the
+#       carapace, eza, hexyl, bandwhich, on a devbox gitleaks, and with the
+#       infrastructure tools helm, k9s, tofu, sops, age) into ~/.local/bin, sha256-checked, bandwhich with the
 #       capabilities it needs to see traffic (sudo setcap); uv's Python at
 #       the pinned minor version as the default python and python3; on a
 #       server, server-motd as a system-wide uv tool; zsh plugins at their
 #       pinned SHAs; on a devbox, PowerShell modules at their pins via pwsh
 #    4. server only: server-motd config seeded (no overwrite, 600) and the
 #       root-owned update-motd.d hook
-#    5. ~/.zshrc stub (a different existing stub is backed up), then what the
-#       old theme script left behind removed (lib/theme-cleanup.sh), then the
-#       tool settings (lib/configs.sh: git include, a block in ~/.nanorc,
+#    5. ~/.zshrc stub (a different existing stub is backed up), then the
+#       tool settings (lib/configs.sh: a block in ~/.nanorc,
 #       nvim and screen stubs, btop's update interval, VS Code extensions on a
 #       devbox), and on a devbox or user machine with a desktop the pinned Nerd Font,
 #       set in the terminals still on their default font (lib/font.sh)
 #    6. local override seeded from local.zsh.example if missing, mode 600
-#    7. git core.hooksPath = .githooks in this clone; skipped when the folder was
-#       copied rather than cloned (no .git)
-#    8. zsh as the login shell, when it is not already (chsh via sudo)
+#    7. zsh as the login shell, when it is not already (chsh via sudo)
 #
 #  Everything is rooted at $HOME and the clone this script lives in, so the
 #  sandbox tests only need a throwaway HOME and a fake package manager on PATH.
 #  NOWHERE_MOTD_DIR, NOWHERE_MOTD_CONFIG_DIR, NOWHERE_UVTOOL_BIN_DIR and
-#  NOWHERE_APT_DIR, NOWHERE_ETC_DIR and NOWHERE_ZONEINFO_DIR move the
+#  NOWHERE_APT_DIR and NOWHERE_ETC_DIR move the
 #  root-owned paths for those tests, and
 #  NOWHERE_OS_RELEASE stands in for /etc/os-release.
 # =============================================================================
 set -euo pipefail
 
-usage() { echo "usage: bootstrap.sh <devbox|user|server>" >&2; exit 2; }
-[ $# -eq 1 ] || usage
-ROLE=$1
-case "$ROLE" in devbox | user | server) ;; *) usage ;; esac
+usage() { echo "usage: bootstrap.sh <devbox|user|server> [--infrastructure|--no-infrastructure (devbox only)]" >&2; exit 2; }
+ANSWER=""
+case "$*" in
+    devbox | user | server) ROLE=$1 ;;
+    "devbox --infrastructure") ROLE=$1 ANSWER=1 ;;
+    "devbox --no-infrastructure") ROLE=$1 ANSWER=0 ;;
+    *) usage ;;
+esac
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 case "$REPO_ROOT" in *"'"*) echo "clone path must not contain a single quote" >&2; exit 1 ;; esac
@@ -92,9 +95,38 @@ apt_ensure() {
     done
 }
 
+# --- Infrastructure tools: yes or no (devbox) ------------------------------------
+# saved_infrastructure: the answer in the ~/.zshrc bootstrap wrote, 1 or 0. A
+# devbox from before the question has none there, and has the tools: that is a 1.
+saved_infrastructure() {
+    [ -r "$ZSHRC" ] && grep -qxF "export NOWHERE_ROLE='devbox'" "$ZSHRC" || return 0
+    if grep -qxF "export NOWHERE_INFRASTRUCTURE='0'" "$ZSHRC"; then echo 0; else echo 1; fi
+}
+# Asked on the terminal, not stdin, which is the script itself in the one-line
+# install. With no terminal the answer is no: the tools can be added any time.
+ask_infrastructure() {
+    local reply=""
+    if { : < /dev/tty; } 2> /dev/null; then
+        {
+            echo "Infrastructure tools: kubectl, helm, k9s, Docker CLI, OpenTofu, sops, age and Ansible."
+            printf 'Install them on this devbox? [y/N] '
+        } > /dev/tty
+        read -r reply < /dev/tty || true
+    else
+        step "no terminal to ask on: leaving out the infrastructure tools (add them with --infrastructure)" >&2
+    fi
+    case "$reply" in [Yy]*) echo 1 ;; *) echo 0 ;; esac
+}
+unset NOWHERE_INFRASTRUCTURE
+if [ "$ROLE" = devbox ]; then
+    [ -n "$ANSWER" ] || ANSWER=$(saved_infrastructure)
+    [ -n "$ANSWER" ] || ANSWER=$(ask_infrastructure)
+    export NOWHERE_INFRASTRUCTURE=$ANSWER      # read by plan.sh and configs.sh
+fi
+
 # --- 0. Prerequisites (the plan needs jq) ---------------------------------------
-apt_ensure jq curl ca-certificates unzip tzdata locales
-bash "$LIB/locale.sh" "$ROLE" || die "could not set the timezone and locale"
+apt_ensure jq curl ca-certificates unzip
+bash "$LIB/locale.sh" || die "could not set a UTF-8 locale"
 
 PLAN=$(bash "$LIB/plan.sh" "$ROLE") || die "cannot read the install plan"
 # planned <kind>: the first field after the kind, one line per planned action
@@ -205,7 +237,10 @@ fi
 
 # --- 5. Stub -----------------------------------------------------------------
 STUB="# Nowhere stub (written by bootstrap.sh). Logic lives in the clone.
-export NOWHERE_ROLE='$ROLE'
+export NOWHERE_ROLE='$ROLE'"
+[ -z "$ANSWER" ] || STUB+="
+export NOWHERE_INFRASTRUCTURE='$ANSWER'"
+STUB+="
 source '$REPO_ROOT/zsh/profile.zsh'"
 CURRENT=""
 [ -e "$ZSHRC" ] && CURRENT=$(cat "$ZSHRC")
@@ -220,7 +255,6 @@ if [ ! -e "$ZSHRC" ] || [ "$CURRENT" != "$STUB" ]; then
 fi
 
 # --- 5b. Tool settings ---------------------------------------------------------
-bash "$LIB/theme-cleanup.sh" || die "could not remove what the old theme script left"
 bash "$LIB/configs.sh" "$ROLE" "$REPO_ROOT" || die "could not write the tool settings"
 bash "$LIB/font.sh" "$ROLE" "$REPO_ROOT" || die "could not install the font"
 
@@ -233,15 +267,7 @@ if [ ! -e "$OVERRIDE" ]; then
     step "seeded $OVERRIDE (owner-only)"
 fi
 
-# --- 7. Secrets hook ---------------------------------------------------------
-# Only a git clone can commit, so a copied folder has nothing to guard.
-if [ -e "$REPO_ROOT/.git" ]; then
-    git -C "$REPO_ROOT" config core.hooksPath .githooks || die "git config core.hooksPath failed"
-else
-    step "no .git in $REPO_ROOT (a copied folder): secrets hook skipped"
-fi
-
-# --- 8. Login shell ----------------------------------------------------------
+# --- 7. Login shell ----------------------------------------------------------
 # The profile only runs in zsh, so the account's login shell must be zsh. A
 # terminal that is already open keeps its shell: the change shows in new
 # logins (on a desktop, log out and back in).

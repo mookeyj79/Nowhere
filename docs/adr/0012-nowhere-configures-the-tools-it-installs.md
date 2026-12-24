@@ -1,5 +1,7 @@
 # Nowhere configures the tools it installs
 
+Amended by [ADR 0027](0027-personal-choices-stay-out.md): Nowhere no longer sets git's settings, and VS Code gets only the font and the extensions for Nowhere's own tools.
+
 Amended by [ADR 0019](0019-nowhere-does-no-theming.md): there is no theme script or theme any more, so the lines below about a theme winning over these settings no longer apply. The rest stands.
 
 Until now Nowhere installed its tools and set up only the shell, the prompt and their environment. Every tool ran on its upstream defaults unless its owner configured it by hand on each machine. Nowhere now ships settings for the tools it installs, in `shared/config/`, and points each tool at them in the least intrusive way that tool allows:
