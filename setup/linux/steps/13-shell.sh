@@ -22,10 +22,10 @@ if [ ! -e "$zshrc" ] || [ "$(cat "$zshrc")" != "$wanted" ]; then
     if [ -e "$zshrc" ]; then
         backup=$zshrc.bak-$(date +%Y%m%d%H%M%S)
         mv "$zshrc" "$backup"
-        step "existing .zshrc backed up to $backup"
+        say "Kept your old ~/.zshrc as $backup"
     fi
     printf '%s\n' "$wanted" > "$zshrc"
-    step "wrote $zshrc"
+    say "Wrote $zshrc"
 fi
 
 # --- Your own settings ----------------------------------------------------------------
@@ -33,7 +33,7 @@ local_settings=$HOME/.config/nowhere/local.zsh
 if [ ! -e "$local_settings" ]; then
     mkdir -p "$(dirname "$local_settings")"
     install -m 600 "$REPO_ROOT/zsh/local.zsh.example" "$local_settings"
-    step "seeded $local_settings (owner-only)"
+    say "Wrote $local_settings, readable only by you"
 fi
 
 # --- Login shell -------------------------------------------------------------------------
@@ -41,8 +41,7 @@ zsh=$(command -v zsh || true)
 user=$(id -un)
 login_shell=$(getent passwd "$user" | cut -d: -f7 || true)
 if [ -n "$zsh" ] && [ "$login_shell" != "$zsh" ]; then
-    step "setting the login shell to $zsh"
     # for uninstall.sh
     [ -z "$login_shell" ] || echo "$login_shell" > ~/.config/nowhere/previous-login-shell
-    $SUDO chsh -s "$zsh" "$user" || echo "nowhere: could not change the login shell; run chsh -s $zsh" >&2
+    run_optional "Making zsh the login shell" $SUDO chsh -s "$zsh" "$user" || warn "To make it your login shell: chsh -s $zsh"
 fi

@@ -8,7 +8,8 @@
 #   btop    a refresh every 500 ms, only while btop.conf (next to btop4win) is
 #           missing or on btop's default
 #
-# With nothing to change it prints nothing.
+# With nothing to change it prints nothing. docs/settings.md has the lines to add to
+# a file of your own.
 . (Join-Path $PSScriptRoot '../helpers/common.ps1')
 
 # Forward slashes: nano and Lua read them on Windows too
@@ -47,7 +48,7 @@ $restText = ($rest -join "`n").TrimEnd("`n")
 $want = ($block -join "`n") + "`n" + $(if ($restText) { "$restText`n" })
 if ((Read-Text $nanorc) -ne $want) {
     Write-Text $nanorc $want
-    Step "wrote Nowhere's settings into $nanorc"
+    Say "Wrote Nowhere's settings into $nanorc"
 }
 
 # --- nvim --------------------------------------------------------------------------
@@ -58,16 +59,16 @@ if (Get-Command nvim -CommandType Application -ErrorAction SilentlyContinue) {
     $vim = Join-Path $folder 'init.vim'
     if (Test-Path -LiteralPath $vim) {
         if (-not (Read-Text $vim).Contains("$cfg/nvim.lua")) {
-            Write-Warning "$vim is yours, so it was left alone; add this line to use Nowhere's settings: lua $line"
+            Warn "$vim is yours, so it was left alone (docs/settings.md has the line to add)"
         }
     } elseif ((Read-Text $init) -and (Read-Text $init).Contains("$old/nvim.lua")) {
         Write-Text $init (Read-Text $init).Replace($old, $cfg)
-        Step "updated the path in $init"
+        Say "Updated the path in $init"
     } elseif (-not (Test-Path -LiteralPath $init)) {
         Write-Text $init "-- Written by Nowhere's setup. Your own settings go below.`n$line`n"
-        Step "wrote $init"
+        Say "Wrote $init"
     } elseif (-not (Read-Text $init).Contains($line)) {
-        Write-Warning "$init is yours, so it was left alone; add this line to use Nowhere's settings: $line"
+        Warn "$init is yours, so it was left alone (docs/settings.md has the line to add)"
     }
 }
 
@@ -79,10 +80,10 @@ if ($btop) {
     $text = Read-Text $conf
     if ($null -eq $text) {
         Write-Text $conf "update_ms = 500`n"
-        Step "set btop's update interval to 500 ms ($conf)"
+        Say "Set btop's update interval to 500 ms ($conf)"
     } elseif ($text -match '(?m)^update_ms\s*=\s*2000\s*$') {
         Write-Text $conf ($text -replace '(?m)^update_ms\s*=.*$', 'update_ms = 500')
-        Step "set btop's update interval to 500 ms ($conf)"
+        Say "Set btop's update interval to 500 ms ($conf)"
     }
 }
 exit 0

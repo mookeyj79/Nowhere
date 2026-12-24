@@ -17,13 +17,13 @@ if ($null -eq $current -or $current.TrimEnd() -ne $wanted) {
     if ($null -ne $current) {
         $backup = "$file.bak-$(Get-Date -Format 'yyyyMMddHHmmss')"
         Move-Item -LiteralPath $file -Destination $backup
-        Step "existing profile backed up to $backup"
+        Say "Kept your old profile as $backup"
     }
     Write-Text $file "$wanted`n"
-    Step "wrote $file"
+    Say "Wrote $file"
 }
 
 # --- Your own settings ----------------------------------------------------------------
 $local = Join-Path $HomeDir '.config/nowhere/local.ps1'
-if (Copy-OwnerOnly (Join-Path $RepoRoot 'powershell/local.ps1.example') $local) { Step "seeded $local (owner-only)" }
+if (Copy-OwnerOnly (Join-Path $RepoRoot 'powershell/local.ps1.example') $local) { Say "Wrote $local, readable only by you" }
 exit 0

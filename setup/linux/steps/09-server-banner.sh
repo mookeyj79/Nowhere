@@ -12,7 +12,7 @@ PROGRAM=${NOWHERE_UVTOOL_BIN_DIR:-/usr/local/bin}/server-motd
 $SUDO test -x "$PROGRAM" || die "server-motd not found at $PROGRAM after install"
 if ! $SUDO test -e "$MOTD_CONFIG"; then
     $SUDO install -D -m 600 "$CONFIG/server-motd.toml.example" "$MOTD_CONFIG"
-    step "seeded $MOTD_CONFIG (owner-only)"
+    say "Wrote $MOTD_CONFIG, readable only by root"
 fi
 
 # Login hooks run with almost no environment, so it names the program by its full
@@ -25,5 +25,5 @@ exec '$PROGRAM'
 HOOK
 if ! $SUDO cmp -s "$TMP/hook" "$MOTD_DIR/50-server-motd"; then
     $SUDO install -D -m 755 "$TMP/hook" "$MOTD_DIR/50-server-motd"
-    step "wrote $MOTD_DIR/50-server-motd"
+    say "Wrote $MOTD_DIR/50-server-motd"
 fi

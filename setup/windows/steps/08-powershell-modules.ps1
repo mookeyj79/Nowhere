@@ -8,10 +8,11 @@ $failed = 0
 
 foreach ($module in Get-ToolsFrom 'powershell-module') {
     if (Get-Module -ListAvailable -Name $module.Name | Where-Object { $_.Version -eq [version]$module.Version }) { continue }
-    Step "installing module $($module.Name) $($module.Version)"
     # Pester: Windows ships an old one signed by another publisher
     $check = if ($module.SkipPublisherCheck) { @{ SkipPublisherCheck = $true } } else { @{} }
-    try { Install-Module -Name $module.Name -RequiredVersion $module.Version -Scope CurrentUser -Force -AllowClobber @check }
-    catch { Write-Warning "module $($module.Name) $($module.Version) could not be installed: $_"; $failed = 1 }
+    $installed = Invoke-Logged "Installing the PowerShell module $($module.Name) $($module.Version)" {
+        Install-Module -Name $module.Name -RequiredVersion $module.Version -Scope CurrentUser -Force -AllowClobber @check
+    }
+    if (-not $installed) { $failed = 1 }
 }
 exit $failed

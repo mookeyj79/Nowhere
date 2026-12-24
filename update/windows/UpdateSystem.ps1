@@ -19,7 +19,7 @@
 #    Invoke-NowhereUpdate -Steps -Role -RepoRoot [-HaveWinget] [-HaveStore]
 #                         [-PinIds] [-ModuleDir] [-AlreadyFailed]
 #      runs the steps in order and carries on past a failed one, then prints
-#      "[*] Update complete" or warns "Update finished with errors (<steps>)".
+#      "Update complete" or "Update finished with errors (<steps>)".
 #      Returns one {Step, Ok} per step run; Update-System exits 1 when any
 #      is not Ok, as zsh's update-system does. -AlreadyFailed names what failed
 #      before the steps (Nowhere's self-update), so the run fails too.
@@ -78,6 +78,11 @@
 #      failed. Its output is shown only when it fails. Returns $false when a
 #      module failed.
 # =============================================================================
+
+# What it prints and logs. The per-user winget pass has a copy beside this file.
+$messages = Join-Path $PSScriptRoot 'messages.ps1'
+if (-not (Test-Path -LiteralPath $messages)) { $messages = Join-Path $PSScriptRoot '../../setup/windows/helpers/messages.ps1' }
+. $messages
 
 $script:UpdateStepOrder = 'Windows', 'Winget', 'Store', 'Tools', 'WSL', 'Modules', 'DiskCleanup'
 
@@ -144,14 +149,14 @@ function Invoke-NowherePinnedTools {
         [Parameter(Mandatory)] [string]$RepoRoot
     )
     $env:NOWHERE_ROLE = $Role      # how a step knows its role
-    $steps = @('08-powershell-modules')
-    if (Get-Command uv -ErrorAction SilentlyContinue) { $steps = @('06-python') + $steps }
-    else { Write-Host 'uv not found, skipping Python (run setup)' }
+    $steps = [ordered]@{}
+    if (Get-Command uv -ErrorAction SilentlyContinue) { $steps['06-python'] = 'Python' }
+    else { Warn 'uv not found, so Python is skipped (run setup)' }
+    $steps['08-powershell-modules'] = 'PowerShell modules'
     $ok = $true
-    foreach ($step in $steps) {
-        $global:LASTEXITCODE = 0
-        try { & (Join-Path $RepoRoot "setup/windows/steps/$step.ps1") | Out-Host }
-        catch { Write-Warning "${step}: $_"; $ok = $false }
+    foreach ($step in $steps.Keys) {
+        try { Invoke-Step $steps[$step] (Join-Path $RepoRoot "setup/windows/steps/$step.ps1") }
+        catch { Fail "$($steps[$step]): $_"; $ok = $false }
         if ($LASTEXITCODE -ne 0) { $ok = $false }
     }
     $ok
@@ -164,12 +169,8 @@ function Invoke-NowhereToolsUpdate {
     )
     $ok = $true
     if (Get-Command uv -CommandType Application -ErrorAction SilentlyContinue) {
-        uv self update | Out-Host
-        if ($LASTEXITCODE -ne 0) { Write-Warning 'uv self update failed'; $ok = $false }
-        uv python upgrade | Out-Host
-        if ($LASTEXITCODE -ne 0) { Write-Warning 'uv python upgrade failed'; $ok = $false }
-    } else {
-        Write-Host 'uv not found, skipping uv self update (run setup)'
+        if (-not (Invoke-Logged 'Updating uv' { uv self update })) { $ok = $false }
+        if (-not (Invoke-Logged "Updating uv's Python" { uv python upgrade })) { $ok = $false }
     }
     if (-not (Invoke-NowherePinnedTools -Role $Role -RepoRoot $RepoRoot)) { $ok = $false }
     $ok
@@ -184,18 +185,7 @@ function Invoke-NowhereUpdateModules {
     $pwsh = (Get-Process -Id $PID).Path
     $ok = $true
     foreach ($mod in Get-ChildItem -LiteralPath $Dir -Filter '*.ps1' -File | Sort-Object Name) {
-        Write-Host -ForegroundColor Green -NoNewline '[*]'
-        Write-Host -NoNewline " Updating $($mod.BaseName)..."
-        $out = & $pwsh -NoProfile -NonInteractive -File $mod.FullName 2>&1 | ForEach-Object { "$_" }
-        $rc = $LASTEXITCODE
-        if ($rc -eq 0) { Write-Host 'done.' }
-        elseif ($rc -eq $script:UpdateModuleLatest) { Write-Host 'Already latest.' }
-        elseif ($rc -eq $script:UpdateModuleAbsent) { Write-Host 'Not installed.' }
-        else {
-            Write-Host "failed (exit $rc)."
-            $out | ForEach-Object { Write-Host "    $_" }
-            $ok = $false
-        }
+        if (-not (Invoke-Logged -Module "Updating $($mod.BaseName)" { & $pwsh -NoProfile -NonInteractive -File $mod.FullName })) { $ok = $false }
     }
     $ok
 }
@@ -219,7 +209,6 @@ function Invoke-NowhereFetch([string]$RepoRoot) {
 function Update-NowhereClone {
     param([Parameter(Mandatory)] [string]$RepoRoot)
     $answer = { param($Ok, $From) [pscustomobject]@{ Ok = $Ok; From = $From } }
-    Write-UpdateHeader 'Updating Nowhere...'
     # the clone itself, not a repository that happens to hold the folder: there,
     # the prefix is the folder's path inside it
     $prefix = 'none'
@@ -228,42 +217,42 @@ function Update-NowhereClone {
         if ($LASTEXITCODE -ne 0) { $prefix = 'none' }
     }
     if ($prefix) {
-        Write-Host "Left as it is: $RepoRoot is not a git clone"
+        Warn "Nowhere left as it is: $RepoRoot is not a git clone"
         return & $answer $true
     }
     $upstream = git -C $RepoRoot symbolic-ref --quiet --short refs/remotes/origin/HEAD
     if (-not $upstream) {
-        Write-Host "Left as it is: $RepoRoot has no default branch to follow"
+        Warn "Nowhere left as it is: $RepoRoot has no default branch to follow"
         return & $answer $true
     }
     $default = $upstream -replace '^origin/', ''
     if ((git -C $RepoRoot symbolic-ref --quiet --short HEAD) -cne $default) {
-        Write-Host "Left as it is: $RepoRoot is not on $default"
+        Warn "Nowhere left as it is: $RepoRoot is not on $default"
         return & $answer $true
     }
     if (-not (Invoke-NowhereFetch $RepoRoot)) {
-        Write-Warning 'Could not check for a newer Nowhere, so this run uses the one you have'
+        Fail 'Could not check for a newer Nowhere, so this run uses the one you have'
         return & $answer $false
     }
     $count = [int](git -C $RepoRoot rev-list --count "HEAD..$upstream")
     if ($count -eq 0) {
-        Write-Host 'Already the latest'
+        Say 'Nowhere...Already latest.'
         return & $answer $true
     }
     $ahead = [int](git -C $RepoRoot rev-list --count "$upstream..HEAD")
     git -C $RepoRoot -c core.fileMode=false diff --quiet HEAD --
     if ($LASTEXITCODE -ne 0 -or $ahead -gt 0) {
-        Write-Host "Left as it is: there is a newer version, but $RepoRoot has your own changes. To update it: git -C '$RepoRoot' pull"
+        Warn "Nowhere left as it is: there is a newer version, but $RepoRoot has your own changes"
         return & $answer $true
     }
     $old = git -C $RepoRoot rev-parse HEAD
     git -C $RepoRoot -c core.fileMode=false merge --ff-only --quiet $upstream | Out-Host
     if ($LASTEXITCODE -ne 0) {
-        Write-Warning "Could not update $RepoRoot, so this run uses the version you have"
+        Fail "Could not update $RepoRoot, so this run uses the version you have"
         return & $answer $false
     }
     $commits = if ($count -eq 1) { '1 commit' } else { "$count commits" }
-    Write-Host "Updated $(git -C $RepoRoot rev-parse --short $old) -> $(git -C $RepoRoot rev-parse --short HEAD) ($commits)"
+    Say "Updated Nowhere $(git -C $RepoRoot rev-parse --short $old) -> $(git -C $RepoRoot rev-parse --short HEAD) ($commits)"
     & $answer $true $old
 }
 
@@ -273,21 +262,16 @@ function Show-NowhereUpdateHint {
         [Parameter(Mandatory)] [string]$From,
         [ValidateSet('devbox', 'user', 'server')] [string]$Role = 'server'
     )
-    Write-UpdateHeader 'Nowhere was updated: run reload, or open a new terminal'
+    Say 'Nowhere was updated: run reload, or open a new terminal'
     $before = @(((git -C $RepoRoot show "${From}:tools.json") -join "`n" | ConvertFrom-Json).tools.name)
     $now = @((Get-Content (Join-Path $RepoRoot 'tools.json') -Raw | ConvertFrom-Json).tools.name)
     git -C $RepoRoot diff --quiet $From HEAD -- setup/windows config
     if ($LASTEXITCODE -ne 0 -or ($now | Where-Object { $_ -notin $before })) {
-        Write-Host "Its setup changed too. To get what is new: pwsh -File '$(Join-Path $RepoRoot 'setup/windows/setup.ps1')' $Role"
+        Say "Its setup changed too. To get what is new: pwsh -File '$(Join-Path $RepoRoot 'setup/windows/setup.ps1')' $Role"
     }
 }
 
 # --- The steps ----------------------------------------------------------------
-
-function Write-UpdateHeader([string]$Text) {
-    Write-Host -ForegroundColor Green -NoNewline '[*]'
-    Write-Host " $Text"
-}
 
 # The Microsoft Store app is missing on servers and LTSC editions. Get-AppxPackage
 # is asked through Windows PowerShell, where the Appx module loads natively.
@@ -305,11 +289,10 @@ function Get-WingetPinIds {
     'GOG.Galaxy', 'Discord.Discord', 'SlackTechnologies.Slack'
 }
 
-# Upgrades one winget source package by package, printing each app as it is processed:
-#   [*] AppName
-#       [!] Error - <reason>        (only when that app fails)
-# Output is captured per app so a failure is reported right under its own app
-# instead of at the end. -Scope (user or machine) limits it to packages
+# Upgrades one winget source package by package, one line for each app:
+#   [*] Updating AppName...done.
+#   [X] Updating AppName...failed: <reason>
+# -Scope (user or machine) limits it to packages
 # installed in that scope. $false when any app failed.
 function Update-WingetSource {
     param([Parameter(Mandatory)][string]$Source, [ValidateSet('', 'user', 'machine')][string]$Scope = '')
@@ -317,17 +300,11 @@ function Update-WingetSource {
     $scopeArgs = @(if ($Scope) { '--scope', $Scope })
     $table = winget upgrade --source $Source @scopeArgs --include-unknown --accept-source-agreements --disable-interactivity 2>$null
     foreach ($pkg in @(ConvertFrom-WingetUpgradeTable -Lines $table)) {
-        Write-Host -ForegroundColor Green -NoNewline "[*]"
-        Write-Host " $($pkg.Name)"
-        $out = winget upgrade --id $pkg.Id --source $Source @scopeArgs --include-unknown `
-            --accept-source-agreements --accept-package-agreements --silent --disable-interactivity 2>&1 |
-            ForEach-Object { "$_" }
-        $reason = Get-WingetFailureReason -Lines $out -ExitCode $LASTEXITCODE
-        if ($reason) {
-            Write-Host -ForegroundColor Red -NoNewline "    [!]"
-            Write-Host " Error - $reason"
-            $ok = $false
-        }
+        $upgraded = Invoke-Logged "Updating $($pkg.Name)" {
+            winget upgrade --id $pkg.Id --source $Source @scopeArgs --include-unknown `
+                --accept-source-agreements --accept-package-agreements --silent --disable-interactivity
+        } -Reason { param($Lines, $Code) Get-WingetFailureReason -Lines $Lines -ExitCode $Code }
+        if (-not $upgraded) { $ok = $false }
     }
     $ok
 }
@@ -344,7 +321,7 @@ function Add-WingetPins {
         winget list --id $id --exact --accept-source-agreements 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { continue }   # not installed
         winget pin add --id $id --exact --accept-source-agreements 2>&1 | Out-Null
-        if ($LASTEXITCODE -eq 0) { Write-Host "  Pinned $id" } else { Write-Warning "Could not pin $id"; $ok = $false }
+        if ($LASTEXITCODE -eq 0) { Say "Pinned $id, which updates itself" } else { Fail "Could not pin $id"; $ok = $false }
     }
     $ok
 }
@@ -363,8 +340,8 @@ function Get-NowhereDesktopUser {
     if ($owner.Domain) { "$($owner.Domain)\$($owner.User)" } else { $owner.User }
 }
 
-# Prints the complete lines of the user pass's log from line -From on, colored
-# as the elevated pass colors its own, and returns how many lines are shown.
+# Prints the complete lines of the user pass's log from line -From on, as the
+# elevated pass prints its own, and returns how many lines are shown.
 # The log is read with sharing, as the user pass may be writing to it.
 function Show-UserPassLog {
     param([Parameter(Mandatory)][string]$Log, [int]$From = 0)
@@ -377,13 +354,7 @@ function Show-UserPassLog {
     $lines = $text -split "`r?`n"
     $complete = $lines.Count - 1   # the last piece has no newline yet (or is empty)
     for ($i = $From; $i -lt $complete; $i++) {
-        $line = $lines[$i]
-        if ($line -match '^(\s*)(\[\*\]|\[!\])(.*)$') {
-            $color = if ($Matches[2] -eq '[*]') { 'Green' } else { 'Red' }
-            Write-Host -NoNewline $Matches[1]
-            Write-Host -ForegroundColor $color -NoNewline $Matches[2]
-            Write-Host $Matches[3]
-        } else { Write-Host $line }
+        Show-Line $lines[$i]
     }
     [Math]::Max($From, $complete)
 }
@@ -410,7 +381,7 @@ function Invoke-NowhereUserWingetPass {
     $ok = $false
     try {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'UpdateSystem.ps1'), (Join-Path $PSScriptRoot 'WingetUserPass.ps1') -Destination $dir
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'UpdateSystem.ps1'), (Join-Path $PSScriptRoot 'WingetUserPass.ps1'), $messages -Destination $dir
         icacls $dir /grant "${User}:(OI)(CI)M" | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "could not let $User write to $dir" }
 
@@ -434,7 +405,7 @@ function Invoke-NowhereUserWingetPass {
             if ($elapsed -ge 15 -and "$((Get-ScheduledTask @task).State)" -notin 'Running', 'Queued') { break }
             if ($elapsed -ge $TimeoutMinutes * 60) {
                 Stop-ScheduledTask @task
-                Write-Warning "The per-user winget pass was still running after $TimeoutMinutes minutes; stopped it"
+                Fail "The per-user winget pass was still running after $TimeoutMinutes minutes; stopped it"
                 break
             }
             Start-Sleep -Seconds $PollSeconds
@@ -443,10 +414,10 @@ function Invoke-NowhereUserWingetPass {
         if (Test-Path -LiteralPath $done) {
             $ok = (Get-Content -LiteralPath $done -Raw).Trim() -eq '0'
         } elseif ($elapsed -lt $TimeoutMinutes * 60) {
-            Write-Warning "The per-user winget pass ended without a result (task result $((Get-ScheduledTaskInfo @task).LastTaskResult))"
+            Fail "The per-user winget pass ended without a result (task result $((Get-ScheduledTaskInfo @task).LastTaskResult))"
         }
     } catch {
-        Write-Warning "Could not run the per-user winget pass as ${User}: $_"
+        Fail "Could not run the per-user winget pass as ${User}: $_"
         $ok = $false
     } finally {
         Unregister-ScheduledTask @task -Confirm:$false -ErrorAction SilentlyContinue
@@ -456,9 +427,7 @@ function Invoke-NowhereUserWingetPass {
 }
 
 function Invoke-NowhereWindowsUpdate {
-    Write-UpdateHeader 'Updating Windows...'
-    $ok = $true
-    try {
+    Invoke-Logged 'Updating Windows' {
         if (-not (Get-Module -ListAvailable PSWindowsUpdate)) {
             Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force | Out-Null
             Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
@@ -469,25 +438,15 @@ function Invoke-NowhereWindowsUpdate {
 
         $results  = @(Install-WindowsUpdate -MicrosoftUpdate -AcceptAll -IgnoreReboot -Confirm:$false)
         $results += @(Install-WindowsUpdate -MicrosoftUpdate -UpdateType Driver -AcceptAll -IgnoreReboot -Confirm:$false)
-        $results | Select-Object Title, Result | Format-Table -AutoSize | Out-Host
-        if ($results | Where-Object { "$($_.Result)" -eq 'Failed' }) { Write-Warning 'Some Windows updates failed'; $ok = $false }
-    } catch {
-        Write-Warning "Windows Update failed: $_"
-        $ok = $false
+        $results | ForEach-Object { "$($_.Result): $($_.Title)" }
+        if ($results | Where-Object { "$($_.Result)" -eq 'Failed' }) { throw 'Some Windows updates failed' }
+        $global:LASTEXITCODE = 0
     }
-    Write-Host -NoNewline "`n"
-    $ok
 }
 
 function Invoke-NowhereWingetUpdate {
     param([string[]]$PinIds = (Get-WingetPinIds))
-    Write-UpdateHeader 'Updating Applications...'
     $ok = Add-WingetPins -PinIds $PinIds
-
-    # Preview table: what is about to be updated. The [*] lines below are what is
-    # being worked on right now.
-    winget upgrade | Out-Host
-    Write-Host ""
 
     # Machine-wide packages, here and elevated.
     if (-not (Update-WingetSource -Source winget -Scope machine)) { $ok = $false }
@@ -497,21 +456,19 @@ function Invoke-NowhereWingetUpdate {
     # to run as admin.
     $user = Get-NowhereDesktopUser
     if (-not $user) {
-        Write-Host "  No one is signed in to this session's desktop; skipping per-user apps"
+        Warn "No one is signed in to this session's desktop, skipping per-user apps"
     } else {
-        Write-Host "  Per-user apps for ${user}:"
+        Trace "per-user apps for $user"
         if (-not (Invoke-NowhereUserWingetPass -User $user -PinIds $PinIds)) { $ok = $false }
     }
-    Write-Host -NoNewline "`n"
     $ok
 }
 
 function Invoke-NowhereStoreUpdate {
     param([bool]$HaveStore = $true, [bool]$HaveWinget = $true)
-    Write-UpdateHeader 'Updating Microsoft Store apps...'
     $ok = $true
     if (-not $HaveStore) {
-        Write-Host "  Microsoft Store is not installed, skipping"
+        Warn "The Microsoft Store is not installed, so its apps are skipped"
     }
     else {
         # winget's msstore source names each app it upgrades, but it only knows
@@ -524,38 +481,26 @@ function Invoke-NowhereStoreUpdate {
         # WinRT API, so it runs in Windows PowerShell. Exit 2 is its fallback
         # to an MDM scan: a warning, not a failure.
         & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass `
-            -File (Join-Path $PSScriptRoot 'StoreUpdate.ps1') | Out-Host
-        if ($LASTEXITCODE -eq 2) { Write-Warning "Store install agent unavailable; asked Windows to scan for Store updates instead" }
+            -File (Join-Path $PSScriptRoot 'StoreUpdate.ps1') | ForEach-Object { Show-Line "$_" }
+        if ($LASTEXITCODE -eq 2) { Warn "The Store's install agent is unavailable, so Windows was asked to scan for Store updates instead" }
         elseif ($LASTEXITCODE -ne 0) { $ok = $false }
     }
-    Write-Host -NoNewline "`n"
     $ok
 }
 
 function Invoke-NowhereWslUpdate {
-    Write-UpdateHeader 'Updating WSL...'
     $ok = $true
-    wsl.exe --update | Out-Host
-    if ($LASTEXITCODE -ne 0) { Write-Warning 'wsl --update failed'; $ok = $false }
-    wsl.exe --user root -- bash -lc "apt update && apt upgrade -y" | Out-Host
-    if ($LASTEXITCODE -ne 0) { Write-Warning 'WSL apt upgrade failed'; $ok = $false }
-    Write-Host -NoNewline "`n"
+    if (-not (Invoke-Logged 'Updating WSL' { wsl.exe --update })) { $ok = $false }
+    if (-not (Invoke-Logged "Updating the WSL distro's packages" { wsl.exe --user root -- bash -lc "apt update && apt upgrade -y" })) { $ok = $false }
     $ok
 }
 
-# The header shows only when there is a module to run, as in zsh.
 function Invoke-NowhereModulesStep {
     param([string]$Dir = (Join-Path $HOME '.config/nowhere/update.d'))
-    if (-not (Get-ChildItem -LiteralPath $Dir -Filter '*.ps1' -File -ErrorAction SilentlyContinue)) { return $true }
-    Write-UpdateHeader 'Running update modules...'
-    $ok = Invoke-NowhereUpdateModules -Dir $Dir
-    if (-not $ok) { Write-Warning 'An update module failed' }
-    Write-Host -NoNewline "`n"
-    $ok
+    Invoke-NowhereUpdateModules -Dir $Dir
 }
 
 function Invoke-NowhereDiskCleanup {
-    Write-UpdateHeader 'Cleaning Disk...'
     $ok = $true
     $sageId    = 99
     $sageName  = ('StateFlags{0:0000}' -f $sageId)
@@ -573,7 +518,7 @@ function Invoke-NowhereDiskCleanup {
         'Windows Error Reporting System Archive Files','Windows Error Reporting System Queue Files',
         'Windows Upgrade Log Files'
     )
-    try {
+    $cleaned = Invoke-Logged 'Cleaning up the disk' {
         foreach ($cat in $categories) {
             $key = "$volCaches\$cat"   # not Join-Path: that fails where there is no HKLM drive
             if (Test-Path -LiteralPath $key) {
@@ -581,14 +526,11 @@ function Invoke-NowhereDiskCleanup {
             }
         }
         Start-Process cleanmgr.exe -ArgumentList "/sagerun:$sageId" -Wait -WindowStyle Hidden
-    } catch {
-        Write-Warning "Disk Cleanup failed: $_"
-        $ok = $false
     }
+    if (-not $cleaned) { $ok = $false }
     # uv's cache of entries nothing uses any more, as on Linux.
     if (Get-Command uv -ErrorAction SilentlyContinue) {
-        uv cache prune | Out-Host
-        if ($LASTEXITCODE -ne 0) { Write-Warning 'uv cache prune failed'; $ok = $false }
+        if (-not (Invoke-Logged "Clearing uv's old downloads" { uv cache prune })) { $ok = $false }
     }
     $ok
 }
@@ -622,13 +564,13 @@ function Invoke-NowhereUpdate {
         try {
             & $run[$step] | ForEach-Object { if ($_ -is [bool]) { $ok = $_ } else { $_ | Out-Host } }
         } catch {
-            Write-Warning "$step step failed: $_"
+            Fail "$step step failed: $_"
             $ok = $false
         }
         [pscustomobject]@{ Step = $step; Ok = ($ok -eq $true) }
     }
     $failed = @($results | Where-Object { -not $_.Ok } | ForEach-Object Step)
-    if ($failed.Count) { Write-Warning "Update finished with errors ($($failed -join ', '))" }
-    else { Write-UpdateHeader 'Update complete' }
+    if ($failed.Count) { Fail "Update finished with errors ($($failed -join ', '))" }
+    else { Say 'Update complete' }
     @($results)
 }

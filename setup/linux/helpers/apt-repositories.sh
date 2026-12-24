@@ -2,7 +2,8 @@
 # =============================================================================
 #  apt-repositories.sh: the vendor apt repositories Nowhere adds (sourced, never
 #  run). The vendor-packages step adds and refreshes them, update-system
-#  refreshes them. Callers define step() and SUDO first.
+#  refreshes them. Callers source messages.sh and
+#  define SUDO first.
 #
 #  A repository is two root-owned files under /etc/apt (NOWHERE_APT_DIR):
 #    keyrings/nowhere-<tool>.gpg          its signing keys, checked by signing-keys.sh
@@ -63,14 +64,17 @@ nowhere_repo_listed() {
     return 1
 }
 
+nowhere_install_gpg() {
+    $SUDO apt-get install -y gpg || { $SUDO apt-get update; $SUDO apt-get install -y gpg; }
+}
+
 nowhere_refresh_repos() {
     local lib plan tool url fprs uris suites comps key err rc
     REPO_PROBLEMS=()
     compgen -G "$APT_DIR/sources.list.d/nowhere-*.sources" > /dev/null || return 0
     lib=$(dirname "${BASH_SOURCE[0]}")
     if ! command -v gpg > /dev/null 2>&1; then
-        step "installing gpg"
-        $SUDO apt-get install -y gpg || { $SUDO apt-get update || true; $SUDO apt-get install -y gpg; } ||
+        run "Installing gpg" nowhere_install_gpg ||
             { REPO_PROBLEMS+=("gpg could not be installed, so no signing key was checked"); return 1; }
     fi
     # Every tool with a repository, whatever this machine's role, desktop or
@@ -86,7 +90,7 @@ nowhere_refresh_repos() {
         rc=0
         nowhere_write_repo "$tool" "$key" "$uris" "$suites" "$comps" || rc=$?
         case $rc in
-            0) step "refreshed the $tool apt repository" ;;
+            0) say "Refreshed the $tool apt repository" ;;
             1) ;;
             *) REPO_PROBLEMS+=("$tool: could not write its apt repository under $APT_DIR") ;;
         esac

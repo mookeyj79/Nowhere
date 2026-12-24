@@ -2,11 +2,13 @@
 
 The one command that keeps a machine current, Nowhere included: `update-system` on Linux, `Update-System` on Windows (PowerShell ignores case, so either works there). A part that fails is reported and the rest still run; the exit status then says so. Nothing else but setup installs or upgrades anything, and tools that Nowhere names a version of never go past it.
 
+It prints one line for each part, as [setup does](setup.md#what-it-prints). What each command printed is in `update.log`, beside setup's log; `--debug` (`-Debug`) shows it on screen too.
+
 ## Nowhere itself
 
 First it updates Nowhere's own clone to the latest version, then does the rest with that ([ADR 0031](adr/0031-update-system-updates-nowhere-first.md)). It never happens on its own, only when you run `update-system`. At the end it says to run `reload`, and when setup has something new for this machine, it prints the command to get it. It doesn't run setup for you.
 
-- **Your own changes are safe.** A clone with local changes or commits is left alone, and you're told there is a newer version.
+- **Your own changes are safe.** A clone with local changes or commits is left alone, and you're told there is a newer version. To get it, run `git pull` in the clone.
 - **To stay on one version,** check out a commit or a branch of your own in the clone.
 - **If GitHub can't be reached,** the rest still runs on the version you have, and the exit status says something failed.
 
@@ -43,4 +45,4 @@ Run it from an elevated PowerShell. Nowhere itself comes first in a bare run and
 
 ## Update modules
 
-An update module keeps one of your own tools current, one that nothing above reaches, such as a vendor's install script or a `.deb` from a release page ([ADR 0016](adr/0016-update-runs-update-modules.md)). Each is one file in `~/.config/nowhere/update.d/`: an executable on Linux, a `.ps1` on Windows. `update-system` runs them in name order and prints a line for each, named by the file (less `.sh` or `.ps1`): `[*] Updating Rust...done.` A module checks for a newer version itself and answers with its exit code: 0 updated (`done.`), 100 already the latest (`Already latest.`), 101 not installed (`Not installed.`), anything else failed, which prints its output and makes `update-system` exit non-zero. It runs as you, and on Linux calls `sudo` itself when it needs to. Nowhere ships none.
+An update module keeps one of your own tools current, one that nothing above reaches, such as a vendor's install script or a `.deb` from a release page ([ADR 0016](adr/0016-update-runs-update-modules.md)). Each is one file in `~/.config/nowhere/update.d/`: an executable on Linux, a `.ps1` on Windows. `update-system` runs them in name order and prints a line for each, named by the file (less `.sh` or `.ps1`): `[*] Updating Rust...done.` A module checks for a newer version itself and answers with its exit code: 0 updated (`done.`), 100 already the latest (`Already latest.`), 101 not installed (`Not installed.`), anything else failed, which shows the end of its output and makes `update-system` exit non-zero. All of its output is in `update.log`. It runs as you, and on Linux calls `sudo` itself when it needs to. Nowhere ships none.

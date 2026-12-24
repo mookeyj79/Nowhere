@@ -12,6 +12,7 @@ Setup is a list of steps, one file each, in [`setup/linux/setup.sh`](../setup/li
 | `--yes` | `-Yes` | Go ahead without asking. Needed where there is nobody to ask |
 | `--infrastructure` | `-Infrastructure` | DevBox: add the infrastructure tools |
 | `--no-infrastructure` | `-NoInfrastructure` | DevBox: leave them out |
+| `--debug` | `-Debug` | Also show what each command prints |
 
 They work on the one-line install too, after the role.
 
@@ -22,6 +23,14 @@ A DevBox is asked about the infrastructure tools once, and the answer is kept in
 | `NOWHERE_DIR` | Where the one-line install puts Nowhere, instead of `~/.nowhere` |
 | `NOWHERE_GUI` | `1` or `0`: this Linux machine has a desktop, or not. Export it in `local.zsh` so `update-system` agrees |
 | `NOWHERE_GPU` | `1` or `0`: it has a graphics card, or not |
+
+## What it prints
+
+One line for each thing it installs or changes, and one for a step with nothing to do. `[*]` is progress, `[!]` is worth knowing, `[X]` failed, `[?]` waits for you, and `[D]` is detail that only `--debug` shows. The colors are your terminal's own; set `NO_COLOR` to turn them off.
+
+What each command printed is in a log that only you can read: `~/.local/state/nowhere/install.log` on Linux, `%LOCALAPPDATA%\nowhere\install.log` on Windows. Each run adds to it. At 5 MB it becomes `install.log.1`, and the last five are kept. Your answers are never logged.
+
+On Linux setup asks for your `sudo` password once, after you say yes, and keeps `sudo` active until it ends.
 
 ## From a clone
 
@@ -49,18 +58,18 @@ pwsh -File setup/windows/setup.ps1 devbox     # or: user, server
 ## When something is already there
 
 - **Your `~/.zshrc` or PowerShell profile** is backed up beside the new one, and uninstall puts it back.
-- **The distro's own package** of a vendor tool (`kubernetes-client`, `docker.io`, `docker-cli`) stays, and setup says so. Remove it and run setup again to switch.
+- **The distro's own package** of a vendor tool (`kubernetes-client`, `docker.io`, `docker-cli`) stays, and setup says so. To switch to the vendor's, remove it and run setup again.
 - **A vendor's repository you added yourself** is used as it is.
-- **Your `init.lua`, `init.vim` or `.screenrc`** is left alone. Setup prints the line that would load Nowhere's settings.
+- **Your `init.lua`, `init.vim` or `.screenrc`** is left alone, and setup says so. [Settings](settings.md#a-file-of-your-own) has the line that loads Nowhere's.
 - **Your locale** stays when it is a UTF-8 one. Otherwise it becomes `C.UTF-8`, which the prompt's icons need. The timezone is never touched.
 
 ## When something fails
 
-Setup stops at a step that failed and names it. Fix the problem and run setup again: it carries on from what is there.
+Setup stops at a step that failed and names it. The end of the failed command's output is on screen, and all of it is in the log. Fix the problem and run setup again: it carries on from what is there.
 
 One failure doesn't stop it: a vendor's signing key that can't be downloaded, or that has another fingerprint. Only that tool is skipped, and setup gives the reason at the end. If the vendor has announced a new key, add its fingerprint to `tools.json` ([ADR 0026](adr/0026-signing-keys-are-pinned-by-fingerprint.md)).
 
-Windows Server 2022 and older have no winget. Setup names the tools to install by hand and does the rest.
+Windows Server 2022 and older have no winget. Setup names the tools it could not install and does the rest. Install App Installer (or run `Repair-WinGetPackageManager`) and run setup again, or install the tools by hand.
 
 If a tool goes missing later, the shell still starts, and prints one line saying to run setup.
 

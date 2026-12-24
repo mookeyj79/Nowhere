@@ -6,7 +6,8 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 
 - [ ] Install with the one-liner (`install.sh` or `install.ps1`, see the README) on one fresh machine per OS; elsewhere, clone the repo and run the role's setup (`setup.ps1` or `setup.sh`, `devbox`, `user` or `server`). It finishes without errors.
 - [ ] Before that, `--preview` (`-Preview`) names the tools and files and changes nothing. Setup shows the same and asks; a no changes nothing.
-- [ ] Run setup a second time. It reports nothing to do and changes nothing.
+- [ ] The markers are in the terminal's own colors, the password is asked once, and `install.log` has what apt or winget printed.
+- [ ] Run setup a second time. Every step says `Already latest.` and nothing changes.
 - [ ] Open a new shell. No errors, no warnings, at most the one "run setup" hint (and none if everything is installed).
 - [ ] Prompt is the segmented Starship prompt, with icons rendering (font set in the terminal). Switching the terminal between a dark and a light color scheme recolors the prompt and the command line.
 - [ ] `~/.config/nowhere/local.ps1` or `local.zsh` exists, owner-only, and was not overwritten by the second setup.
@@ -30,7 +31,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `ansible-playbook --version` runs inside the WSL distro named in the override (default `debian`); a Windows path argument is translated.
 - [ ] `update-system` (as administrator) runs Windows Update, winget, Microsoft Store apps, `uv self update` plus pins (uv tools and modules), WSL and disk cleanup and reports each step.
 - [ ] After `update-system -Store`, the Microsoft Store's Library shows no pending updates, including apps winget doesn't list (WhatsApp, To Do, Photos).
-- [ ] `update-system -Winget` upgrades a per-user app (one installed with `winget install --scope user`) under `Per-user apps for <you>:`, with one UAC prompt in all, and afterwards `winget upgrade` lists nothing but pinned apps. No `\Nowhere\WingetUserPass-*` task is left in Task Scheduler.
+- [ ] `update-system -Winget` upgrades a per-user app (one installed with `winget install --scope user`) with one UAC prompt in all, and afterwards `winget upgrade` lists nothing but pinned apps. No `\Nowhere\WingetUserPass-*` task is left in Task Scheduler.
 - [ ] No MOTD banner is shown.
 
 ## Windows User
@@ -38,13 +39,13 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `$PROFILE` sets `NOWHERE_ROLE = 'user'`; dev aliases (`topl`, `kgp`, `dcup`) and `ansible-playbook` are absent, even with their tools installed.
 - [ ] No dev tools were installed (kubectl, helm, k9s, docker, tofu, sops, age, gh, VS Code) and no `server-motd` (`uv tool list`).
 - [ ] `update-system` (as administrator) runs Windows Update, winget, Microsoft Store apps, `uv self update` plus pins, and disk cleanup, but not WSL; `update-system -WSL` is opt-in.
-- [ ] Signed in as a standard user, `update-system` elevated with the admin account's password still upgrades that user's per-user apps (`Per-user apps for <user>:`), not the admin's.
+- [ ] Signed in as a standard user, `update-system` elevated with the admin account's password still upgrades that user's per-user apps, not the admin's.
 - [ ] No MOTD banner is shown.
 
 ## Windows Server
 
 - [ ] `$PROFILE` sets `NOWHERE_ROLE = 'server'`; dev aliases (`topl`, `kgp`, `dcup`) are absent.
-- [ ] On Server 2022 or older: setup warned about winget, listed the tools to install by hand, and still finished uv, `server-motd`, startup file and local override.
+- [ ] On Server 2022 or older: setup warned about winget, listed the tools it could not install, and still finished uv, `server-motd`, startup file and local override.
 - [ ] `server-motd` is on PATH at the pinned version (`uv tool list`). `%ProgramData%\server-motd\config.toml` exists, owner-only.
 - [ ] The MOTD banner prints on login in an interactive session, and not in the output of a non-interactive SSH command (`ssh host Get-Date`).
 - [ ] Over SSH (OpenSSH with PowerShell as DefaultShell) the same banner and prompt appear.

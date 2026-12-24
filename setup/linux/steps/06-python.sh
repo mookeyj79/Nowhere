@@ -22,10 +22,9 @@ version=$(tools_from python | cut -f2) || die "cannot read the tool list"
 case "$("$BIN_DIR/python3" --version 2> /dev/null)" in
     "Python $version" | "Python $version".*) ;;
     *)
-        step "installing Python $version (uv, default python and python3)"
         # --default is still a preview feature of uv, so it is asked for by name
-        uv python install "$version" --default --preview-features python-install-default ||
-            problem "uv python install $version failed" ;;
+        run "Installing Python $version" uv python install "$version" --default --preview-features python-install-default ||
+            FAILED=1 ;;
 esac
 
 # --- Tools that come as Python packages -----------------------------------------
@@ -37,7 +36,6 @@ while IFS=$'\t' read -r _ name spec; do
     [ -n "$name" ] || continue
     installed=$(uv_tool list --show-version-specifiers 2> /dev/null || true)
     uv_pinned "$spec" "$installed" && continue
-    step "installing $spec (uv tool, system-wide)"
-    uv_tool install "$spec" || problem "uv tool install $name failed"
+    run "Installing $name" uv_tool install "$spec" || FAILED=1
 done <<< "$tools"
 exit "$FAILED"

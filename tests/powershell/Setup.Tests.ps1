@@ -170,7 +170,7 @@ Describe 'welcome' {
         $sb = New-SetupSandbox
         $r = Invoke-Setup $sb -Role user
         $r.ExitCode | Should -Be 0
-        $r.Output[-1] | Should -Be 'Welcome to Nowhere.'
+        $r.Output[-2] | Should -Match '^\[\*\] Welcome to Nowhere\.'
     }
 }
 
@@ -195,7 +195,7 @@ Describe 'asking first' {
         foreach ($name in 'starship', 'kubectl', 'diskgenius', 'astral.sh', 'prek', 'NowhereFakeModA', 'FiraCode Nerd Font', 'yours is kept beside it', 'uninstall.ps1') {
             $out | Should -Match ([regex]::Escape($name))
         }
-        $r.Output[-1] | Should -Be 'This was a preview: nothing was changed.'
+        $r.Output[-1] | Should -Be '[*] This was a preview: nothing was changed'
         (Invoke-Setup $sb -Role server -Options '-Preview' -Ask).Output -join ' ' | Should -Not -Match 'kubectl|diskgenius'
     }
     It 'does nothing without a yes' {
@@ -262,7 +262,7 @@ Describe 'copied folder' {
         Remove-Item -Recurse -Force (Join-Path $sb.Clone '.git')
         $r = Invoke-Setup $sb
         $r.ExitCode | Should -Be 0
-        ($r.Output -join "`n") | Should -Match 'setup complete'
+        ($r.Output -join "`n") | Should -Match 'This machine is set up'
     }
 }
 
@@ -271,7 +271,7 @@ Describe 'infrastructure tools' {
         $sb = New-SetupSandbox
         $r = Invoke-Setup $sb -Options ''
         $r.ExitCode | Should -Be 0
-        ($r.Output -join "`n") | Should -Match 'add them with -Infrastructure'
+        ($r.Output -join "`n") | Should -Match '-Infrastructure adds them'
         Read-Log $sb 'installed.txt' | Should -Not -Contain 'Kubernetes.kubectl'
         Read-Log $sb 'installed.txt' | Should -Contain 'GitHub.cli'
         Get-Content $sb.Profile | Should -Contain "`$env:NOWHERE_INFRASTRUCTURE = '0'"
@@ -418,8 +418,8 @@ Describe 'tool settings' {
         Set-Content $vs "{`n  // mine`n  `"editor.fontLigatures`": false`n}"
         $r = Invoke-Configs $sb -Role devbox
         $r.ExitCode | Should -Be 0
-        ($r.Output -join "`n") | Should -Match 'has comments or is not plain JSON.*by hand: editor.fontFamily'
-        ($r.Output -join "`n") | Should -Not -Match 'by hand: .*fontLigatures'
+        ($r.Output -join "`n") | Should -Match 'has comments or is not plain JSON.*Missing: editor.fontFamily'
+        ($r.Output -join "`n") | Should -Not -Match 'Missing: .*fontLigatures'
         Get-Content $vs -Raw | Should -Match '// mine'
     }
 }

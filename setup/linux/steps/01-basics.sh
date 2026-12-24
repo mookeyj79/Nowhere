@@ -14,5 +14,5 @@ if ! grep -qiE '^LANG=.*\.utf-?8"?$' "$file" 2> /dev/null; then
     $SUDO mkdir -p "$(dirname "$file")"
     # tee, not a new file: on some systems this is a link to /etc/locale.conf
     printf '%s\n' ${others:+"$others"} LANG=C.UTF-8 | $SUDO tee "$file" > /dev/null
-    step "set the default locale to C.UTF-8 (new logins)"
+    say "Set the default locale to C.UTF-8, for new logins"
 fi

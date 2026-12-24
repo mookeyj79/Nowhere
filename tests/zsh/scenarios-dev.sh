@@ -112,8 +112,8 @@ scenario_dev_boot_repos() {
     local fetched1; fetched1=$(bs_fetched)
     run_setup devbox; assert_eq "$BS_CODE" 0 "second setup failed: $BS_OUT"
     assert_eq "$(bs_fetched)" "$fetched1" 'downloaded again on a set-up machine'
-    ! grep -q 'added the .* apt repository' <<< "$BS_OUT" || fail 'repositories rewritten on a set-up machine'
-    ! grep -q 'refreshed the .* apt repository' <<< "$BS_OUT" || fail 'repositories updated on a set-up machine'
+    ! grep -q 'Added the .* apt repository' <<< "$BS_OUT" || fail 'repositories rewritten on a set-up machine'
+    ! grep -q 'Refreshed the .* apt repository' <<< "$BS_OUT" || fail 'repositories updated on a set-up machine'
 }
 scenario_dev_boot_repo_refresh() {
     new_setup_sandbox
@@ -121,11 +121,11 @@ scenario_dev_boot_repo_refresh() {
     local d=$BS_APT_DIR
     age_docker_repo
     run_setup devbox; assert_eq "$BS_CODE" 0 "second setup failed: $BS_OUT"
-    assert_match "$BS_OUT" 'refreshed the docker apt repository'
+    assert_match "$BS_OUT" 'Refreshed the docker apt repository'
     assert_docker_repo_fresh
-    assert_eq "$(grep -c refreshed <<< "$BS_OUT")" 1 'a repository that was right already was rewritten'
+    assert_eq "$(grep -c 'Refreshed the .* apt' <<< "$BS_OUT")" 1 'a repository that was right already was rewritten'
     run_setup devbox
-    assert_no_match "$BS_OUT" 'refreshed the'
+    assert_no_match "$BS_OUT" 'Refreshed the'
 }
 # age_docker_repo  docker's repository as an older setup left it: an armored
 # .asc key, since expired, and a sources file with no Architectures line

@@ -143,7 +143,7 @@ echo "apt-get $*" >> "$FAKE_BIN/apt.log"
 [ "$1" = "install" ] && for a in "$@"; do case "$a" in -*|install) ;; *) echo "$a" >> "$FAKE_BIN/installed.txt" ;; esac; done
 exit 0
 EOF
-    printf '#!/bin/sh\nexec "$@"\n' > "$BS_BIN/sudo"
+    printf '#!/bin/sh\n[ "$1" != -n ] || shift\nexec "$@"\n' > "$BS_BIN/sudo"
     # Fake debconf-set-selections: debconf.txt holds every preseeded answer.
     printf '#!/bin/sh\ncat >> "$FAKE_BIN/debconf.txt"\n' > "$BS_BIN/debconf-set-selections"
     chmod +x "$BS_BIN/debconf-set-selections"

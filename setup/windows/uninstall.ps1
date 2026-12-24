@@ -7,6 +7,9 @@
 param([switch]$Yes)
 . (Join-Path $PSScriptRoot 'helpers/common.ps1')
 . (Join-Path $PSScriptRoot 'helpers/ask.ps1')
+$DebugPreference = 'SilentlyContinue'        # -Debug is ours, not every cmdlet's
+$env:NOWHERE_LOG = $null
+$env:NOWHERE_DEBUG = if ($PSBoundParameters['Debug']) { '1' }
 $startup = Get-StartupFile
 $local = Join-Path $HomeDir '.config/nowhere/local.ps1'
 $xdg = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HomeDir '.config' }
@@ -21,7 +24,9 @@ This takes Nowhere off this machine:
 The programs it installed stay, and so does this folder ($RepoRoot).
 
 "@
-if (-not $Yes -and -not (Confirm-Yes 'Go ahead?')) { Write-Host 'Nothing was changed.'; exit 3 }
+try { $go = $Yes -or (Confirm-Yes 'Go ahead?') } catch { Fail "$_"; exit 1 }
+if (-not $go) { Say 'Nothing was changed'; exit 3 }
+Open-Log install uninstall
 
 # --- Your profile: the newest backup that isn't an older startup file of Nowhere's ---
 $current = Read-Text $startup
@@ -34,14 +39,14 @@ if ($current -and (Test-StartupFile $current)) {
     }
     if ($added) {
         Copy-Item -LiteralPath $startup -Destination "$startup.nowhere-old" -Force
-        Step "your profile had lines of its own: kept as $startup.nowhere-old"
+        Say "Your profile had lines of its own: kept as $startup.nowhere-old"
     }
     if ($before) {
         Move-Item -LiteralPath $before.FullName -Destination $startup -Force
-        Step "put back your profile from $($before.Name)"
+        Say "Put back your profile from $($before.Name)"
     } else {
         Remove-Item -LiteralPath $startup -Force
-        Step "removed $startup (you had none before Nowhere)"
+        Say "Removed $startup (you had none before Nowhere)"
     }
 }
 
@@ -50,7 +55,7 @@ if ($current -and (Test-StartupFile $current)) {
 function Set-Rest([string]$File, [string]$Rest) {
     if ($Rest.TrimEnd("`n") -eq (Read-Text $File).TrimEnd("`n")) { return }
     if ($Rest.Trim()) { Write-Text $File ($Rest.TrimEnd("`n") + "`n") } else { Remove-Item -LiteralPath $File -Force }
-    Step "took Nowhere's lines out of $File"
+    Say "Took Nowhere's lines out of $File"
 }
 $nanorc = Join-Path $HomeDir '.nanorc'
 if (Test-Path -LiteralPath $nanorc) {
@@ -70,15 +75,14 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
 }
 if (Test-Path -LiteralPath $local) {
     Move-Item -LiteralPath $local -Destination "$local.old" -Force
-    Step "your own settings are in $local.old"
+    Say "Your own settings are in $local.old"
 }
 
+Say 'Nowhere is off. Open a new terminal. Still installed, in case you use them:'
 Write-Host @"
-
-Nowhere is off. Open a new terminal. Still installed, in case you use them:
   programs from winget:   winget uninstall --id <id>   (the ids are in tools.json)
   Python tools:           uv tool list
   PowerShell modules, VS Code's extensions and font, and the terminal font
-To remove Nowhere itself, delete $RepoRoot
+  Nowhere itself:         $RepoRoot
 "@
 exit 0

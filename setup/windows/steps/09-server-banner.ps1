@@ -4,5 +4,5 @@
 
 $folder = if ($env:ProgramData) { Join-Path $env:ProgramData 'server-motd' } else { Join-Path $HomeDir '.config/server-motd' }
 $file = Join-Path $folder 'config.toml'
-if (Copy-OwnerOnly (Join-Path $Config 'server-motd.toml.example') $file) { Step "seeded $file (owner-only)" }
+if (Copy-OwnerOnly (Join-Path $Config 'server-motd.toml.example') $file) { Say "Wrote $file, readable only by you" }
 exit 0

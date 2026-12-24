@@ -11,6 +11,9 @@
 # It shows what it will do and asks before it changes anything:
 #   -Preview             show it, and stop there
 #   -Yes                 go ahead without asking
+#   -Debug               also show what each command prints
+#
+# What each command prints is in %LOCALAPPDATA%\nowhere\install.log.
 #
 # uninstall.ps1, beside this file, takes Nowhere off again.
 #
@@ -27,8 +30,12 @@ param(
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
-if (($Infrastructure -or $NoInfrastructure) -and $Role -ne 'devbox') { throw '-Infrastructure and -NoInfrastructure are for a devbox' }
-if ($Infrastructure -and $NoInfrastructure) { throw 'pick one of -Infrastructure and -NoInfrastructure' }
+$DebugPreference = 'SilentlyContinue'        # -Debug is ours, not every cmdlet's
+$env:NOWHERE_LOG = $null
+$env:NOWHERE_DEBUG = if ($PSBoundParameters['Debug']) { '1' }
+. (Join-Path $PSScriptRoot 'helpers/messages.ps1')
+if (($Infrastructure -or $NoInfrastructure) -and $Role -ne 'devbox') { Fail '-Infrastructure and -NoInfrastructure are for a devbox'; exit 1 }
+if ($Infrastructure -and $NoInfrastructure) { Fail 'Pick one of -Infrastructure and -NoInfrastructure'; exit 1 }
 
 . (Join-Path $PSScriptRoot 'helpers/ask.ps1')
 
@@ -44,10 +51,10 @@ function Get-SavedAnswer {
 }
 # With nobody to ask, the answer is no: the tools can be added any time.
 function Read-Answer {
-    Write-Host 'Infrastructure tools: kubectl, helm, k9s, Docker CLI, OpenTofu, sops and age.'
+    Say 'Infrastructure tools: kubectl, helm, k9s, Docker CLI, OpenTofu, sops and age'
     try { if (Confirm-Yes 'Install them on this devbox?') { '1' } else { '0' } }
     catch {
-        Write-Host '==> nobody to ask: leaving out the infrastructure tools (add them with -Infrastructure)'
+        Warn 'Nobody to ask, so the infrastructure tools are left out (-Infrastructure adds them)'
         '0'
     }
 }
@@ -62,29 +69,31 @@ $env:NOWHERE_INFRASTRUCTURE = $answer
 
 # --- What it will do, and whether to go ahead ----------------------------------------------
 & (Join-Path $PSScriptRoot 'helpers/summary.ps1')
-if ($Preview) { Write-Host 'This was a preview: nothing was changed.'; exit 0 }
-if (-not $Yes -and -not (Confirm-Yes 'Go ahead?')) { Write-Host 'Nothing was changed.'; exit 3 }
+if ($Preview) { Say 'This was a preview: nothing was changed'; exit 0 }
+try { $go = $Yes -or (Confirm-Yes 'Go ahead?') } catch { Fail "$_"; exit 1 }
+if (-not $go) { Say 'Nothing was changed'; exit 3 }
+Open-Log install "setup $Role"
 
 # --- Running the steps ------------------------------------------------------------------
 
-function Run([string]$Step) {
-    $global:LASTEXITCODE = 0
-    & (Join-Path $PSScriptRoot "steps/$Step.ps1")
-    if ($LASTEXITCODE -ne 0) { throw "setup stopped at $Step; fix the error above and run it again" }
+function Step([string]$Name, [string]$Title) {
+    try { Invoke-Step $Title (Join-Path $PSScriptRoot "steps/$Name.ps1"); $ok = $LASTEXITCODE -eq 0 }
+    catch { Fail "$_"; $ok = $false }
+    if (-not $ok) { Fail "Setup stopped at $Name. Fix the error above and run it again"; exit 1 }
 }
-function Only-On([string]$OneRole, [string]$Step) { if ($Role -eq $OneRole) { Run $Step } }
+function Only-On([string]$OneRole, [string]$Name, [string]$Title) { if ($Role -eq $OneRole) { Step $Name $Title } }
 
 # The numbers are the Linux setup's. The ones missing here are Linux only: winget has
 # the tools that Linux gets from vendors or as downloads, and zsh has its own plugins.
-Run            03-system-packages       # git, Starship, fzf, ripgrep, nano... from winget
-Run            04-uv                    # uv, which manages Python
-Run            06-python                # Python, and tools that come as Python packages
-Run            08-powershell-modules    # line editing, fzf keys and Windows Update
-Only-On server 09-server-banner         # the banner you see when you log in
-Run            10-tool-settings         # nano, nvim and btop
-Only-On devbox 11-vscode                # VS Code's extensions and font
-Run            12-font                  # the font with the prompt's icons
-Run            13-shell                 # your PowerShell profile, and your own settings file
+Step           03-system-packages     'System packages'     # git, Starship, fzf, ripgrep, nano... from winget
+Step           04-uv                  uv                    # uv, which manages Python
+Step           06-python              Python                # Python, and tools that come as Python packages
+Step           08-powershell-modules  'PowerShell modules'  # line editing, fzf keys and Windows Update
+Only-On server 09-server-banner       'Login banner'        # the banner you see when you log in
+Step           10-tool-settings       'Tool settings'       # nano, nvim and btop
+Only-On devbox 11-vscode              'VS Code'             # VS Code's extensions and font
+Step           12-font                Font                  # the font with the prompt's icons
+Step           13-shell               Shell                 # your PowerShell profile, and your own settings file
 
-Write-Host "==> setup complete ($Role)"
-Write-Host 'Welcome to Nowhere.'
+Say "Welcome to Nowhere. This machine is set up ($Role)"
+Say 'Open a new PowerShell 7 terminal to start using it'

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# What every step shares (sourced, never run): where things are, how to print,
-# and how to install an apt package. Sets no -e: each step picks its own.
+# What every step shares (sourced, never run): where things are, how to report a
+# failure, and how to install an apt package. messages.sh does the printing. Sets no -e: each step picks its own.
 #
 #   ROLE          devbox, user or server (NOWHERE_ROLE; anything else is server)
 #   REPO_ROOT     this clone of Nowhere
@@ -25,18 +25,19 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 RUN_DIR=${NOWHERE_RUN_DIR:-$TMP}
 
-step() { echo "==> $*"; }
-die() { echo "nowhere: $*" >&2; exit 1; }
+# shellcheck source=setup/linux/helpers/messages.sh
+. "$HELPERS/messages.sh"
+die() { error "$*"; exit 1; }
 # problem: report a failure and carry on; the step then ends with exit "$FAILED"
 FAILED=0
 # shellcheck disable=SC2034
-problem() { echo "nowhere: $*" >&2; FAILED=1; }
+problem() { error "$*"; FAILED=1; }
 
 # tools_from <source>: the tools this machine gets from one source, one per
 # line. helpers/tool-list.sh lists the sources and each one's fields.
 tools_from() {
     local list
-    command -v jq > /dev/null 2>&1 || { echo "nowhere: jq not found (run setup)" >&2; return 1; }
+    command -v jq > /dev/null 2>&1 || { error "jq not found (run setup)"; return 1; }
     list=$(bash "$HELPERS/tool-list.sh" "$ROLE") || return 1
     awk -F'\t' -v source="$1" '$1 == source' <<< "$list"
 }
@@ -48,11 +49,9 @@ apt_install() {
     for pkg in "$@"; do
         dpkg -s "$pkg" > /dev/null 2>&1 && continue
         if [ ! -e "$RUN_DIR/apt-updated" ]; then
-            step "apt-get update"
-            $SUDO apt-get update || die "apt-get update failed"
+            run "Refreshing the package list" $SUDO apt-get update || exit 1
             touch "$RUN_DIR/apt-updated"
         fi
-        step "installing $pkg"
-        $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "$pkg" || die "apt-get failed to install $pkg"
+        run "Installing $pkg" $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "$pkg" || exit 1
     done
 }

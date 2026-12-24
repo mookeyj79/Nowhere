@@ -14,7 +14,7 @@ Describe 'dev alias layer' {
 
 Describe 'Update-PSProfile' {
     It 'brings modules to their pins and never runs winget' {
-        $probe = 'function Get-Module { }; function Install-Module { "INSTALL $($args -join '' '')" }; Update-PSProfile'
+        $probe = 'function Get-Module { }; function Install-Module { Write-Host "INSTALL $($args -join '' '')" }; $env:NOWHERE_DEBUG = ''1''; Update-PSProfile'
         $r = Invoke-NowhereSession -Role devbox -Tools winget -Probe $probe
         $r.Errors | Should -BeNullOrEmpty
         $pins = (Get-Content (Join-Path $script:RepoRoot 'powershell/modules.json') -Raw | ConvertFrom-Json).modules
