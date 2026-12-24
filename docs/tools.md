@@ -44,6 +44,8 @@ Setup installs these, and `update-system` keeps them current. A tool that Nowher
 | gitleaks | Blocks commits that contain secrets | ✓ | ✓ |
 | GParted | Disk partition editor (only with a desktop) |  | ✓ |
 | DiskGenius | Disk partition editor (proprietary, with a free edition) | ✓ |  |
+| WizTree | Shows what fills a drive, as a list and a map (proprietary; free for personal use only) | ✓ |  |
+| tree | Prints a folder and what's in it as a tree |  | ✓ |
 | prek | Git hooks from `.pre-commit-config.yaml` | ✓ | ✓ |
 | ShellCheck | Shell script linter | ✓ | ✓ |
 | Pester, PSScriptAnalyzer | PowerShell test runner and linter | ✓ | ✓ |

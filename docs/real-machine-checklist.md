@@ -26,7 +26,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] PowerShell 7 is the shell; `$PROFILE` sets `NOWHERE_ROLE = 'devbox'`.
 - [ ] Pinned modules from `powershell/modules.json` are installed (`Get-Module -ListAvailable`).
 - [ ] The one-line install asks about the infrastructure tools. A yes installs them; a no leaves them and `ansible-playbook` out, and `update-system` doesn't bring them back.
-- [ ] DiskGenius is installed.
+- [ ] DiskGenius and WizTree are installed.
 - [ ] Dev layer: `topl` (with tofu), `kgp`, `dcup` exist only when their tools are installed.
 - [ ] `ansible-playbook --version` runs inside the WSL distro named in the override (default `debian`); a Windows path argument is translated.
 - [ ] `update-system` (as administrator) runs Windows Update, winget, Microsoft Store apps, `uv self update` plus pins (uv tools and modules), WSL and disk cleanup and reports each step.

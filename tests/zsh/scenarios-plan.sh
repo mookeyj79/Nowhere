@@ -154,6 +154,7 @@ scenario_plan_gui() {
     assert_line "$(NOWHERE_GUI=1 plan devbox --distro debian --codename trixie)" $'distro-package\tgparted'
     local out; out=$(NOWHERE_GUI=0 plan devbox --distro debian --codename trixie)
     assert_no_line "$out" $'distro-package\tgparted'
+    assert_line "$out" $'distro-package\ttree'
     ! grep -q $'\tcode\t' <<< "$out" || fail "code planned without a desktop"
     assert_match "$out" $'^vendor-package\tgh\t'
 }
