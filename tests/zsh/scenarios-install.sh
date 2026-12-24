@@ -2,7 +2,7 @@
 # shellcheck disable=SC2016,SC2034
 # Scenarios for install.sh (list: scenarios-install.txt).
 
-# Sandbox: a throwaway HOME, a local "remote" whose bootstrap only logs its
+# Sandbox: a throwaway HOME, a local "remote" whose setup only logs its
 # role, fake apt-get/sudo/getent/chsh, and the host's tools minus git and zsh
 # (apt "installs" git by linking the real one in).
 new_install_sandbox() {
@@ -27,7 +27,7 @@ EOF
     printf '#!/bin/sh\n' > "$IN_BIN/zsh"
     echo /bin/bash > "$IN_BIN/shell"
     chmod +x "$IN_BIN"/*
-    printf '#!/usr/bin/env bash\necho "bootstrap $*" >> "%s/bootstrap.log"\n' "$IN_BIN" > "$IN_REMOTE/setup/linux/setup.sh"
+    printf '#!/usr/bin/env bash\necho "setup $*" >> "%s/setup.log"\n' "$IN_BIN" > "$IN_REMOTE/setup/linux/setup.sh"
     git -C "$IN_REMOTE" init -q
     git -C "$IN_REMOTE" add -A
     git -C "$IN_REMOTE" -c user.name=t -c user.email=t@t commit -q -m init
@@ -46,7 +46,7 @@ scenario_install_fresh() {
     assert_eq "$IN_CODE" 0 "$IN_OUT"
     assert_line "$(in_log apt.log)" "apt-get install -y git ca-certificates"
     assert_file "$IN_HOME/.nowhere/.git"
-    assert_eq "$(in_log bootstrap.log)" "bootstrap devbox" "bootstrap ran once for the role"
+    assert_eq "$(in_log setup.log)" "setup devbox" "setup ran once for the role"
     assert_empty "$(in_log chsh.log)" "install changed the login shell (setup's job)"
 }
 scenario_install_rerun() {
@@ -60,7 +60,7 @@ scenario_install_rerun() {
     assert_eq "$IN_CODE" 0 "$IN_OUT"
     assert_eq "$(git -C "$IN_HOME/.nowhere" rev-parse HEAD)" "$(git -C "$IN_REMOTE" rev-parse HEAD)" "clone fast-forwarded"
     assert_empty "$(in_log apt.log)" "git reinstalled"
-    assert_eq "$(in_log bootstrap.log | wc -l)" 2 "bootstrap runs on every install"
+    assert_eq "$(in_log setup.log | wc -l)" 2 "setup runs on every install"
 }
 scenario_install_reject() {
     new_install_sandbox; run_install laptop
@@ -71,12 +71,12 @@ scenario_install_reject() {
     run_install server
     [ "$IN_CODE" -ne 0 ] || fail "a non-clone directory was accepted: $IN_OUT"
     assert_match "$IN_OUT" 'is not a git clone'
-    assert_empty "$(in_log bootstrap.log)" "bootstrap ran"
+    assert_empty "$(in_log setup.log)" "setup ran"
 }
 scenario_install_infrastructure() {
     new_install_sandbox; run_install devbox --no-infrastructure
     assert_eq "$IN_CODE" 0 "$IN_OUT"
-    assert_eq "$(in_log bootstrap.log)" "bootstrap devbox --no-infrastructure"
+    assert_eq "$(in_log setup.log)" "setup devbox --no-infrastructure"
     # only a devbox has the choice
     new_install_sandbox; run_install server --infrastructure
     assert_eq "$IN_CODE" 2 "$IN_OUT"

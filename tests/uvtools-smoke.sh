@@ -3,16 +3,16 @@
 # the real uv (network, no fakes) into a throwaway tool dir and run its --help.
 # The sandbox suites fake uv, so this is what catches a pin that cannot resolve
 # (not on PyPI, a missing commit) or a tool that cannot import on this OS,
-# before a fresh server's bootstrap does. Specs come from the tool list
+# before a fresh server's setup does. Specs come from the tool list
 # (setup/linux/helpers/tool-list.sh), every role.
 #
-# It also asks pins whether each installed tool is at its pin, against the
-# listing the real uv prints: the fakes print the format pins expects, so only
-# this catches a uv whose listing pins would not recognise (every `update-system`
+# It also asks setup whether each installed tool is at its pin, against the
+# listing the real uv prints: the fakes print the format setup expects, so only
+# this catches a uv whose listing setup would not recognise (every `update-system`
 # would then reinstall the tool). The rule is uv-tools.sh on Linux and
-# UvToolPin.ps1 (through pwsh) on Windows.
+# uv-tools.ps1 (through pwsh) on Windows.
 #
-# For server-motd it also validates the config bootstrap seeds
+# For server-motd it also validates the config setup seeds
 # (config/server-motd.toml.example) with the pinned server-motd's
 # `check --no-probe`, so a pin move that changes the schema fails here.
 #
@@ -29,11 +29,11 @@ case "$(uname -s)" in
     *) windows=false ;;
 esac
 
-# pinned <spec> <listing file>: pins' answer to "is <spec> installed at its pin?"
+# pinned <spec> <listing file>: setup's answer to "is <spec> installed at its pin?"
 pinned() {
     if $windows; then
         pwsh -NoProfile -NonInteractive -Command "
-            . '$(cygpath -w "$root/bootstrap/lib/UvToolPin.ps1")'
+            . '$(cygpath -w "$root/setup/windows/helpers/uv-tools.ps1")'
             if (Test-NowhereUvToolPinned -Spec '$1' -Listed @(Get-Content -LiteralPath '$(cygpath -w "$2")')) { exit 0 } else { exit 1 }"
     else
         bash -c '. "$1"; uv_pinned "$2" "$(cat "$3")"' _ "$root/setup/linux/helpers/uv-tools.sh" "$1" "$2"
@@ -68,13 +68,13 @@ while IFS="$(printf '\t')" read -r name spec; do
     "$UV_TOOL_BIN_DIR/$exe" --help > /dev/null
     uv tool list --show-version-specifiers > "$tmp/listing"
     if ! pinned "$spec" "$tmp/listing"; then
-        echo "pins does not recognise $spec as installed; uv tool list printed:" >&2
+        echo "setup does not recognise $spec as installed; uv tool list printed:" >&2
         cat "$tmp/listing" >&2
         exit 1
     fi
     other=$(other_pin "$spec")
     if pinned "$other" "$tmp/listing"; then
-        echo "pins wrongly takes $other as installed; uv tool list printed:" >&2
+        echo "setup wrongly takes $other as installed; uv tool list printed:" >&2
         cat "$tmp/listing" >&2
         exit 1
     fi

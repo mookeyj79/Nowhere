@@ -19,11 +19,12 @@ function Edit-Profile {
 }
 Set-Alias -Name editp -Value Edit-Profile
 
-# Brings modules and uv tools to their pins without admin rights; never floats
-# anything. `Update-System` (elevated) is the full refresh.
+# Brings PowerShell modules and Python tools to the versions Nowhere names, without
+# admin rights. `Update-System` (elevated) is the full refresh.
 function Update-PSProfile {
-    Write-Host 'Bringing modules and uv tools to their pins...' -ForegroundColor Cyan
-    & (Join-Path $global:NowhereRepoDir 'bootstrap/lib/Sync-Pins.ps1') -Role $global:NowhereRole -RepoRoot $global:NowhereRepoDir
+    Write-Host 'Updating PowerShell modules and Python tools...' -ForegroundColor Cyan
+    . (Join-Path $global:NowhereRepoDir 'update/windows/UpdateSystem.ps1')
+    Invoke-NowherePinnedTools -Role $global:NowhereRole -RepoRoot $global:NowhereRepoDir | Out-Null
     Write-Host "Done. Run 'reload' to pick up changes." -ForegroundColor Green
 }
 
@@ -38,5 +39,5 @@ Set-Alias -Name aliases -Value Show-Aliases
 
 # zsh has it as update-system. There is no shorter name on either shell (ADR 0025).
 function Update-System {
-    & (Join-Path $global:NowhereProfileDir 'core/bin/Update-System.ps1') @args
+    & (Join-Path $global:NowhereRepoDir 'update/Update-System.ps1') @args
 }

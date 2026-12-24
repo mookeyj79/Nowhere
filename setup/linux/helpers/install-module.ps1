@@ -8,7 +8,7 @@
 #
 #  It uses Install-PSResource, which pwsh 7.4+ ships with PSGallery already
 #  registered; Install-Module finds no repository on a fresh Linux pwsh. On
-#  Windows, Sync-Pins.ps1 installs the modules itself.
+#  Windows, its own powershell-modules step does this.
 # =============================================================================
 param(
     [Parameter(Mandatory)] [string]$Name,

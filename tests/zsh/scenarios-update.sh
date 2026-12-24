@@ -2,10 +2,10 @@
 # shellcheck disable=SC2016,SC2034
 # Scenarios for update/update-system (list: scenarios-update.txt).
 
-# Sandbox: bootstrap sandbox plus the update script and a fake uv, with
-# bootstrap already run so every pin is in place.
+# Sandbox: setup sandbox plus the update script and a fake uv, with
+# setup already run so every pin is in place.
 new_update_sandbox() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     cp "$BS_BIN/uv.fake" "$BS_BIN/uv"
     run_setup server
     [ "$BS_CODE" -eq 0 ] || fail "sandbox setup failed: $BS_OUT"

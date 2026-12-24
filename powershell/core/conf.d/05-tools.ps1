@@ -3,7 +3,7 @@
 #  Settings for the tools Nowhere installs, through each tool's own variables.
 #  The config files live in the clone (config/), so a pull updates
 #  them. Colors stay the terminal's sixteen (bat.conf picks bat's ansi
-#  theme). Bootstrap wires the tools that have no variable
+#  theme). Setup wires the tools that have no variable
 #  (git, nano, nvim, btop).
 #  Mirrors zsh/core/conf.d/05-tools.zsh.
 # =============================================================================

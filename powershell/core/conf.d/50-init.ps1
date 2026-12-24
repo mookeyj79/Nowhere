@@ -28,7 +28,7 @@ if (Test-NowhereTool starship) {
 
 Remove-Variable _init, _starshipConfig -ErrorAction SilentlyContinue
 
-# --- One bootstrap hint per session if any core tool is missing -------------
+# --- One setup hint per session if any core tool is missing -------------
 $_missing = $global:NowhereCoreTools | Where-Object { -not (Test-NowhereTool $_) }
 if ($_missing -and -not $global:NowhereHintShown) {
     $global:NowhereHintShown = $true

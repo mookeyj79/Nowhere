@@ -124,9 +124,9 @@ session() {
     ERR=$(cat "$sb/err")
 }
 
-# --- bootstrap sandbox ------------------------------------------------------------
+# --- setup sandbox ------------------------------------------------------------
 # Sets BS_ROOT BS_BIN BS_CLONE BS_HOME and a ready fake environment.
-new_bootstrap_sandbox() {
+new_setup_sandbox() {
     BS_ROOT=$(new_dir); BS_BIN=$BS_ROOT/fakebin; BS_CLONE=$BS_ROOT/clone; BS_HOME=$BS_ROOT/home
     mkdir -p "$BS_BIN" "$BS_HOME" "$BS_CLONE"
     BS_FAKE_SHAS=()
@@ -191,7 +191,7 @@ echo "setcap $*" >> "$FAKE_BIN/setcap.log"
 echo "$2 $1 $(stat -c %y "$2")" >> "$FAKE_BIN/caps.txt"
 EOF
     chmod +x "$BS_BIN/setcap"
-    # Fake pwsh: pwsh.log has each call (module-pin.ps1 <name> <version>), so a
+    # Fake pwsh: pwsh.log has each call (install-module.ps1 <name> <version>), so a
     # test never installs a module from the gallery.
     printf '#!/bin/sh\necho "pwsh $*" >> "$FAKE_BIN/pwsh.log"\n' > "$BS_BIN/pwsh"
     chmod +x "$BS_BIN/pwsh"
@@ -211,7 +211,7 @@ case "$url" in
 esac
 EOF
     # Fake uv (what the "installer" drops): logs calls and keeps a tool list and bin dir
-    # under UV_TOOL_DIR / UV_TOOL_BIN_DIR, like the real uv (bootstrap sets both).
+    # under UV_TOOL_DIR / UV_TOOL_BIN_DIR, like the real uv (setup sets both).
     cat > "$BS_BIN/uv.fake" << 'EOF'
 #!/bin/sh
 echo "uv $*" >> "$FAKE_BIN/uv.log"
@@ -301,7 +301,7 @@ for d, _, fs in os.walk("."):
         done < <(bash "$REPO_ROOT/setup/linux/helpers/tool-list.sh" devbox --distro "${fam% *}" --codename "${fam#* }")
     done
 
-    # A minimal clone: the real bootstrap, manifests and example, in a fresh git repo.
+    # A minimal clone: the real setup, manifests and example, in a fresh git repo.
     local p
     for p in setup/linux update tools.json config zsh/plugins.json zsh/local.zsh.example powershell/modules.json; do
         mkdir -p "$BS_CLONE/$(dirname "$p")"
@@ -345,9 +345,9 @@ z.close()' "$BS_ROOT/rel/FiraCode.zip" "$BS_ROOT/fontsrc"
 }
 
 # host_bin  a directory of links to everything in /usr/bin and /bin except uv,
-# uvx, pwsh, flatpak and snap, made once per run. The bootstrap sandbox uses it for host tools
+# uvx, pwsh, flatpak and snap, made once per run. The setup sandbox uses it for host tools
 # (git, jq, coreutils, the shells) instead of listing /usr/bin, which can hold a
-# distro uv: bootstrap would find that uv before the fake one is installed,
+# distro uv: setup would find that uv before the fake one is installed,
 # skip the installer and run real `uv tool install`s against the network. A
 # host flatpak or snap (GitHub's Ubuntu runners have snap) would make update
 # run the real `snap refresh`. A host pwsh would install real modules.

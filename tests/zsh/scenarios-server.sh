@@ -6,7 +6,7 @@
 motd_source() { jq -r '.uvTools[] | select(.name == "server-motd") | .source' "$BS_CLONE/tools.json"; }
 
 scenario_server_motd_install() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_line "$(bs_log uv.log)" "uv tool install server-motd @ $(motd_source)"
     # system-wide, not under the installing user's home (the hook runs as root)
@@ -17,7 +17,7 @@ scenario_server_motd_install() {
     assert_eq "$(bs_log uv.log | grep -c 'tool install')" 1 'reinstalled on second run'
 }
 scenario_server_motd_repin() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     # installed at an older commit, same version number: the pin moved, so reinstall
     mkdir -p "$BS_UVTOOL_DIR"
     echo 'server-motd v0.1.0 [required:  git+https://github.com/mookeyj79/Server-MOTD@0000000000000000000000000000000000000000]' > "$BS_UVTOOL_DIR/uvtools.txt"
@@ -29,7 +29,7 @@ scenario_server_motd_source_pinned() {
     assert_match "$src" '^git\+https://.+@[0-9a-f]{40}$'
 }
 scenario_server_motd_config() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local cfg=$BS_MOTD_CONF/config.toml
     assert_file "$cfg"
@@ -40,7 +40,7 @@ scenario_server_motd_config() {
     assert_eq "$(cat "$cfg")" 'mine = 1' 'config overwritten'
 }
 scenario_server_motd_hook() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local hook=$BS_MOTD_DIR/50-server-motd
     assert_file "$hook"
@@ -60,14 +60,14 @@ scenario_server_motd_hook() {
     "$hook" > /dev/null 2>&1 || fail 'hook exits non-zero without the binary'
 }
 scenario_server_motd_hook_devbox() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_no_file "$BS_MOTD_DIR/50-server-motd"
     assert_no_file "$BS_MOTD_CONF/config.toml"
     assert_no_match "$(bs_log uv.log)" 'tool install.*server-motd' 'server-motd installed on devbox'
 }
 scenario_server_no_dev() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local id installed; installed=$(bs_log installed.txt)
     for id in $(jq -r '.tools[] | select(.layer == "dev") | .packages.apt // empty' "$BS_CLONE/tools.json"); do

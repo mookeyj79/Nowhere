@@ -1,6 +1,6 @@
 -- Nowhere's nvim defaults. ~/.config/nvim/init.lua (%LOCALAPPDATA%\nvim on
--- Windows) is a stub that runs this file from the clone; add your own
--- settings to that stub after the dofile line.
+-- Windows) is a short file that runs this file from the clone; add your own
+-- settings to that file after the dofile line.
 
 vim.g.mapleader = ' '
 vim.g.maplocalleader = ' '
