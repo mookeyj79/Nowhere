@@ -99,12 +99,11 @@ scenario_dev_boot_repos() {
     src=$(cat "$d/sources.list.d/nowhere-docker.sources")
     assert_line "$src" 'URIs: https://download.docker.com/linux/ubuntu'
     assert_line "$src" 'Suites: noble'; assert_line "$src" 'Components: stable'
-    assert_line "$src" "Signed-By: $d/keyrings/nowhere-docker.asc"
+    assert_line "$src" "Signed-By: $d/keyrings/nowhere-docker.gpg"
     assert_line "$src" 'Architectures: amd64'
     src=$(cat "$d/sources.list.d/nowhere-kubectl.sources")
     assert_line "$src" 'Suites: /'; assert_no_line "$src" 'Components: -'
-    [ -f "$d/keyrings/nowhere-gh.gpg" ] || fail "gh's binary key should be a .gpg keyring"
-    [ -f "$d/keyrings/nowhere-code.asc" ] || fail "code's armored key should be a .asc keyring"
+    assert_eq "$(keyring_fprs "$d/keyrings/nowhere-gh.gpg")" "$VENDOR_FPR" "gh's keyring"
     # code's question about adding Microsoft's repository is answered before it installs
     assert_line "$(cat "$BS_BIN/debconf.txt")" 'code code/add-microsoft-repo boolean false'
     # apt-get update runs after the repositories are added, before their packages
@@ -126,7 +125,7 @@ scenario_dev_boot_repo_refresh() {
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "second bootstrap failed: $BS_OUT"
     assert_match "$BS_OUT" 'updated the docker apt repository'
     assert_line "$(cat "$f")" 'Architectures: amd64'
-    assert_line "$(cat "$f")" "Signed-By: $BS_APT_DIR/keyrings/nowhere-docker.asc"
+    assert_line "$(cat "$f")" "Signed-By: $BS_APT_DIR/keyrings/nowhere-docker.gpg"
     assert_eq "$(bs_fetched)" "$fetched1" 'key fetched again to refresh a sources file'
 }
 scenario_dev_boot_repo_debian() {
@@ -152,14 +151,43 @@ scenario_dev_boot_repo_existing() {
     assert_no_file "$BS_APT_DIR/sources.list.d/nowhere-docker.sources"
     assert_line "$(bs_log installed.txt)" docker-ce-cli
 }
+# keyring_fprs <keyring>: its primary keys' fingerprints, space-separated
+keyring_fprs() {
+    # shellcheck source=bootstrap/lib/signer.sh
+    . "$REPO_ROOT/bootstrap/lib/signer.sh"
+    GNUPGHOME=$(new_dir) gpg --batch --show-keys --with-colons "$1" 2> /dev/null | nowhere_primary_fprs | paste -sd' '
+}
 scenario_dev_boot_repo_badkey() {
     new_bootstrap_sandbox
-    bs_tamper keys/kubectl
+    bs_signer kubectl "$KEYS/stranger.asc"
     run_bootstrap devbox
-    [ "$BS_CODE" -ne 0 ] || fail 'a bad key should stop bootstrap'
-    assert_match "$BS_OUT" 'sha256 mismatch for https://pkgs.k8s.io/'
-    assert_match "$BS_OUT" 'kubectl: no signing key'
+    assert_eq "$BS_CODE" 1 'bootstrap succeeded with an untrusted key'
+    assert_match "$BS_OUT" "kubectl not installed: signing key mismatch for https://pkgs.k8s.io/.* \(expected $VENDOR_FPR, got $STRANGER_FPR\)"
+    assert_match "$BS_OUT" 'kubectl.s "fingerprints" in shared/tools.json'
+    assert_no_match "$BS_OUT" 'Welcome to Nowhere'
     assert_no_file "$BS_APT_DIR/sources.list.d/nowhere-kubectl.sources"
+    assert_no_file "$BS_APT_DIR/keyrings/nowhere-kubectl.gpg"
+    assert_no_line "$(bs_log installed.txt)" kubectl
+    # everything else is in place: other repositories, the pins, the stub, the login shell
+    assert_line "$(bs_log installed.txt)" docker-ce-cli
+    assert_line "$(bs_log installed.txt)" gh
+    assert_file "$BS_HOME/.local/bin/helm"
+    assert_match "$(cat "$BS_HOME/.zshrc")" "NOWHERE_ROLE='devbox'"
+    assert_match "$(bs_log chsh.log)" '^chsh '
+    # the fingerprint approved, a re-run installs it and succeeds
+    bs_signer kubectl "$KEYS/vendor.asc"
+    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    assert_line "$(bs_log installed.txt)" kubectl
+}
+scenario_dev_boot_repo_badkey_pwsh() {
+    new_bootstrap_sandbox
+    bs_signer pwsh "$KEYS/stranger.asc"
+    mv "$BS_BIN/pwsh" "$BS_ROOT/pwsh.away"
+    run_bootstrap devbox
+    assert_eq "$BS_CODE" 1 'bootstrap succeeded with an untrusted key'
+    assert_match "$BS_OUT" 'pwsh not installed: signing key mismatch'
+    assert_no_match "$BS_OUT" 'cannot install module'
+    assert_match "$(cat "$BS_HOME/.zshrc")" "NOWHERE_ROLE='devbox'"
 }
 scenario_dev_boot_repo_unknown() {
     new_bootstrap_sandbox

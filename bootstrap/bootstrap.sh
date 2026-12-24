@@ -14,7 +14,7 @@
 #       wheel on a devbox or server; nvtop only with a GPU; libcap2-bin for
 #       setcap), then the tools that come from a vendor's
 #       apt repository (kubectl, docker, gh, and code on a desktop), each repository added
-#       with its sha256-pinned signing key and its package's debconf questions
+#       with its signing key, checked by fingerprint, and its package's debconf questions
 #       answered first; apt-get runs non-interactive, so no package asks
 #    2. uv via Astral's official installer, only when not on PATH
 #    3. pins (lib/pins.sh --strict): pinned release binaries (starship,
@@ -56,6 +56,8 @@ case "$REPO_ROOT" in *"'"*) echo "clone path must not contain a single quote" >&
 LIB=$REPO_ROOT/bootstrap/lib
 # shellcheck source=bootstrap/lib/fetch.sh
 . "$LIB/fetch.sh"
+# shellcheck source=bootstrap/lib/signer.sh
+. "$LIB/signer.sh"
 BIN_DIR=$HOME/.local/bin
 CONFIG_DIR=$HOME/.config/nowhere
 ZSHRC=$HOME/.zshrc
@@ -104,8 +106,10 @@ apt_ensure "${APT_IDS[@]}"
 
 # --- 1b. Vendor apt repositories --------------------------------------------------
 # Tools the distro does not package, or packages too old, come from their
-# vendor's repository: its signing key (sha256-pinned) in keyrings/, a deb822
-# sources file signed by it, then the package. A tool whose distro package
+# vendor's repository: its signing key (pinned by fingerprint, lib/signer.sh) in
+# keyrings/, a deb822 sources file signed by it, then the package. A key that
+# cannot be downloaded or does not match skips that tool alone: the rest of
+# bootstrap runs, then it exits 1 with the reason (ADR 0026). A tool whose distro package
 # (replaces) is installed is left alone: removing it could take more with it
 # (docker-cli takes docker.io, the engine). A repository whose URI another
 # sources file already lists keeps the owner's setup, since apt refuses two
@@ -133,7 +137,9 @@ write_sources() {
         echo "Signed-By: $keyring"
     } > "$1"
 }
-while IFS=$'\t' read -r _ tool pkg key_url key_sha uris suites comps replaces debconf; do
+SKIPPED=()
+SKIP_MODULES=""
+while IFS=$'\t' read -r _ tool pkg key_url key_fprs uris suites comps replaces debconf; do
     src=$APT_DIR/sources.list.d/nowhere-$tool.sources
     # Installed already: bring the sources file Nowhere wrote for it up to date
     # (an older bootstrap's lacks Architectures) with the keyring it names, and
@@ -159,10 +165,15 @@ while IFS=$'\t' read -r _ tool pkg key_url key_sha uris suites comps replaces de
     fi
     [ "$uris" != - ] || die "$tool: no apt repository for this distro (supported: Debian, Ubuntu, Linux Mint)"
     if ! repo_listed "$src" "$uris"; then
-        nowhere_fetch_verified "$key_url" "$key_sha" "$TMP/$tool.key" || die "$tool: no signing key, so no apt repository"
-        ext=gpg
-        grep -q -- '-----BEGIN PGP PUBLIC KEY BLOCK-----' "$TMP/$tool.key" && ext=asc
-        keyring=$APT_DIR/keyrings/nowhere-$tool.$ext
+        command -v gpg > /dev/null 2>&1 || apt_ensure gpg
+        if ! err=$(nowhere_fetch_signer "$key_url" "$key_fprs" "$TMP/$tool.key" 2>&1); then
+            case "$err" in *mismatch*) err+=$'\n'"  If the vendor has announced a new key, add its fingerprint to $tool's \"fingerprints\" in shared/tools.json." ;; esac
+            SKIPPED+=("$tool not installed: $err")
+            step "$tool: no trusted signing key, so it is skipped (details at the end)"
+            [ "$tool" != pwsh ] || SKIP_MODULES=1
+            continue
+        fi
+        keyring=$APT_DIR/keyrings/nowhere-$tool.gpg
         write_sources "$TMP/$tool.sources"
         if ! $SUDO cmp -s "$TMP/$tool.key" "$keyring" || ! $SUDO cmp -s "$TMP/$tool.sources" "$src"; then
             $SUDO install -D -m 644 "$TMP/$tool.key" "$keyring"
@@ -187,7 +198,8 @@ if grep -qx uv <<< "$(planned installer)" && ! command -v uv > /dev/null 2>&1; t
 fi
 
 # --- 3. Pins: release binaries, uv tools, zsh plugins ---------------------------
-bash "$LIB/pins.sh" "$ROLE" --strict || die "could not bring every pin into place"
+# Without pwsh (skipped above) its modules have nothing to install them.
+NOWHERE_SKIP_MODULES=$SKIP_MODULES bash "$LIB/pins.sh" "$ROLE" --strict || die "could not bring every pin into place"
 
 # --- 4. server-motd config and login hook ---------------------------------------
 # The banner is printed by a root-owned /etc/update-motd.d hook at login, never
@@ -260,5 +272,10 @@ if [ -n "$ZSH_PATH" ] && [ "$LOGIN_SHELL" != "$ZSH_PATH" ]; then
     $SUDO chsh -s "$ZSH_PATH" "$(id -un)" || echo "bootstrap: could not change the login shell; run chsh -s $ZSH_PATH" >&2
 fi
 
+if [ "${#SKIPPED[@]}" -gt 0 ]; then
+    step "everything else is set up ($ROLE)"
+    printf 'bootstrap: %s\n' "${SKIPPED[@]}" >&2
+    exit 1
+fi
 step "bootstrap complete ($ROLE)"
 echo "Welcome to Nowhere."

@@ -10,7 +10,7 @@
 #  harness fakes read this instead of interpreting the manifests themselves.
 #
 #    apt       <package>
-#    aptrepo   <tool> <package> <key-url> <key-sha256> <uris> <suites> <components> <replaces> <debconf>
+#    aptrepo   <tool> <package> <key-url> <key-fingerprints> <uris> <suites> <components> <replaces> <debconf>
 #    installer <tool> <installer>                 (uv: astral)
 #    release   <tool> <version> <url> <sha256> <archive> <member> <versionArgs> <caps>
 #    python    <minor version>                    (uv's default python, every role)
@@ -33,7 +33,7 @@
 #  /etc/os-release, or NOWHERE_OS_RELEASE): Ubuntu and Mint publish as ubuntu
 #  and UBUNTU_CODENAME, Debian and LMDE as debian and DEBIAN_CODENAME or
 #  VERSION_CODENAME. An unknown distro gives '-' for key-url and uris.
-#  components and replaces (comma-separated) and debconf (selections joined
+#  key-fingerprints, components and replaces (comma-separated) and debconf (selections joined
 #  by ';') are '-' when there are none.
 #
 #  Modules are planned only where pwsh is (a Linux DevBox, not Ubuntu arm64),
@@ -117,7 +117,7 @@ TOOL_PLAN=$(jq -r --argjson dev "$DEV" --argjson gui "$GUI" --argjson gpu "$GPU"
             .aptRepo as $r | ($r.version // "-") as $v |
             ["aptrepo", .name, .packages.apt,
              (if known then ($r.signer.url | repofill($v)) else "-" end),
-             $r.signer.sha256,
+             ($r.signer.fingerprints | join(",")),
              (if known then ($r.uris | repofill($v)) else "-" end),
              ($r.suites | repofill($v)),
              ($r.components // "-"),

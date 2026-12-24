@@ -10,5 +10,6 @@ dev-boot-repo-refresh|zsh|n/a (apt on Linux)|an installed tool's sources file fr
 dev-boot-repo-debian|zsh|n/a (apt on Linux)|on Debian the docker repository is the debian one at the release codename
 dev-boot-repo-held|zsh|n/a (apt on Linux)|an installed distro package of the tool (docker.io) is kept, its repository not added
 dev-boot-repo-existing|zsh|n/a (apt on Linux)|a repository another sources file already lists is left as it is, its package still installed
-dev-boot-repo-badkey|zsh|n/a (apt on Linux)|a signing key that does not match its pin stops bootstrap before apt sees it
+dev-boot-repo-badkey|zsh|n/a (apt on Linux)|a signing key that is not pinned never reaches apt: that tool is skipped, the rest is set up, bootstrap exits 1 naming both fingerprints
+dev-boot-repo-badkey-pwsh|zsh|n/a (apt on Linux)|with PowerShell skipped for its key, its modules are skipped too instead of stopping the pins
 dev-boot-repo-unknown|zsh|n/a (apt on Linux)|a distro outside the Debian family stops bootstrap with the supported list
