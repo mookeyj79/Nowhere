@@ -11,6 +11,8 @@
 #    plugin    zsh plugins at their pinned SHA, in ~/.local/share/nowhere/plugins
 #    module    PowerShell modules at exactly their pinned version, for the
 #              user, through pwsh (module-pin.ps1; a Linux DevBox only)
+#              (none when NOWHERE_SKIP_MODULES is set: bootstrap could not
+#              install pwsh and reports that itself)
 #  Anything already at its pin is left alone, so it is safe to run any number
 #  of times. bootstrap.sh runs it with --strict (stop at the first failure);
 #  update-system runs it without (report each failure, carry on, exit 1 at the end).
@@ -160,7 +162,7 @@ while IFS=$'\t' read -r kind a b c d e f g h; do
         release) pin_release "$a" "$b" "$c" "$d" "$e" "$f" "$g" "$h" ;;
         python) pin_python "$a" ;;
         uvtool) pin_uvtool "$a" "$b" ;;
-        module) pin_module "$a" "$b" ;;
+        module) [ -n "${NOWHERE_SKIP_MODULES:-}" ] || pin_module "$a" "$b" ;;
         plugin)
             if $HAVE_GIT; then pin_plugin "$a" "$b" "$c"; else fail "git not found, skipping plugin $a"; fi ;;
     esac

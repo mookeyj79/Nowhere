@@ -20,6 +20,12 @@ CORE_TOOLS=$(grep -v '^#' "$REPO_ROOT/shared/core-tools.txt" | tr '\n' ' ')
 # Every pinned plugin as SESSION_PLUGINS stubs (name:file-the-profile-sources:VAR):
 # with CORE_TOOLS, a complete core install (the parity list's "core" tools).
 ALL_PLUGINS="zsh-autosuggestions:zsh-autosuggestions.zsh:C zsh-history-substring-search:zsh-history-substring-search.zsh:D zsh-syntax-highlighting:zsh-syntax-highlighting.zsh:B"
+# Signing keys made for these tests (public halves only): vendor.asc and
+# vendor-expired.asc are one key before and after its owner renewed it, and
+# stranger.asc is another key altogether.
+KEYS=$REPO_ROOT/tests/zsh/keys
+VENDOR_FPR=C2772E9E9245901F4174B39066999169A75C36C5
+STRANGER_FPR=E97D608EE9F640814DBAF580DA33C720AD04DF07
 SANDBOXES=()
 
 cleanup_sandboxes() {
@@ -34,6 +40,9 @@ new_dir() {
     SANDBOXES+=("$d")
     echo "$d"
 }
+
+# mirror_signer <mirror> <url> <file>  what the mirror serves as the signing key at <url>
+mirror_signer() { cp "$3" "$1/signer-$(printf %s "$2" | sha256sum | cut -d' ' -f1)"; }
 
 # --- assertions (a failing one ends the scenario subshell) ---------------------
 fail() { echo "    FAIL: $*" >&2; exit 1; }
@@ -120,7 +129,7 @@ session() {
 new_bootstrap_sandbox() {
     BS_ROOT=$(new_dir); BS_BIN=$BS_ROOT/fakebin; BS_CLONE=$BS_ROOT/clone; BS_HOME=$BS_ROOT/home
     mkdir -p "$BS_BIN" "$BS_HOME" "$BS_CLONE"
-    BS_FAKE_SHAS=(); BS_FAKE_KEYS=()
+    BS_FAKE_SHAS=()
 
     # Fake apt-get / dpkg: installed.txt is the "installed packages" database.
     cat > "$BS_BIN/dpkg" << 'EOF'
@@ -248,7 +257,7 @@ EOF
 
     # The download mirror (NOWHERE_DOWNLOAD_MIRROR): every pinned download as a
     # file named by its sha256, which the clone's manifest pins below. The
-    # sources stay in rel/ and keys/ under BS_ROOT; bs_tamper spoils a mirror
+    # sources stay in rel/ under BS_ROOT; bs_tamper spoils a mirror
     # copy to test a mismatch.
     BS_MIRROR=$BS_ROOT/mirror
     mkdir -p "$BS_MIRROR"
@@ -296,19 +305,15 @@ for d, _, fs in os.walk("."):
     done
 
     # The machine is Ubuntu 24.04 (the os-release a test may rewrite), with an
-    # empty /etc/apt under BS_ROOT. Each vendor repository's signing key is a
-    # fake key file, the same for both distro families; gh's is binary and the
-    # rest armored, so both keyring extensions are exercised.
+    # empty /etc/apt under BS_ROOT. Every vendor repository serves the test
+    # vendor's key (tests/zsh/keys), pinned in the clone's manifest below.
     BS_OS_RELEASE=$BS_ROOT/os-release; BS_APT_DIR=$BS_ROOT/etc-apt
     printf 'ID=ubuntu\nID_LIKE=debian\nVERSION_CODENAME=noble\nUBUNTU_CODENAME=noble\n' > "$BS_OS_RELEASE"
-    mkdir -p "$BS_APT_DIR/sources.list.d" "$BS_ROOT/keys"
-    local ktool fam
+    mkdir -p "$BS_APT_DIR/sources.list.d"
+    local kurl fam
     for fam in "ubuntu noble" "debian trixie"; do
-        while IFS=$'\t' read -r kind ktool _; do
-            { [ "$kind" = aptrepo ] && [ ! -e "$BS_ROOT/keys/$ktool" ]; } || continue
-            if [ "$ktool" = gh ]; then printf 'binary key %s\n' "$ktool"
-            else printf -- '-----BEGIN PGP PUBLIC KEY BLOCK-----\nfake %s\n' "$ktool"; fi > "$BS_ROOT/keys/$ktool"
-            BS_FAKE_KEYS+=("$ktool=$(bs_mirror "$BS_ROOT/keys/$ktool")")
+        while IFS=$'\t' read -r kind _ _ kurl _; do
+            [ "$kind" != aptrepo ] || mirror_signer "$BS_MIRROR" "$kurl" "$KEYS/vendor.asc"
         done < <(bash "$REPO_ROOT/bootstrap/lib/plan.sh" devbox --distro "${fam% *}" --codename "${fam#* }")
     done
 
@@ -324,10 +329,8 @@ for d, _, fs in os.walk("."):
         jq --arg n "${kv%%=*}" --arg s "${kv#*=}" '(.tools[] | select(.name == $n) | .release.sha256[]) |= $s' \
             "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
     done
-    for kv in "${BS_FAKE_KEYS[@]}"; do
-        jq --arg n "${kv%%=*}" --arg s "${kv#*=}" '(.tools[] | select(.name == $n) | .aptRepo.signer.sha256) |= $s' \
-            "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
-    done
+    jq --arg f "$VENDOR_FPR" '(.tools[] | select(.aptRepo) | .aptRepo.signer.fingerprints) = [$f]' \
+        "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
     # The Nerd Font: a fake release zip (a font and a Mono variant that must not be
     # installed), in the mirror and pinned in the clone's manifest.
     mkdir -p "$BS_ROOT/fontsrc"
@@ -403,3 +406,9 @@ bs_fetched() { cat "$BS_MIRROR/fetched.log" 2> /dev/null || true; }
 # bs_tamper <file under BS_ROOT>  spoil the mirror's copy of a fixture, so its
 # download no longer matches its pin
 bs_tamper() { echo tampered >> "$BS_MIRROR/$(sha256sum "$BS_ROOT/$1" | cut -d' ' -f1)"; }
+# bs_signer <tool> <key file>  serve <key file> as the tool's signing key
+bs_signer() {
+    local url
+    url=$(bash "$BS_CLONE/bootstrap/lib/plan.sh" devbox --distro ubuntu --codename noble | awk -F'\t' -v t="$1" '$1 == "aptrepo" && $2 == t { print $4 }')
+    mirror_signer "$BS_MIRROR" "$url" "$2"
+}

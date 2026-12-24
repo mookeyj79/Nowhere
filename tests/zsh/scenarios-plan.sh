@@ -118,7 +118,7 @@ scenario_plan_distro() {
     # kubectl's repository is one flat suite, the same on every distro
     assert_line "$(NOWHERE_OS_RELEASE=$d/os-release plan devbox --distro ubuntu --codename noble)" \
         "$(printf 'aptrepo\tkubectl\tkubectl\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key\t%s\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/\t/\t-\tkubernetes-client\t-' \
-            "$(jq -r '.tools[] | select(.name == "kubectl") | .aptRepo.signer.sha256' "$REPO_ROOT/shared/tools.json")")"
+            "$(jq -r '.tools[] | select(.name == "kubectl") | .aptRepo.signer.fingerprints | join(",")' "$REPO_ROOT/shared/tools.json")")"
 }
 scenario_plan_noarch() {
     # pwsh: Microsoft's per-distro repository, but no Ubuntu package for arm64
@@ -176,7 +176,7 @@ scenario_plan_modules() {
     cat > "$d/tools.json" << 'EOF'
 { "tools": [
     { "name": "pwsh", "layer": "dev", "packages": { "apt": "powershell" },
-      "aptRepo": { "signer": { "url": "https://x/key", "sha256": "fff" }, "uris": "https://x/{distro}", "suites": "{codename}",
+      "aptRepo": { "signer": { "url": "https://x/key", "fingerprints": ["FFF"] }, "uris": "https://x/{distro}", "suites": "{codename}",
                    "noArch": { "ubuntu": ["arm64"] } } }
   ] }
 EOF
