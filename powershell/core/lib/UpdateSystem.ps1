@@ -250,7 +250,7 @@ function Add-WingetPins {
     $ok
 }
 
-# The user signed in to the desktop of the session update runs in: the owner of
+# The user signed in to the desktop of the session Update-System runs in: the owner of
 # that session's explorer.exe, as DOMAIN\user. That is who owns the per-user
 # apps, even when elevation went through another (admin) account. $null when
 # the session has no desktop (SSH, a service).
