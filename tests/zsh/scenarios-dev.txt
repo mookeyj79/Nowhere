@@ -6,7 +6,7 @@ dev-editor|zsh|n/a (parity list: editor-devbox)|devbox EDITOR and VISUAL are cod
 dev-boot-tools|zsh|n/a (apt on Linux)|bootstrap devbox installs kubectl docker gh code packages; server installs none
 dev-boot-modules|zsh|Plan.Tests: module-pin.ps1 (Linux) / installs exactly the pinned version when it is missing|bootstrap devbox installs the linux modules (Pester, PSScriptAnalyzer) at their pins through pwsh, stops without pwsh; server runs no pwsh
 dev-boot-repos|zsh|n/a (apt on Linux)|vendor repositories get a pinned key and a deb822 sources file for the distro family, once
-dev-boot-repo-refresh|zsh|n/a (apt on Linux)|an installed tool's sources file from an older bootstrap gains Architectures, with no key download
+dev-boot-repo-refresh|zsh|n/a (apt on Linux)|an older bootstrap's repository gets the renewed key and current sources file, once; the others are not rewritten
 dev-boot-repo-debian|zsh|n/a (apt on Linux)|on Debian the docker repository is the debian one at the release codename
 dev-boot-repo-held|zsh|n/a (apt on Linux)|an installed distro package of the tool (docker.io) is kept, its repository not added
 dev-boot-repo-existing|zsh|n/a (apt on Linux)|a repository another sources file already lists is left as it is, its package still installed

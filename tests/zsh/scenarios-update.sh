@@ -184,3 +184,49 @@ scenario_update_modules_none() {
     assert_eq "$BS_CODE" 0 "$BS_OUT"
     assert_no_match "$BS_OUT" 'update modules|\[\*\]'
 }
+# A devbox with its vendor repositories in place, then its logs cleared.
+new_update_repos_sandbox() {
+    new_update_sandbox
+    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    rm -f "$BS_BIN/apt.log"
+}
+scenario_update_repos() {
+    new_update_repos_sandbox
+    age_docker_repo
+    # the manifest moved kubectl to another Kubernetes release
+    local old new own=$BS_APT_DIR/sources.list.d/mine.sources
+    old=$(bash "$BS_CLONE/bootstrap/lib/plan.sh" devbox --distro ubuntu --codename noble | awk -F'\t' '$2 == "kubectl" { print $6 }')
+    jq '(.tools[] | select(.name == "kubectl") | .aptRepo.version) = "9.99"' \
+        "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
+    bs_signer kubectl "$KEYS/vendor.asc"
+    echo 'URIs: https://example.invalid/mine' > "$own"
+    # the key is in place by the time apt-get update runs
+    sed -i '2i [ "$1" = update ] \&\& ls "$NOWHERE_APT_DIR/keyrings" > "$FAKE_BIN/keyrings-at-update.txt"' "$BS_BIN/apt-get"
+    BS_ROLE=devbox run_update
+    assert_eq "$BS_CODE" 0 "$BS_OUT"
+    assert_docker_repo_fresh
+    assert_line "$(bs_log keyrings-at-update.txt)" nowhere-docker.gpg
+    new=$(cat "$BS_APT_DIR/sources.list.d/nowhere-kubectl.sources")
+    assert_no_line "$new" "URIs: $old"; assert_match "$new" 'v9\.99'
+    assert_eq "$(cat "$own")" 'URIs: https://example.invalid/mine'
+    BS_ROLE=devbox run_update
+    assert_no_match "$BS_OUT" 'refreshed the'
+}
+scenario_update_repos_badkey() {
+    new_update_repos_sandbox
+    local k=$BS_APT_DIR/keyrings/nowhere-kubectl.gpg before
+    before=$(cksum < "$k")
+    bs_signer kubectl "$KEYS/stranger.asc"
+    age_docker_repo
+    BS_ROLE=devbox run_update
+    assert_eq "$BS_CODE" 1 'update succeeded with an untrusted key'
+    assert_match "$BS_OUT" "update-system: kubectl: apt repository not refreshed, its current key kept: signing key mismatch .*$STRANGER_FPR"
+    assert_eq "$(cksum < "$k")" "$before" 'the current key was replaced'
+    assert_docker_repo_fresh
+    assert_line "$(bs_log apt.log)" 'apt-get upgrade -y --with-new-pkgs'
+    rm "$BS_MIRROR"/signer-*
+    BS_ROLE=devbox run_update
+    assert_eq "$BS_CODE" 1 'update succeeded with no key to download'
+    assert_match "$BS_OUT" 'docker: apt repository not refreshed, its current key kept: download failed'
+    assert_docker_repo_fresh
+}
