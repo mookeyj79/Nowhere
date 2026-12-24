@@ -2,7 +2,7 @@
 
 **One shell that feels the same on every machine: ZSH on Linux, PowerShell on Windows.**
 
-[Commands](docs/commands.md) · [What it installs](docs/tools.md) · [Settings](docs/settings.md) · [Setup in detail](docs/setup.md) · [Design decisions](docs/adr/) · [License](LICENSE)
+[Commands](docs/commands.md) · [What it installs](docs/tools.md) · [Settings](docs/settings.md) · [Setup in detail](docs/setup.md) · [License](LICENSE)
 
 [![CI](https://github.com/mookeyj79/Nowhere/actions/workflows/gitleaks.yml/badge.svg)](https://github.com/mookeyj79/Nowhere/actions/workflows/gitleaks.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
