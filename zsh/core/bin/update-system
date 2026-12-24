@@ -16,8 +16,7 @@
 #    4. pins (bootstrap/lib/pins.sh, the same module bootstrap uses): release
 #       binaries (bandwhich with its capabilities), uv tools (the login banner
 #       on a server), zsh plugins and on a devbox PowerShell modules moved to
-#       their pins, installed if missing; never floats past a pin. Then what the old theme script left behind is
-#       removed (bootstrap/lib/theme-cleanup.sh, as bootstrap does; ADR 0019)
+#       their pins, installed if missing; never floats past a pin
 #    5. uv self update, then uv python upgrade (skipped when uv is not on PATH)
 #    6. update modules: each executable in ~/.config/nowhere/update.d, one
 #       line per module (see update_modules below)
@@ -27,7 +26,8 @@
 #       Logs, Downloads and the Trash are never touched.
 #
 #  The role comes from NOWHERE_ROLE (set by the stub); unset or unknown
-#  means server.
+#  means server. NOWHERE_INFRASTRUCTURE (the stub too) set to 0 leaves out the
+#  infrastructure tools on a devbox.
 #  A failing step is reported and the rest still run; exit status is non-zero
 #  if any step failed.
 # =============================================================================
@@ -79,7 +79,6 @@ update_snap() {
 update_pins() {
     step "pinned tools and plugins ($ROLE)"
     bash "$REPO_ROOT/bootstrap/lib/pins.sh" "$ROLE" || warn "some pins could not be brought into place"
-    bash "$REPO_ROOT/bootstrap/lib/theme-cleanup.sh" || warn "could not remove what the old theme script left"
 }
 
 # --- 3. uv --------------------------------------------------------------------------

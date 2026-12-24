@@ -41,7 +41,7 @@ BeforeAll {
             "echo winget `"`$*`" >> `"`$(dirname `"`$0`")/winget.log`"`ncase `"`$3`" in Git.Git) printf '#!/bin/sh\nexec $script:RealGit `"`$@`"\n' > `"`$(dirname `"`$0`")/git`"; chmod +x `"`$(dirname `"`$0`")/git`" ;; esac"
         # The remote's bootstrap only logs its role. (A child pwsh puts its own
         # directory first on PATH, so install.ps1 always finds the real pwsh.)
-        Set-Content (Join-Path $sb.Remote 'bootstrap/bootstrap.ps1') "param(`$Role) Add-Content '$(Join-Path $sb.Bin 'bootstrap.log')' `"bootstrap `$Role`""
+        Set-Content (Join-Path $sb.Remote 'bootstrap/bootstrap.ps1') "param(`$Role, [switch]`$Infrastructure, [switch]`$NoInfrastructure) `$answer = if (`$Infrastructure) { ' yes' } elseif (`$NoInfrastructure) { ' no' }; Add-Content '$(Join-Path $sb.Bin 'bootstrap.log')' `"bootstrap `$Role`$answer`""
         & $script:RealGit -C $sb.Remote init -q
         & $script:RealGit -C $sb.Remote add -A
         & $script:RealGit -C $sb.Remote -c user.name=t -c user.email=t@t commit -q -m init
@@ -106,13 +106,13 @@ Describe 'install.ps1' {
         $r.Output | Should -Match 'is not a git clone'
         Read-InLog $sb 'bootstrap.log' | Should -BeNullOrEmpty
     }
-    It 'moves a clone at the old default, ~/Nowhere, to ~/.nowhere' {
+    It 'hands the infrastructure answer to bootstrap, for a devbox only' {
         $sb = New-InstallSandbox
-        & $script:RealGit clone -q $sb.Remote (Join-Path $sb.Home 'Nowhere')
-        $r = Invoke-Install $sb devbox
+        $r = Invoke-Install $sb @('devbox', '-NoInfrastructure')
         $r.ExitCode | Should -Be 0 -Because $r.Output
-        Test-Path (Join-Path $sb.Home 'Nowhere') | Should -BeFalse
-        Test-Path (Join-Path $sb.Home '.nowhere/.git') | Should -BeTrue
-        Read-InLog $sb 'bootstrap.log' | Should -Be @('bootstrap devbox')
+        Read-InLog $sb 'bootstrap.log' | Should -Be @('bootstrap devbox no')
+        $sb = New-InstallSandbox
+        (Invoke-Install $sb @('server', '-Infrastructure')).ExitCode | Should -Not -Be 0
+        Test-Path (Join-Path $sb.Home '.nowhere') | Should -BeFalse
     }
 }

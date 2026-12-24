@@ -29,7 +29,8 @@ The same commands in both shells, on every role:
 - **Navigation:** `goto <bookmark>` (`goto` alone lists them; add your own in the local override), `mkcd <dir>`, and `..` up to `.....`.
 - **Helpers:** `gcl` (git clone and cd), a curl-backed `wget` where the real one is missing, and git and eza aliases such as `gst`, `gco`, `glog`, `ll`, `la` and `lt`, each only when its tool is installed.
 - **Python virtualenvs (uv-backed):** `mkvirtualenv`, `workon`, `lsvirtualenv`, `rmvirtualenv`, `cdvirtualenv`, `seedvenv`, `pipinstall` and `activate` for project-local `.venv` folders.
-- **DevBox only:** gh, k9s (the Kubernetes TUI), sops and age, PowerShell 7 on Linux, plus kubectl, helm, docker compose and OpenTofu aliases (`kgp`, `dcup`, `topl`, ...), each guarded by its tool. Every DevBox gets prek (git hooks from `.pre-commit-config.yaml`, a pinned uv tool), and a Linux DevBox gets Ansible (`ansible-core`, also a pinned uv tool); PowerShell runs `ansible`, `ansible-playbook` and the other Ansible commands through WSL, so bootstrap the WSL distro as a Linux DevBox too.
+- **DevBox only:** gh, VS Code, gitleaks, prek (git hooks from `.pre-commit-config.yaml`), a disk editor (GParted or DiskGenius), and PowerShell 7 on Linux.
+- **Infrastructure tools, if you want them on a DevBox:** kubectl, helm, k9s (the Kubernetes TUI), the Docker CLI, OpenTofu, sops, age and Ansible, with aliases for them (`kgp`, `dcup`, `topl`, ...), each guarded by its tool. PowerShell runs `ansible`, `ansible-playbook` and the other Ansible commands through WSL, so bootstrap the WSL distro as a Linux DevBox too.
 
 ## Roles
 
@@ -48,7 +49,7 @@ The role is set by the stub (below). A missing or unknown role behaves as `serve
 
 ## Tools it installs
 
-Bootstrap installs these and `update-system` keeps them at their pins (`shared/tools.json`, `powershell/modules.json`, `shared/config/vscode-extensions.txt`). Every role gets the core tools; a DevBox adds the dev tools.
+Bootstrap installs these and `update-system` keeps them at their pins (`shared/tools.json`, `powershell/modules.json`, `shared/config/vscode-extensions.txt`). Every role gets the core tools; a DevBox adds the dev tools, and the infrastructure tools if you say yes to them.
 
 **Core (every role)**
 
@@ -71,7 +72,6 @@ Bootstrap installs these and `update-system` keeps them at their pins (`shared/t
 | btop | CPU, memory, disk, network and processes | ✓ | ✓ |
 | duf | Free space on every drive | ✓ | ✓ |
 | gdu | Disk usage browser | ✓ | ✓ |
-| gitleaks | Blocks commits that contain secrets | ✓ | ✓ |
 | dos2unix | Line ending converter | ✓ | ✓ |
 | zsh | The shell |  | ✓ |
 | screen | Terminal multiplexer |  | ✓ |
@@ -90,23 +90,33 @@ Bootstrap installs these and `update-system` keeps them at their pins (`shared/t
 | --- | --- | --- | --- |
 | VS Code | Editor (`EDITOR` on a DevBox), with the extensions below | ✓ | ✓ |
 | gh | GitHub CLI | ✓ | ✓ |
-| kubectl, Helm, k9s | Kubernetes CLI, package manager and TUI | ✓ | ✓ |
-| Docker CLI | Containers | ✓ | ✓ |
-| OpenTofu | Infrastructure as code | ✓ | ✓ |
-| sops, age | Encrypted secrets files | ✓ | ✓ |
+| gitleaks | Blocks commits that contain secrets | ✓ | ✓ |
+| GParted | Disk partition editor (only with a desktop) |  | ✓ |
+| DiskGenius | Disk partition editor (proprietary, with a free edition) | ✓ |  |
 | prek | Git hooks from `.pre-commit-config.yaml` | ✓ | ✓ |
 | ShellCheck | Shell script linter | ✓ | ✓ |
 | Pester, PSScriptAnalyzer | PowerShell test runner and linter | ✓ | ✓ |
 | bats | Shell test runner; Windows runs it through WSL |  | ✓ |
 | PowerShell 7 | The Windows shell, on Linux too |  | ✓ |
-| Ansible | `ansible-core`; Windows runs it through WSL |  | ✓ |
 | Python headers | `python3-dev`, for building Python packages |  | ✓ |
 
-VS Code extensions: Python, Ruff, PowerShell, ShellCheck, YAML, Even Better TOML, EditorConfig, OpenTofu, HCL, Ansible, Container Tools, Kubernetes, GitHub Pull Requests, Remote - SSH, Remote - WSL (Windows only), markdownlint, Code Spell Checker, Project Manager and Notepad++ keymap.
+**Infrastructure (a DevBox that said yes)**
+
+Bootstrap asks once and keeps the answer in the stub. To change it, run bootstrap again with `--infrastructure` or `--no-infrastructure` (`-Infrastructure` or `-NoInfrastructure` on Windows); a no leaves tools that are already installed in place. A DevBox set up before the question existed counts as yes.
+
+| Tool | What it is | Windows | Linux |
+| --- | --- | --- | --- |
+| kubectl, Helm, k9s | Kubernetes CLI, package manager and TUI | ✓ | ✓ |
+| Docker CLI | Containers | ✓ | ✓ |
+| OpenTofu | Infrastructure as code | ✓ | ✓ |
+| sops, age | Encrypted secrets files | ✓ | ✓ |
+| Ansible | `ansible-core`; Windows runs it through WSL |  | ✓ |
+
+VS Code extensions: Python, Ruff, PowerShell, ShellCheck, YAML, Even Better TOML, EditorConfig, Remote - SSH and Remote - WSL (Windows only). With the infrastructure tools: OpenTofu, HCL, Ansible, Container Tools and Kubernetes.
 
 ## Setup
 
-On a fresh machine, one line installs git (and PowerShell 7 on Windows) with apt or winget, clones the repo to `~/.nowhere` (set `NOWHERE_DIR` to put it elsewhere, or re-run to fast-forward it; a clone at the old default, `~/Nowhere`, is moved there), and runs bootstrap for the role. On Linux, bootstrap also makes zsh the login shell (a terminal that is already open keeps its shell; on a desktop, log out and back in).
+On a fresh machine, one line installs git (and PowerShell 7 on Windows) with apt or winget, clones the repo to `~/.nowhere` (set `NOWHERE_DIR` to put it elsewhere, or re-run to fast-forward it), and runs bootstrap for the role. On Linux, bootstrap also makes zsh the login shell (a terminal that is already open keeps its shell; on a desktop, log out and back in).
 
 ```sh
 # Linux (Debian, Ubuntu, Linux Mint)
@@ -117,6 +127,8 @@ curl -fsSL https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.sh |
 # Windows (elevated Windows PowerShell 5.1 or PowerShell 7; needs winget)
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.ps1))) devbox   # or: user, server
 ```
+
+On a DevBox it asks whether to add the infrastructure tools. To answer ahead, end the Linux line with `devbox --infrastructure` or `devbox --no-infrastructure`, and the Windows line with `devbox -Infrastructure` or `devbox -NoInfrastructure`. With no terminal to ask on, the answer is no.
 
 To do it by hand, clone the repo anywhere, or copy the folder over from another machine (bootstrap installs git itself), then run the bootstrap for the machine's role. It is idempotent: re-running changes nothing that is already done. On Windows, run it (or the one-liner) from an elevated PowerShell: winget then installs every tool machine-wide (`--scope machine`), where the elevated `update-system` can upgrade it. When a machine-wide install fails (the shell isn't elevated, or the package has only a per-user installer), it warns and installs that tool for the current user instead ([ADR 0017](docs/adr/0017-winget-installs-machine-wide.md)).
 
@@ -130,7 +142,7 @@ pwsh -File bootstrap/bootstrap.ps1 devbox     # or: user, server
 bash bootstrap/bootstrap.sh devbox            # or: user, server
 ```
 
-Bootstrap installs tools from `shared/tools.json` (winget on Windows, apt plus checksum-pinned release binaries on Linux: starship, carapace, gitleaks, eza, hexyl and bandwhich, and on a devbox helm, k9s, tofu, sops and age (with age-keygen); core always, dev tools on a devbox). bandwhich gets the capabilities it needs to see traffic with `sudo setcap`, again whenever a new pin or `update-system` replaces the binary, so it runs without sudo. nvtop is installed only when the machine has an NVIDIA, AMD or Intel GPU. A Linux DevBox or Server also gets the distro's own Python packages (`python3`, `python3-pip`, `python3-setuptools`, `python3-wheel`, and on a DevBox `python3-dev`) for system scripts and Ansible; `python3` in your shell is still uv's. On a Linux DevBox, kubectl, docker, gh, PowerShell 7 (`pwsh`; Microsoft publishes none for Ubuntu on arm64, so it is skipped there) and (on a machine with a desktop) code come from their vendors' apt repositories (Kubernetes, Docker, GitHub, Microsoft), which bootstrap adds under `/etc/apt/sources.list.d/nowhere-<tool>.sources` with a signing key pinned by fingerprint, so `update-system` keeps them current, along with the repositories themselves: it fetches each vendor's current key, checks it, and replaces the old one. If the distro's own package of the tool is already installed (`kubernetes-client`, `docker.io`, `docker-cli`), bootstrap keeps it and says so; remove it and re-run bootstrap to switch. If you already added one of those repositories yourself, bootstrap uses yours. apt installs run without prompts: VS Code's question about adding Microsoft's repository is answered no, since bootstrap has already added it. On every Linux role it first sets the locale to `en_US.UTF-8` and the timezone to `America/Chicago` on a DevBox or User machine, or `Etc/UTC` on a Server. In WSL the timezone is left to Windows ([ADR 0024](docs/adr/0024-bootstrap-sets-timezone-and-locale.md)). It installs `uv` with Astral's official installer if absent, then uv's Python 3.14 as the default `python` and `python3` (`~/.local/bin`; `update-system` keeps it on the newest patch), installs pinned PowerShell modules (on Windows, and on a Linux DevBox through `pwsh`) and ZSH plugins, removes what the old theme script left (see [Colors](#colors)), writes the **stub** and the tool settings (see [Tool settings](#tool-settings)), seeds the **local override**, points `core.hooksPath` at `.githooks` (the gitleaks pre-commit hook; skipped in a copied folder, which has no `.git`), and on a server installs `server-motd`. The header of each bootstrap script lists its exact steps. Open a new shell afterwards.
+Bootstrap installs tools from `shared/tools.json` (winget on Windows, apt plus checksum-pinned release binaries on Linux: starship, carapace, eza, hexyl and bandwhich, on a devbox gitleaks, and with the infrastructure tools helm, k9s, tofu, sops and age (with age-keygen); core always, dev tools on a devbox). bandwhich gets the capabilities it needs to see traffic with `sudo setcap`, again whenever a new pin or `update-system` replaces the binary, so it runs without sudo. nvtop is installed only when the machine has an NVIDIA, AMD or Intel GPU. A Linux DevBox or Server also gets the distro's own Python packages (`python3`, `python3-pip`, `python3-setuptools`, `python3-wheel`, and on a DevBox `python3-dev`) for system scripts and Ansible; `python3` in your shell is still uv's. On a Linux DevBox, kubectl, docker, gh, PowerShell 7 (`pwsh`; Microsoft publishes none for Ubuntu on arm64, so it is skipped there) and (on a machine with a desktop) code come from their vendors' apt repositories (Kubernetes, Docker, GitHub, Microsoft), which bootstrap adds under `/etc/apt/sources.list.d/nowhere-<tool>.sources` with a signing key pinned by fingerprint, so `update-system` keeps them current, along with the repositories themselves: it fetches each vendor's current key, checks it, and replaces the old one. If the distro's own package of the tool is already installed (`kubernetes-client`, `docker.io`, `docker-cli`), bootstrap keeps it and says so; remove it and re-run bootstrap to switch. If you already added one of those repositories yourself, bootstrap uses yours. apt installs run without prompts: VS Code's question about adding Microsoft's repository is answered no, since bootstrap has already added it. A Linux machine whose default locale isn't a UTF-8 one gets `C.UTF-8`, which the prompt's icons need; any UTF-8 locale stays, and so does the timezone. It installs `uv` with Astral's official installer if absent, then uv's Python 3.14 as the default `python` and `python3` (`~/.local/bin`; `update-system` keeps it on the newest patch), installs pinned PowerShell modules (on Windows, and on a Linux DevBox through `pwsh`) and ZSH plugins, writes the **stub** and the tool settings (see [Tool settings](#tool-settings)), seeds the **local override**, and on a server installs `server-motd`. The header of each bootstrap script lists its exact steps. Open a new shell afterwards.
 
 To check the install, open a new shell: the Starship prompt appears and no hint to run bootstrap is printed.
 
@@ -148,10 +160,10 @@ Windows Server 2022 and older have no winget: bootstrap warns, skips only the co
 | `powershell/` | `profile.ps1` entry point, `core/` and `dev/` each with `conf.d/` (numbered files, merged in one filename order), `core/bin/` (`Update-System.ps1`, on PATH), `core/lib/` (`UpdateSystem.ps1`, the testable part of `update-system`; `StoreUpdate.ps1`, the Store agent call, run in Windows PowerShell; `WingetUserPass.ps1`, the per-user winget pass, run as the signed-in user), `modules.json` (pinned modules), `powershell.config.json`, `local.ps1.example` |
 | `zsh/` | The same shape: `profile.zsh`, `core/` and `dev/` with `conf.d/`, `core/bin/` (`update-system`), `plugins.json` (plugins pinned by SHA, no plugin manager), `local.zsh.example` |
 | `install.sh`, `install.ps1` | The fresh-machine one-liners: git (and PowerShell 7) via apt or winget, the clone, then bootstrap |
-| `bootstrap/` | `bootstrap.ps1` (Windows), `bootstrap.sh` (Linux), and `lib/` with each OS's install plan, pins, verified downloads, font, tool settings and the old theme script's cleanup |
+| `bootstrap/` | `bootstrap.ps1` (Windows), `bootstrap.sh` (Linux), and `lib/` with each OS's install plan, pins, verified downloads, font and tool settings |
 | `tests/` | Sandboxed suites for both shells, the shared parity list and the shared syntax colors (see [Tests](#tests)) |
 | `docs/` | Design decisions as ADRs (`adr/`), agent docs (`agents/`) and the [real-machine checklist](docs/real-machine-checklist.md) |
-| `scripts/` | Wayfinder helpers for the issue map: `add-blocker.sh`, `frontier.sh`, `map-append.sh`, `resolve.sh`; and `check-signing-keys.sh`, which checks the vendors' live signing keys against their pins |
+| `scripts/` | `check-signing-keys.sh`, which checks the vendors' live signing keys against their pins |
 | `.githooks/`, `.github/` | gitleaks pre-commit hook; CI (gitleaks, shellcheck, Pester, zsh harness, uvTools smoke test) and the weekly signing key check |
 
 conf.d numbering (same on both shells): `00` environment, `05` tool settings, `10` line editor, `20` completions, `30` aliases (one-liners only), `35` helpers (logic), `40` profile commands (`reload`, `editp`, `update-system`, `aliases`), `41` goto, `42` venv helpers, `50` init (zoxide, Starship), `60` MOTD (PowerShell server only), `90` syntax highlighting (ZSH). Dev layer files use the `01`, `31` and `36` slots, plus `43` (Ansible via WSL) on PowerShell.
@@ -167,22 +179,21 @@ Nowhere's settings for the tools it installs live in `shared/config/`. Each tool
 | less | smart-case search (`-i`); every file goes through bat for syntax colors | `LESS`, `LESSOPEN` |
 | man | colored by bat (when `col` is installed) | `MANPAGER` |
 | fzf | file and directory lists from fd (hidden files, no `.git`); a bat preview on Ctrl+t, an eza tree on Alt+c; the list reads top-down | `FZF_*` variables; PSFzf on PowerShell |
-| git | `main`, rebase on pull, prune, `autoSetupRemote`, autostash, rerere, histogram diffs, `zdiff3` conflicts, newest branches first | an `[include]` at the top of `~/.gitconfig` |
 | nano | line numbers, 4-space soft tabs, soft wrap, mouse, scroll bar, history and positions kept, the distro's syntax files | a `# >>> nowhere config >>>` block at the top of `~/.nanorc` |
 | nvim | relative numbers, space leader, system clipboard, smart-case search, persistent undo, 4-space indents | `init.lua` (`%LOCALAPPDATA%\nvim` on Windows) runs `shared/config/nvim.lua` |
 | screen (Linux) | like tmux: Ctrl+b prefix, a status bar, `\|`/`%` and `-`/`"` split and open a shell, `hjkl` and `o` move between panes, `x` closes one, `z` keeps only this one, `,` renames, `&` kills, `r` reloads | `~/.screenrc` sources `shared/config/screenrc` |
 | btop | updates every 500 ms | `update_ms` in `btop.conf` |
 | tofu (DevBox) | one shared provider cache | `TF_PLUGIN_CACHE_DIR` |
-| VS Code (DevBox) | the extensions in `vscode-extensions.txt` (a second word limits one to `windows` or `linux`) and the settings in `vscode-settings.json`: FiraCode Nerd Font with ligatures in the editor and terminal, linked tag editing, bracket-pair guides | extensions installed when missing; each setting added only while `settings.json` lacks it, so a value you set stays |
+| VS Code (DevBox) | the extensions in `vscode-extensions.txt` (a second word limits one to `windows`, `linux` or a DevBox with the `infrastructure` tools) and the settings in `vscode-settings.json`: FiraCode Nerd Font with ligatures in the editor and terminal | extensions installed when missing; each setting added only while `settings.json` lacks it, so a value you set stays |
 | The terminal (DevBox and User, with a desktop) | FiraCode Nerd Font, installed for your user (pinned in `tools.json`) | set by bootstrap in Windows Terminal, GNOME Terminal and Xfce Terminal while they are on their default font (VS Code's come with its settings); a font you chose stays |
 
-Bootstrap writes the include, the nano block, the stubs and btop's interval, and never replaces a file it did not write: if you already have an `init.lua`, `init.vim` or `.screenrc`, it prints the line to add instead. Re-run bootstrap after a change to `shared/config/nanorc`. Everything else is read live. VS Code is installed on a Linux DevBox only when the machine has a desktop. WSL counts as having none, as its desktop is the Windows host's; set `export NOWHERE_GUI=0` (or `1`) in `local.zsh` to decide for a machine, so `update-system` agrees with bootstrap.
+Bootstrap writes the nano block, the stubs and btop's interval, and never replaces a file it did not write: if you already have an `init.lua`, `init.vim` or `.screenrc`, it prints the line to add instead. Re-run bootstrap after a change to `shared/config/nanorc`. Everything else is read live. VS Code and GParted are installed on a Linux DevBox only when the machine has a desktop. WSL counts as having none, as its desktop is the Windows host's; set `export NOWHERE_GUI=0` (or `1`) in `local.zsh` to decide for a machine, so `update-system` agrees with bootstrap.
 
 Both shells also get: history with timestamps, `#` comments at the prompt, Home/End/Delete and Ctrl+arrow keys, Ctrl+x Ctrl+e to edit the line in `$EDITOR`, Esc Esc to put `sudo` in front of the line (or the last command), `extract <archive>`, `copypath [path]` and `copyfile <file>` (the clipboard, or OSC 52 over SSH), and the git aliases `gsw`, `gswc`, `grs`, `grst`, `gcp`, `grv`, `grbc`, `grba` and `glo`. zsh adds case-insensitive grouped completion, `AUTO_CD`, `cd -<Tab>` for recent directories, and the distro's command-not-found hook when it is installed.
 
 ## Stub and local override
 
-- **Stub**: a few lines at `$PROFILE` (PowerShell) or `~/.zshrc` (ZSH) that set `NOWHERE_ROLE` (`devbox`, `user` or `server`) and source the profile from the clone. Bootstrap writes it and backs up a different existing one.
+- **Stub**: a few lines at `$PROFILE` (PowerShell) or `~/.zshrc` (ZSH) that set `NOWHERE_ROLE` (`devbox`, `user` or `server`), on a DevBox `NOWHERE_INFRASTRUCTURE` (`1` or `0`), and source the profile from the clone. Bootstrap writes it and backs up a different existing one.
 - **Local override**: `~/.config/nowhere/local.ps1` or `local.zsh`, outside the repo and never committed, sourced before any conf.d file. It holds machine-specific values: `NOWHERE_HOME`, the editor, `goto` bookmarks, the WSL distro, tokens. Every key is optional and read with a default. Bootstrap seeds it from `local.ps1.example` / `local.zsh.example` with owner-only permissions and never overwrites it.
 
 ## Colors
@@ -190,10 +201,6 @@ Both shells also get: history with timestamps, `#` comments at the prompt, Home/
 Every color Nowhere sets, in the Starship prompt, PSReadLine and zsh-syntax-highlighting, is one of the terminal's sixteen, by name, so the shell takes on whatever scheme the terminal has. Switch the terminal between a dark and a light scheme and the prompt and command line follow. Where both shells color the same kind of token they use the same color; `tests/syntax-colors.txt` records the mapping and both suites check it. (zsh-syntax-highlighting colors a variable only inside double quotes; PSReadLine colors every `$var`.) bat uses its `ansi` theme and duf runs as `duf --theme ansi` in both shells, so they draw in the terminal's colors too, as s-tui, bandwhich and nvtop always do; gdu keeps its own colors, set only in your own `~/.gdu.yaml`.
 
 Nowhere does no theming ([ADR 0019](docs/adr/0019-nowhere-does-no-theming.md)). To give the terminal or a tool a color scheme, follow that theme's own install guide.
-
-Nowhere used to ship a theme script (`theme <name>`). On a machine where it applied a theme, the next bootstrap or `update-system` removes what it wrote, and only that, naming each thing it removes: `~/.config/nowhere/theme/`, the theme file `~/.config/nowhere/theme.zsh` or `theme.ps1` when its first line is `# nowhere-theme: <name>`, `nowhere.theme` in btop's themes folder with `color_theme` in `btop.conf` put back as it was, the carapace `styles.json` and k9s `skins/nowhere.yaml` it created, nvim's `plugin/nowhere-theme.lua`, and the `# >>> nowhere theme >>>` block in `~/.nanorc`. The profile no longer loads a theme file; one you wrote yourself is left where it is.
-
-Machines bootstrapped while Nowhere still shipped Catppuccin colors keep the old `catppuccin-zsh-syntax-highlighting` clone under `~/.local/share/nowhere/plugins`. Nothing loads it any more; delete it by hand if you like.
 
 ## Servers and the MOTD
 
@@ -226,7 +233,7 @@ The sandboxes cannot show that a real machine feels right; use [`docs/real-machi
 
 This is a personal setup, shared for reference: fork it and adapt it rather than sending pull requests.
 
-Bootstrap enables the secrets hook. On a clone you did not bootstrap, run `git config core.hooksPath .githooks`; it needs [gitleaks](https://github.com/gitleaks/gitleaks) installed.
+Turn on the secrets hook in a clone you commit from with `git config core.hooksPath .githooks`; it needs [gitleaks](https://github.com/gitleaks/gitleaks) installed.
 
 ## License
 

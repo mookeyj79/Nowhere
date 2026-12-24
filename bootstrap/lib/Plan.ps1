@@ -13,6 +13,10 @@
 #        Kind uvtool     Name, Spec             (name==version or name @ source)
 #        Kind module     Name, Version, SkipPublisherCheck
 #
+#  A tool in the "infrastructure" group (kubectl, tofu...) is left out when
+#  $env:NOWHERE_INFRASTRUCTURE is 0. The profile stub bootstrap writes sets it;
+#  unset counts as yes, so a DevBox from before the question keeps its tools.
+#
 #  The Linux plan is bootstrap/lib/plan.sh: same manifest, same spec rule.
 # =============================================================================
 
@@ -25,12 +29,13 @@ function Get-NowherePlan {
     )
     $manifest = Get-Content -LiteralPath $ToolsPath -Raw | ConvertFrom-Json
     $layers = if ($Role -eq 'devbox') { 'core', 'dev' } else { 'core' }
-    foreach ($t in @($manifest.tools | Where-Object { $_.layer -in $layers -and (-not $_.PSObject.Properties['roles'] -or $Role -in $_.roles) })) {
+    $wanted = { param($tool) $env:NOWHERE_INFRASTRUCTURE -ne '0' -or $tool.group -ne 'infrastructure' }
+    foreach ($t in @($manifest.tools | Where-Object { (& $wanted $_) -and $_.layer -in $layers -and (-not $_.PSObject.Properties['roles'] -or $Role -in $_.roles) })) {
         if ($t.packages.winget) { [pscustomobject]@{ Kind = 'winget'; Name = $t.name; Id = $t.packages.winget } }
         if ($t.installer) { [pscustomobject]@{ Kind = 'installer'; Name = $t.name; Installer = $t.installer } }
     }
     if ($manifest.python) { [pscustomobject]@{ Kind = 'python'; Version = [string]$manifest.python } }
-    foreach ($u in @($manifest.uvTools | Where-Object { $_ -and $Role -in $_.roles -and (-not $_.PSObject.Properties['platforms'] -or 'windows' -in $_.platforms) })) {
+    foreach ($u in @($manifest.uvTools | Where-Object { $_ -and (& $wanted $_) -and $Role -in $_.roles -and (-not $_.PSObject.Properties['platforms'] -or 'windows' -in $_.platforms) })) {
         $spec = if ($u.source) { "$($u.name) @ $($u.source)" } else { "$($u.name)==$($u.version)" }
         [pscustomobject]@{ Kind = 'uvtool'; Name = $u.name; Spec = $spec }
     }

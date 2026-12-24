@@ -1,5 +1,7 @@
 # Nowhere does no theming
 
+Amended by [ADR 0027](0027-personal-choices-stay-out.md): the cleanup described below is gone, as every machine has run it.
+
 Supersedes [ADR 0005](0005-the-theme-script-applies-themes-on-request.md), [ADR 0006](0006-starship-segment-text-is-black-or-white.md), [ADR 0013](0013-the-theme-script-colors-every-tool-with-colors.md), [ADR 0018](0018-the-theme-colors-the-server-motd-banner.md), and the theme-file part of [ADR 0002](0002-nowhere-does-not-apply-themes.md).
 
 Nowhere uses only the terminal's own sixteen colors, by name: the Starship prompt, PSReadLine and zsh-syntax-highlighting (the same slot for each token in both shells, `tests/syntax-colors.txt`), bat's `ansi` theme and `duf --theme ansi`. It ships no theme script, theme manifest or fallback templates, and the profiles load no theme file. Giving the terminal or a tool a color scheme is left to the user and to each theme project's own install guide.

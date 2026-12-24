@@ -91,6 +91,20 @@ Describe 'Get-NowherePlan' {
             (Get-NowherePlan -Role $role -RepoRoot $script:Fx | Where-Object Kind -eq 'python').Version | Should -Be '3.12'
         }
     }
+    It 'leaves out the infrastructure tools when the answer is no' {
+        $saved = $env:NOWHERE_INFRASTRUCTURE
+        try {
+            # no answer (a devbox from before the question) and yes both plan them
+            foreach ($answer in $null, '1') {
+                $env:NOWHERE_INFRASTRUCTURE = $answer
+                (Get-NowherePlan -Role devbox -RepoRoot $script:RepoRoot).Name | Should -Contain 'kubectl'
+            }
+            $env:NOWHERE_INFRASTRUCTURE = '0'
+            $names = (Get-NowherePlan -Role devbox -RepoRoot $script:RepoRoot).Name
+            foreach ($n in 'kubectl', 'helm', 'k9s', 'docker', 'tofu', 'sops', 'age') { $names | Should -Not -Contain $n }
+            foreach ($n in 'gh', 'gitleaks', 'code', 'diskgenius', 'prek') { $names | Should -Contain $n }
+        } finally { $env:NOWHERE_INFRASTRUCTURE = $saved }
+    }
     It 'plans every pinned module at its version' {
         $m = Get-NowherePlan -Role devbox -RepoRoot $script:Fx | Where-Object Kind -eq 'module'
         $m | ForEach-Object { "$($_.Name) $($_.Version)" } | Should -Be @('HaveIt 1.0.0', 'NeedIt 2.0.0')

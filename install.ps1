@@ -1,5 +1,5 @@
 # =============================================================================
-#  install.ps1 <devbox|user|server>
+#  install.ps1 <devbox|user|server> [-Infrastructure|-NoInfrastructure]
 #
 #  The one-line install for a fresh Windows machine. Runs in Windows PowerShell
 #  5.1 (what a fresh machine has) or PowerShell 7:
@@ -8,11 +8,12 @@
 #
 #    1. PowerShell 7 and Git via winget, each only when missing
 #    2. the clone at NOWHERE_DIR (default ~\.nowhere): cloned when absent,
-#       fast-forwarded when it is already a clone. A clone at the old
-#       default, ~\Nowhere, is moved there first (bootstrap then points the
-#       stub at the new place)
+#       fast-forwarded when it is already a clone
 #    3. bootstrap/bootstrap.ps1 <role> from that clone, run in PowerShell 7:
 #       the winget tools, pins, stub and local override
+#
+#  On a devbox, bootstrap asks whether to add the infrastructure tools
+#  (Kubernetes, Docker, OpenTofu...); the switches answer ahead.
 #
 #  Safe to re-run. Needs winget (Windows 10/11, Server 2025); on older servers,
 #  install PowerShell 7 and Git by hand, clone, and run bootstrap.ps1.
@@ -20,7 +21,9 @@
 # =============================================================================
 param(
     [Parameter(Position = 0)]
-    [string]$Role
+    [string]$Role,
+    [switch]$Infrastructure,
+    [switch]$NoInfrastructure
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,6 +31,8 @@ function Step($msg) { Write-Host "==> $msg" }
 
 if (-not $Role) { $Role = Read-Host 'Role (devbox, user or server)' }
 if ($Role -notin 'devbox', 'user', 'server') { throw "usage: install.ps1 <devbox|user|server> (got '$Role')" }
+if (($Infrastructure -or $NoInfrastructure) -and $Role -ne 'devbox') { throw '-Infrastructure and -NoInfrastructure are for a devbox' }
+if ($Infrastructure -and $NoInfrastructure) { throw 'pick one of -Infrastructure and -NoInfrastructure' }
 
 $repo = if ($env:NOWHERE_REPO) { $env:NOWHERE_REPO } else { 'https://github.com/mookeyj79/Nowhere.git' }
 $dir = if ($env:NOWHERE_DIR) { $env:NOWHERE_DIR } else { Join-Path $HOME '.nowhere' }
@@ -59,11 +64,6 @@ if ($need.Count) {
 }
 
 # --- 2. Clone ----------------------------------------------------------------------
-$oldDir = Join-Path $HOME 'Nowhere'
-if (-not $env:NOWHERE_DIR -and -not (Test-Path -LiteralPath $dir) -and (Test-Path -LiteralPath (Join-Path $oldDir '.git'))) {
-    Step "moving the clone from $oldDir to $dir"
-    Move-Item -LiteralPath $oldDir -Destination $dir
-}
 if (Test-Path -LiteralPath (Join-Path $dir '.git')) {
     Step "updating $dir"
     & git -C $dir pull --ff-only
@@ -79,7 +79,8 @@ else {
 }
 
 # --- 3. Bootstrap ------------------------------------------------------------------
-& pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'bootstrap/bootstrap.ps1') $Role
+$answer = @(if ($Infrastructure) { '-Infrastructure' } elseif ($NoInfrastructure) { '-NoInfrastructure' })
+& pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'bootstrap/bootstrap.ps1') $Role @answer
 if ($LASTEXITCODE -ne 0) { throw 'bootstrap failed; fix the error above and re-run' }
 
 Step "Nowhere installed ($Role) in $dir; open a new PowerShell 7 terminal"

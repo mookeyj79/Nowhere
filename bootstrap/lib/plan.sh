@@ -29,6 +29,10 @@
 #  (nvtop) is left out unless the machine has an NVIDIA, AMD or Intel GPU
 #  (NOWHERE_GPU=1 or 0 overrides the check).
 #
+#  A tool in the "infrastructure" group (kubectl, tofu, Ansible...) is left out
+#  when NOWHERE_INFRASTRUCTURE is 0. The startup file bootstrap writes sets it;
+#  unset counts as yes, so a DevBox from before the question keeps its tools.
+#
 #  aptrepo fields are resolved for --distro and --codename (default: read from
 #  /etc/os-release, or NOWHERE_OS_RELEASE): Ubuntu and Mint publish as ubuntu
 #  and UBUNTU_CODENAME, Debian and LMDE as debian and DEBIAN_CODENAME or
@@ -107,12 +111,16 @@ case "${NOWHERE_GPU:-}" in
        done ;;
 esac
 
-# shellcheck disable=SC2016  # $dev, $gui, $gpu, $arch, $role, $distro, $codename are jq variables
-TOOL_PLAN=$(jq -r --argjson dev "$DEV" --argjson gui "$GUI" --argjson gpu "$GPU" --arg arch "$ARCH" --arg role "$ROLE" --arg distro "$DISTRO" --arg codename "$CODENAME" '
+INFRA=true
+[ "${NOWHERE_INFRASTRUCTURE:-}" != 0 ] || INFRA=false
+
+# shellcheck disable=SC2016  # $dev, $gui, $gpu, $infra, $arch, $role, $distro, $codename are jq variables
+TOOL_PLAN=$(jq -r --argjson dev "$DEV" --argjson gui "$GUI" --argjson gpu "$GPU" --argjson infra "$INFRA" --arg arch "$ARCH" --arg role "$ROLE" --arg distro "$DISTRO" --arg codename "$CODENAME" '
     def fill($v; $a): gsub("\\{version\\}"; $v) | gsub("\\{arch\\}"; $a);
     def repofill($v): gsub("\\{version\\}"; $v) | gsub("\\{distro\\}"; $distro) | gsub("\\{codename\\}"; $codename);
+    def wanted: $infra or .group != "infrastructure";
     def known: $distro != "-" and $codename != "-";
-    (.tools[] | select(.layer == "core" or ($dev and .layer == "dev")) | select((.roles // [$role]) | index($role)) | select($gui or (.gui | not)) | select($gpu or (.gpu | not)) |
+    (.tools[] | select(.layer == "core" or ($dev and .layer == "dev")) | select((.roles // [$role]) | index($role)) | select($gui or (.gui | not)) | select($gpu or (.gpu | not)) | select(wanted) |
         (select(.aptRepo | not) | .packages.apt // empty | ["apt", .]),
         (select(.aptRepo and .packages.apt) | select((.aptRepo.noArch[$distro] // []) | index($arch) | not) |
             .aptRepo as $r | ($r.version // "-") as $v | ($r.signer.releases[$codename]? // $r.signer) as $s |
@@ -135,7 +143,7 @@ TOOL_PLAN=$(jq -r --argjson dev "$DEV" --argjson gui "$GUI" --argjson gpu "$GPU"
              ($r.versionArgs // "version"),
              ($r.caps // "-")])),
     (.python // empty | ["python", .]),
-    (.uvTools[]? | select(.roles | index($role)) | select((.platforms // ["linux"]) | index("linux")) |
+    (.uvTools[]? | select(.roles | index($role)) | select(wanted) | select((.platforms // ["linux"]) | index("linux")) |
         ["uvtool", .name, (if .source then "\(.name) @ \(.source)" else "\(.name)==\(.version)" end)])
     | @tsv' "$TOOLS")
 [ -z "$TOOL_PLAN" ] || printf '%s\n' "$TOOL_PLAN"

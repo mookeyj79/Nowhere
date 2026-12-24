@@ -2,12 +2,11 @@
 #  41-goto.zsh
 #  Goto bookmarks (extend or override with an associative array
 #  NowhereGotoBookmarks in local.zsh)
-#  Usage: goto pr   -> cd ~/projects
+#  Usage: goto dl   -> cd ~/Downloads
 #         goto      -> list all bookmarks
 # =============================================================================
 
 typeset -gA _NowhereGoto=(
-    pr   $HOME/projects
     dot  $HOME/.config
     zsh  $NowhereProfileDir
     dl   $HOME/Downloads

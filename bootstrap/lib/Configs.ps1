@@ -7,8 +7,6 @@
 #  adds a line or a marked block that points at the clone, and never replaces
 #  a file someone else wrote.
 #
-#    git     an [include] of shared/config/gitconfig at the top of
-#            ~/.gitconfig, so anything set further down in it wins
 #    nano    a '# >>> nowhere config >>>' block at the top of ~/.nanorc,
 #            replaced each run
 #    nvim    init.lua (%LOCALAPPDATA%\nvim on Windows), a stub that runs
@@ -16,7 +14,8 @@
 #    btop    update_ms = 500 in btop.conf (next to the btop4win binary on
 #            Windows), when it is missing or still has btop's default (2000)
 #    code    on a devbox, the extensions in shared/config/vscode-extensions.txt
-#            that are not installed yet (a failure warns and goes on), and the
+#            that are not installed yet (a failure warns and goes on; those marked
+#            infrastructure only with the infrastructure tools), and the
 #            settings in shared/config/vscode-settings.json that settings.json
 #            does not have yet (a settings file with comments is left alone,
 #            with a note naming the missing keys)
@@ -40,17 +39,9 @@ function Write-Lf([string]$Path, [string]$Text) {
 }
 function Read-Lf([string]$Path) { if (Test-Path -LiteralPath $Path) { [IO.File]::ReadAllText($Path) -replace "\r", '' } }
 
-# Forward slashes: git, nano and Lua all read them on Windows too.
+# Forward slashes: nano and Lua all read them on Windows too.
 $cfg = (Join-Path $RepoRoot 'shared/config') -replace '\\', '/'
 $xdg = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HomeDir '.config' }
-
-# --- git ---------------------------------------------------------------------------
-$gitconfig = Join-Path $HomeDir '.gitconfig'
-$current = Read-Lf $gitconfig
-if (-not ($current -and $current.Contains("path = $cfg/gitconfig"))) {
-    Write-Lf $gitconfig ("[include]`n`tpath = $cfg/gitconfig`n" + $current)
-    Step "included Nowhere's git settings in $gitconfig"
-}
 
 # --- nano --------------------------------------------------------------------------
 $nanorc = Join-Path $HomeDir '.nanorc'
@@ -125,7 +116,8 @@ if ($Role -eq 'devbox' -and (Get-Command code -ErrorAction SilentlyContinue)) {
     foreach ($ext in Get-Content (Join-Path $RepoRoot 'shared/config/vscode-extensions.txt')) {
         $ext, $only = @(($ext -replace '#.*$', '').Trim() -split '\s+')
         if (-not $ext -or $have -contains $ext.ToLowerInvariant()) { continue }
-        if ($only -and $only -ne $(if ($IsWindows) { 'windows' } else { 'linux' })) { continue }
+        if ($only -eq 'infrastructure') { if ($env:NOWHERE_INFRASTRUCTURE -eq '0') { continue } }
+        elseif ($only -and $only -ne $(if ($IsWindows) { 'windows' } else { 'linux' })) { continue }
         Step "installing the VS Code extension $ext"
         & code --install-extension $ext *> $null
         if ($LASTEXITCODE -ne 0) { Write-Warning "could not install the VS Code extension $ext" }

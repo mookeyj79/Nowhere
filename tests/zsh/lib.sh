@@ -170,26 +170,10 @@ v=$(awk -F'\t' -v k="$4" '$1 == k { print $2; exit }' "$FAKE_BIN/xfconf.txt" 2> 
 [ -n "$v" ] && echo "$v"
 SH
     chmod +x "$BS_BIN/code" "$BS_BIN/gsettings" "$BS_BIN/xfconf-query"
-    # The machine's /etc and tzdata under BS_ROOT, as on a fresh Ubuntu image:
-    # a zone file for each role's zone, /etc/localtime on Etc/UTC, an
-    # /etc/timezone, en_US.UTF-8 commented out in locale.gen, LANG=C.UTF-8.
-    # Fake locale-gen builds every enabled locale.gen line into locales.txt,
-    # which fake `locale -a` lists.
-    BS_ETC=$BS_ROOT/etc; BS_ZONEINFO=$BS_ROOT/zoneinfo
-    mkdir -p "$BS_ETC/default" "$BS_ZONEINFO/America" "$BS_ZONEINFO/Etc"
-    echo chicago > "$BS_ZONEINFO/America/Chicago"; echo utc > "$BS_ZONEINFO/Etc/UTC"
-    ln -s "$BS_ZONEINFO/Etc/UTC" "$BS_ETC/localtime"
-    echo Etc/UTC > "$BS_ETC/timezone"
-    printf '# en_GB.UTF-8 UTF-8\n# en_US.UTF-8 UTF-8\n' > "$BS_ETC/locale.gen"
+    # The machine's /etc under BS_ROOT, as on a fresh Ubuntu image: LANG=C.UTF-8.
+    BS_ETC=$BS_ROOT/etc
+    mkdir -p "$BS_ETC/default"
     echo LANG=C.UTF-8 > "$BS_ETC/default/locale"
-    printf 'C\nC.utf8\nPOSIX\n' > "$BS_BIN/locales.txt"
-    printf '#!/bin/sh\n[ "$1" = -a ] && cat "$FAKE_BIN/locales.txt"\n' > "$BS_BIN/locale"
-    cat > "$BS_BIN/locale-gen" << 'SH'
-#!/bin/sh
-echo "locale-gen $*" >> "$FAKE_BIN/locale-gen.log"
-grep -v '^#' "$NOWHERE_ETC_DIR/locale.gen" | sed 's/ .*//; s/UTF-8/utf8/' >> "$FAKE_BIN/locales.txt"
-SH
-    chmod +x "$BS_BIN/locale" "$BS_BIN/locale-gen"
     # Fake chsh/getent: the account's login shell lives in loginshell (bash to start).
     printf '#!/bin/sh\necho "chsh $*" >> "$FAKE_BIN/chsh.log"\necho "$2" > "$FAKE_BIN/loginshell"\n' > "$BS_BIN/chsh"
     printf '#!/bin/sh\necho "$2:x:1000:1000::/home/$2:$(cat "$FAKE_BIN/loginshell")"\n' > "$BS_BIN/getent"
@@ -385,7 +369,8 @@ host_bin() {
 # the fakes first on PATH, then host_bin and the root-owned paths moved under BS_ROOT. The
 # script sees NOWHERE_ROLE=$BS_ROLE (default server), as the stub would set it.
 # Sets BS_OUT (stdout and stderr together) and BS_CODE. BS_WSL and BS_DISPLAY
-# fake WSL_DISTRO_NAME and DISPLAY; the host's never reach the script.
+# fake WSL_DISTRO_NAME and DISPLAY; the host's never reach the script. BS_INFRA is
+# NOWHERE_INFRASTRUCTURE, as the stub would export it.
 bs_run() {
     local script=$1; shift
     BS_CODE=0
@@ -394,11 +379,16 @@ bs_run() {
         WSL_DISTRO_NAME="${BS_WSL:-}" DISPLAY="${BS_DISPLAY:-}" \
         NOWHERE_MOTD_DIR="$BS_MOTD_DIR" NOWHERE_MOTD_CONFIG_DIR="$BS_MOTD_CONF" \
         NOWHERE_UVTOOL_DIR="$BS_UVTOOL_DIR" NOWHERE_UVTOOL_BIN_DIR="$BS_UVTOOL_BIN" \
-        NOWHERE_ETC_DIR="$BS_ETC" NOWHERE_ZONEINFO_DIR="$BS_ZONEINFO" \
+        NOWHERE_ETC_DIR="$BS_ETC" NOWHERE_INFRASTRUCTURE="${BS_INFRA:-}" \
         NOWHERE_APT_DIR="$BS_APT_DIR" NOWHERE_OS_RELEASE="$BS_OS_RELEASE" NOWHERE_DOWNLOAD_MIRROR="$BS_MIRROR" \
         bash "$BS_CLONE/$script" "$@" 2>&1) || BS_CODE=$?
 }
-run_bootstrap() { bs_run bootstrap/bootstrap.sh "$@"; }
+# run_bootstrap <role> [option]  a devbox answers yes to the infrastructure tools
+# unless an option is given, so no test waits for an answer on your terminal.
+run_bootstrap() {
+    [ "$*" != devbox ] || set -- devbox --infrastructure
+    bs_run bootstrap/bootstrap.sh "$@"
+}
 
 bs_log() { cat "$BS_BIN/$1" 2> /dev/null || true; }
 # bs_fetched  the URL of every pinned download so far (the mirror's log)

@@ -23,6 +23,7 @@ plan_fixture() {
                    "member": "fancy-{arch}/fancy", "versionArgs": "version --short",
                    "sha256": { "x64": "ccc" } } },
     { "name": "bare",    "layer": "dev",  "packages": {},
+      "group": "infrastructure",
       "release": { "version": "7.8.9", "url": "https://x/bare-{version}.{arch}", "archive": "none",
                    "sha256": { "x64": "ddd" } } },
     { "name": "capped",  "layer": "core", "packages": {},
@@ -36,7 +37,8 @@ plan_fixture() {
     { "name": "bysource",  "source": "git+https://x/y@0123", "roles": ["server"] },
     { "name": "byversion", "version": "0.9.1", "roles": ["server", "devbox"] },
     { "name": "linuxonly", "version": "1.0", "roles": ["devbox"], "platforms": ["linux"] },
-    { "name": "winonly",   "version": "2.0", "roles": ["devbox"], "platforms": ["windows"] }
+    { "name": "winonly",   "version": "2.0", "roles": ["devbox"], "platforms": ["windows"] },
+    { "name": "infrauv",   "version": "3.0", "roles": ["devbox"], "group": "infrastructure" }
   ] }
 EOF
     echo '{"plugins":[{"name":"p1","repo":"https://x/p1","sha":"abc123"}]}' > "$d/plugins.json"
@@ -149,7 +151,9 @@ scenario_plan_gui() {
     # code's own repository question is answered no: Nowhere has added the repository
     assert_eq "$(NOWHERE_GUI=1 plan devbox --distro debian --codename trixie | awk -F'\t' '$2 == "code" { print $10 }')" \
         'code code/add-microsoft-repo boolean false'
+    assert_line "$(NOWHERE_GUI=1 plan devbox --distro debian --codename trixie)" $'apt\tgparted'
     local out; out=$(NOWHERE_GUI=0 plan devbox --distro debian --codename trixie)
+    assert_no_line "$out" $'apt\tgparted'
     ! grep -q $'\tcode\t' <<< "$out" || fail "code planned without a desktop"
     assert_match "$out" $'^aptrepo\tgh\t'
 }
@@ -176,6 +180,23 @@ scenario_plan_gpu() {
     # the shipped manifest: nvtop is the GPU tool, on every role
     assert_line "$(NOWHERE_GPU=1 plan server)" "$(printf 'apt\tnvtop')"
     assert_no_match "$(NOWHERE_GPU=0 plan devbox)" $'\tnvtop$'
+}
+scenario_plan_infrastructure() {
+    local d out answer; d=$(plan_fixture)
+    # no answer (a devbox from before the question) and yes both plan the tools
+    for answer in '' 1; do
+        out=$(NOWHERE_INFRASTRUCTURE=$answer plan devbox --arch x64 --tools "$d/tools.json" --plugins "$d/plugins.json")
+        assert_match "$out" $'^release\tbare\t'
+        assert_line "$out" $'uvtool\tinfrauv\tinfrauv==3.0'
+    done
+    out=$(NOWHERE_INFRASTRUCTURE=0 plan devbox --arch x64 --tools "$d/tools.json" --plugins "$d/plugins.json")
+    assert_no_match "$out" 'bare|infrauv'
+    assert_match "$out" $'^release\tfancy\t' 'the other dev tools stay'
+    # the shipped manifest
+    out=$(NOWHERE_INFRASTRUCTURE=0 plan devbox --distro debian --codename trixie --arch x64)
+    assert_no_match "$out" $'\t(kubectl|helm|k9s|docker|tofu|sops|age|age-keygen|ansible-core)\t'
+    assert_match "$out" $'^aptrepo\tgh\t'
+    assert_match "$out" $'^release\tgitleaks\t'
 }
 scenario_plan_modules() {
     # modules: only where pwsh is planned, filtered by role and platform

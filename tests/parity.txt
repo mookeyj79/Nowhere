@@ -78,6 +78,7 @@ role-ansible-devbox|pwsh|devbox|-|-|cmd|ansible-playbook|present
 role-ansible-server|pwsh|server|-|-|cmd|ansible-playbook|absent
 role-ansible-unset|pwsh|unset|-|-|cmd|ansible-playbook|absent
 role-ansible-user|pwsh|user|-|-|cmd|ansible-playbook|absent
+role-ansible-no-infrastructure|pwsh|devbox|-|env:NOWHERE_INFRASTRUCTURE=0|cmd|ansible-playbook|absent
 # EDITOR defaults
 editor-devbox|both|devbox|code|-|env|EDITOR|code --wait
 editor-devbox-no-code|both|devbox|-|-|env|EDITOR|nano
@@ -97,5 +98,3 @@ missing-silent-devbox|both|devbox|-|-|hint|-|1
 missing-silent-server|both|server|-|-|hint|-|1
 missing-silent-user|both|user|-|-|hint|-|1
 complete-no-hint|both|server|core|-|hint|-|0
-# Nowhere does no theming (ADR 0019): the old theme command is gone.
-no-theme-command|both|server|-|-|cmd|theme|absent

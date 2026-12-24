@@ -104,10 +104,10 @@ scenario_core_update() {
 scenario_core_goto() {
     reset_session; SESSION_TOOLS=""; SESSION_REAL="mkdir"
     SESSION_LOCAL='typeset -A NowhereGotoBookmarks=(lab "$HOME/lab")'
-    session server 'mkdir -p $HOME/projects $HOME/lab; goto; goto pr; echo "at=${PWD#$HOME}"; goto lab; echo "at=${PWD#$HOME}"
+    session server 'mkdir -p $HOME/Downloads $HOME/lab; goto; goto dl; echo "at=${PWD#$HOME}"; goto lab; echo "at=${PWD#$HOME}"
         goto nope; echo "code=$?"; echo "at=${PWD#$HOME}"'
-    assert_match "$OUT" '^dl  '; assert_match "$OUT" '^pr  '; assert_match "$OUT" '^lab  '
-    assert_line "$OUT" at=/projects; assert_line "$OUT" at=/lab; assert_line "$OUT" code=1
+    assert_match "$OUT" '^dl  '; assert_match "$OUT" '^lab  '
+    assert_line "$OUT" at=/Downloads; assert_line "$OUT" at=/lab; assert_line "$OUT" code=1
     assert_match "$ERR" "Bookmark 'nope' not found"
 }
 scenario_core_venv() {

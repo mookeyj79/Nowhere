@@ -1,12 +1,11 @@
 # =============================================================================
 #  41-goto.ps1
 #  Goto bookmarks (extend or override via $NowhereGotoBookmarks in local.ps1)
-#  Usage: goto pr   → cd ~/projects
+#  Usage: goto dl   → cd ~/Downloads
 #         goto      → list all bookmarks
 # =============================================================================
 
 $script:GotoBookmarks = @{
-    pr   = Join-Path $HOME 'projects'
     dot  = Join-Path $HOME '.config'
     pwsh = $global:NowhereProfileDir
     dl   = Join-Path $HOME 'Downloads'

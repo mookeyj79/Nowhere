@@ -174,19 +174,49 @@ Describe 'welcome' {
     }
 }
 
-Describe 'git hooks' {
-    It 'sets core.hooksPath in the clone' {
-        $sb = New-BootstrapSandbox
-        (Invoke-Bootstrap $sb).ExitCode | Should -Be 0
-        (git -C $sb.Clone config core.hooksPath) | Should -Be '.githooks'
-    }
-    It 'skips the hook in a copied folder' {
+Describe 'copied folder' {
+    It 'completes without a .git' {
         $sb = New-BootstrapSandbox
         Remove-Item -Recurse -Force (Join-Path $sb.Clone '.git')
         $r = Invoke-Bootstrap $sb
         $r.ExitCode | Should -Be 0
-        ($r.Output -join "`n") | Should -Match 'secrets hook skipped'
         ($r.Output -join "`n") | Should -Match 'bootstrap complete'
+    }
+}
+
+Describe 'infrastructure tools' {
+    It 'leaves them out with nobody to ask, and says how to add them' {
+        $sb = New-BootstrapSandbox
+        $r = Invoke-Bootstrap $sb -Options ''
+        $r.ExitCode | Should -Be 0
+        ($r.Output -join "`n") | Should -Match 'add them with -Infrastructure'
+        Read-Log $sb 'installed.txt' | Should -Not -Contain 'Kubernetes.kubectl'
+        Read-Log $sb 'installed.txt' | Should -Contain 'GitHub.cli'
+        Get-Content $sb.Profile | Should -Contain "`$env:NOWHERE_INFRASTRUCTURE = '0'"
+    }
+    It 'keeps the saved answer, which a switch changes' {
+        $sb = New-BootstrapSandbox
+        (Invoke-Bootstrap $sb -Options '-NoInfrastructure').ExitCode | Should -Be 0
+        $r = Invoke-Bootstrap $sb -Options ''
+        $r.ExitCode | Should -Be 0
+        ($r.Output -join "`n") | Should -Not -Match 'nobody to ask'
+        Get-Content $sb.Profile | Should -Contain "`$env:NOWHERE_INFRASTRUCTURE = '0'"
+        (Invoke-Bootstrap $sb -Options '-Infrastructure').ExitCode | Should -Be 0
+        Read-Log $sb 'installed.txt' | Should -Contain 'Kubernetes.kubectl'
+        Get-Content $sb.Profile | Should -Contain "`$env:NOWHERE_INFRASTRUCTURE = '1'"
+    }
+    It 'counts a devbox with no saved answer as yes' {
+        $sb = New-BootstrapSandbox
+        Set-Content $sb.Profile "`$env:NOWHERE_ROLE = 'devbox'"
+        (Invoke-Bootstrap $sb -Options '').ExitCode | Should -Be 0
+        Get-Content $sb.Profile | Should -Contain "`$env:NOWHERE_INFRASTRUCTURE = '1'"
+    }
+    It 'is a choice for a devbox only' {
+        $sb = New-BootstrapSandbox
+        (Invoke-Bootstrap $sb -Role server -Options '-Infrastructure').ExitCode | Should -Not -Be 0
+        Test-Path $sb.Profile | Should -BeFalse
+        (Invoke-Bootstrap $sb -Role server).ExitCode | Should -Be 0
+        Get-Content $sb.Profile -Raw | Should -Not -Match 'INFRASTRUCTURE'
     }
 }
 
@@ -215,7 +245,7 @@ Describe 'tool settings' {
         $sb = New-BootstrapSandbox
         (Invoke-Configs $sb).ExitCode | Should -Be 0
         $cfg = (Join-Path $sb.Clone 'shared/config') -replace '\\', '/'
-        (Read-Lf (Join-Path $sb.Home '.gitconfig')) | Should -Be "[include]`n`tpath = $cfg/gitconfig"
+        Join-Path $sb.Home '.gitconfig' | Should -Not -Exist
         $nano = @((Read-Lf (Join-Path $sb.Home '.nanorc')) -split "`n")
         $nano[0] | Should -Be '# >>> nowhere config >>>'
         $nano | Should -Contain 'set linenumbers'
@@ -225,14 +255,12 @@ Describe 'tool settings' {
     }
     It 'keeps what is already there' {
         $sb = New-BootstrapSandbox
-        Set-Content (Join-Path $sb.Home '.gitconfig') "[user]`n`tname = Me" -NoNewline
         Set-Content (Join-Path $sb.Home '.nanorc') "set nowrap`n# >>> mine >>>`nset titlecolor red`n# <<< mine <<<`n" -NoNewline
         New-Item -ItemType Directory -Path (Join-Path $sb.Home '.config/nvim'), (Join-Path $sb.Home '.config/btop') -Force | Out-Null
         Set-Content (Join-Path $sb.Home '.config/nvim/init.lua') 'vim.o.number = false'
         Set-Content (Join-Path $sb.Home '.config/btop/btop.conf') "color_theme = `"x`"`nupdate_ms = 1000"
         $r = Invoke-Configs $sb
         $r.ExitCode | Should -Be 0
-        (Read-Lf (Join-Path $sb.Home '.gitconfig')) | Should -Match "`n\[user\]`n`tname = Me$"
         $nano = Read-Lf (Join-Path $sb.Home '.nanorc')
         $nano | Should -Match 'set linenumbers'
         $nano | Should -Match "# <<< nowhere config <<<`nset nowrap`n# >>> mine >>>`nset titlecolor red`n# <<< mine <<<$"
@@ -262,12 +290,18 @@ Describe 'tool settings' {
         $log = Read-Log $sb 'code.log'
         $log | Should -Not -Contain 'code --install-extension ms-python.python'
         $log | Should -Contain 'code --install-extension charliermarsh.ruff'
-        $log | Should -Contain 'code --install-extension github.vscode-pull-request-github'
+        $log | Should -Contain 'code --install-extension redhat.ansible'
         $log | Should -Contain 'code --install-extension ms-vscode-remote.remote-ssh'
         # remote-wsl is marked windows: installed there only
         if ($IsWindows) { $log | Should -Contain 'code --install-extension ms-vscode-remote.remote-wsl' }
         else { $log | Should -Not -Contain 'code --install-extension ms-vscode-remote.remote-wsl' }
         $log | Should -Not -Match 'install-extension \S+ '
+        # without the infrastructure tools, not their extensions either
+        Remove-Item (Join-Path $sb.Bin 'code.log')
+        (Invoke-Configs $sb -Role devbox -Infrastructure 0).ExitCode | Should -Be 0
+        $log = Read-Log $sb 'code.log'
+        $log | Should -Contain 'code --install-extension charliermarsh.ruff'
+        $log | Should -Not -Match 'ansible|opentofu|kubernetes|containers|hashicorp'
     }
     It 'adds the VS Code settings that are missing, on a devbox only' {
         $sb = New-BootstrapSandbox
@@ -278,7 +312,7 @@ Describe 'tool settings' {
         $j = Get-Content $vs -Raw | ConvertFrom-Json -AsHashtable
         $j['editor.fontFamily'] | Should -Be "'FiraCode Nerd Font', monospace"
         $j['terminal.integrated.fontFamily'] | Should -Be "'FiraCode Nerd Font'"
-        $j['editor.linkedEditing'] | Should -BeTrue
+        $j['editor.fontLigatures'] | Should -BeTrue
         $j.Contains('$comment') | Should -BeFalse
         # a value set by hand stays; a missing key is added
         Set-Content $vs '{ "editor.fontSize": 14, "terminal.integrated.fontFamily": "Hack" }'
@@ -287,83 +321,15 @@ Describe 'tool settings' {
         $j = Get-Content $vs -Raw | ConvertFrom-Json -AsHashtable
         $j['terminal.integrated.fontFamily'] | Should -Be 'Hack'
         $j['editor.fontSize'] | Should -Be 14
-        $j['editor.guides.bracketPairs'] | Should -Be 'active'
+        $j['editor.fontLigatures'] | Should -BeTrue
         ($r.Output -join "`n") | Should -Match "added editor.fontFamily, .* to VS Code's settings"
         # a settings file with comments is left alone, with the keys to add
-        Set-Content $vs "{`n  // mine`n  `"editor.linkedEditing`": false`n}"
+        Set-Content $vs "{`n  // mine`n  `"editor.fontLigatures`": false`n}"
         $r = Invoke-Configs $sb -Role devbox
         $r.ExitCode | Should -Be 0
         ($r.Output -join "`n") | Should -Match 'has comments or is not plain JSON.*by hand: editor.fontFamily'
-        ($r.Output -join "`n") | Should -Not -Match 'by hand: .*linkedEditing'
+        ($r.Output -join "`n") | Should -Not -Match 'by hand: .*fontLigatures'
         Get-Content $vs -Raw | Should -Match '// mine'
-    }
-}
-
-# The old theme script's leftovers (bootstrap/lib/ThemeCleanup.ps1; ADR 0019).
-Describe 'old theme cleanup' {
-    BeforeAll {
-        function Read-Lf($Path) { ([IO.File]::ReadAllText($Path) -replace "\r", '').TrimEnd("`n") }
-        # A home where a theme was applied with --editors and never taken off,
-        # beside files of the owner's own that must stay.
-        function New-Leftovers($Sandbox) {
-            $c = Join-Path $Sandbox.Home '.config'
-            $paths = @{
-                Carapace = Join-Path $(if ($IsWindows) { Join-Path $Sandbox.Home 'AppData/Roaming' } else { $c }) 'carapace/styles.json'
-                Nvim     = Join-Path $(if ($IsWindows) { Join-Path $Sandbox.Home 'AppData/Local/nvim' } else { Join-Path $c 'nvim' }) 'plugin/nowhere-theme.lua'
-            }
-            $files = [ordered]@{
-                'nowhere/theme/state'      = "theme=nord`neditors=1`nbtop=color_theme = `"Default`"`ncarapace=created`n"
-                'nowhere/theme.ps1'        = "# nowhere-theme: nord`n`$env:BAT_THEME = 'nord'`n"
-                'nowhere/theme.zsh'        = "my own colors`n"
-                'btop/themes/nowhere.theme' = "theme[main_bg]=`"#000000`"`n"
-                'btop/themes/mine.theme'   = "mine`n"
-                'btop/btop.conf'           = "color_theme = `"nowhere`"`nupdate_ms = 500`n"
-                'k9s/skins/nowhere.yaml'   = "# nowhere-theme: nord`nk9s:`n"
-                'k9s/skins/mine.yaml'      = "k9s:`n"
-            }
-            foreach ($f in $files.Keys) {
-                $p = Join-Path $c $f
-                New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null
-                [IO.File]::WriteAllText($p, $files[$f])
-            }
-            foreach ($p in $paths.Values) { New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null }
-            [IO.File]::WriteAllText($paths.Carapace, "{}`n")
-            [IO.File]::WriteAllText($paths.Nvim, "-- nowhere-theme: nord`nvim.cmd.colorscheme('nord')`n")
-            [IO.File]::WriteAllText((Join-Path $Sandbox.Home '.nanorc'), "set nowrap`n# >>> nowhere theme >>>`nset titlecolor red`n# <<< nowhere theme <<<`n")
-            $paths
-        }
-    }
-    It 'removes only what the theme script wrote' {
-        $sb = New-BootstrapSandbox
-        $paths = New-Leftovers $sb
-        $r = Invoke-ThemeCleanup $sb
-        $r.ExitCode | Should -Be 0
-        $c = Join-Path $sb.Home '.config'
-        Read-Lf (Join-Path $c 'btop/btop.conf') | Should -Be "color_theme = `"Default`"`nupdate_ms = 500"
-        Join-Path $c 'btop/themes/nowhere.theme' | Should -Not -Exist
-        Join-Path $c 'btop/themes/mine.theme' | Should -Exist
-        $paths.Carapace | Should -Not -Exist
-        Join-Path $c 'k9s/skins/nowhere.yaml' | Should -Not -Exist
-        Join-Path $c 'k9s/skins/mine.yaml' | Should -Exist
-        $paths.Nvim | Should -Not -Exist
-        Read-Lf (Join-Path $sb.Home '.nanorc') | Should -Be 'set nowrap'
-        Join-Path $c 'nowhere/theme' | Should -Not -Exist
-        Join-Path $c 'nowhere/theme.ps1' | Should -Not -Exist
-        Read-Lf (Join-Path $c 'nowhere/theme.zsh') | Should -Be 'my own colors'
-        $out = $r.Output -join "`n"
-        $out | Should -Match ([regex]::Escape("removed the old theme's color_theme in $(Join-Path $c 'btop/btop.conf')"))
-        @($r.Output | Where-Object { $_ -like '==> removed*' }) | Should -HaveCount 8
-    }
-    It 'a second run changes nothing' {
-        $sb = New-BootstrapSandbox
-        $null = New-Leftovers $sb
-        (Invoke-ThemeCleanup $sb).ExitCode | Should -Be 0
-        $snap = { Get-ChildItem $sb.Home -Recurse -File | Where-Object FullName -notmatch '[\\/]Microsoft[\\/]PowerShell[\\/]' | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" } }
-        $before = & $snap
-        $r = Invoke-ThemeCleanup $sb
-        $r.ExitCode | Should -Be 0
-        $r.Output | Should -BeNullOrEmpty
-        & $snap | Should -Be $before
     }
 }
 
