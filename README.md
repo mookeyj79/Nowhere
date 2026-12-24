@@ -41,7 +41,7 @@ Pick the word that fits the machine:
 - **A prompt** that shows the folder, git state and how the last command went, in your terminal's own colors.
 - **Better everyday tools:** `eza` for `ls`, `bat` for `cat`, `ripgrep` and `fd` to search, `fzf` to find anything, `zoxide` to jump between folders, `btop` to watch the machine.
 - **The same commands everywhere:** `ll`, `gst`, `mkcd`, `extract`, `goto` and [many more](docs/commands.md).
-- **One command to update everything:** [`update-system`](docs/update-system.md) covers the system, your apps and these tools.
+- **One command to update everything:** [`update-system`](docs/update-system.md) covers the system, your apps, these tools and Nowhere itself.
 - **Suggestions, syntax colors and tab completion** as you type.
 
 ## What it changes

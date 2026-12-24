@@ -1,10 +1,20 @@
 # update-system
 
-The one command that keeps a machine current: `update-system` on Linux, `Update-System` on Windows (PowerShell ignores case, so either works there). A part that fails is reported and the rest still run; the exit status then says so. Nothing else but setup installs or upgrades anything, and tools that Nowhere names a version of never go past it.
+The one command that keeps a machine current, Nowhere included: `update-system` on Linux, `Update-System` on Windows (PowerShell ignores case, so either works there). A part that fails is reported and the rest still run; the exit status then says so. Nothing else but setup installs or upgrades anything, and tools that Nowhere names a version of never go past it.
+
+## Nowhere itself
+
+First it updates Nowhere's own clone to the latest version, then does the rest with that ([ADR 0031](adr/0031-update-system-updates-nowhere-first.md)). It never happens on its own, only when you run `update-system`. At the end it says to run `reload`, and when setup has something new for this machine, it prints the command to get it. It doesn't run setup for you.
+
+- **Your own changes are safe.** A clone with local changes or commits is left alone, and you're told there is a newer version.
+- **To stay on one version,** check out a commit or a branch of your own in the clone.
+- **If GitHub can't be reached,** the rest still runs on the version you have, and the exit status says something failed.
+
+A machine set up before `update-system` could do this needs `git pull` in the clone once.
 
 ## Linux
 
-In this order:
+After Nowhere itself, in this order:
 
 1. **System packages**, with apt. First the vendor repositories setup added get their current signing keys. A new kernel or library is installed, but no package is removed here.
 2. **Flatpak apps and snaps**, if you have them.
@@ -15,7 +25,7 @@ In this order:
 
 ## Windows
 
-Run it from an elevated PowerShell. In this order, each with a switch that runs it alone:
+Run it from an elevated PowerShell. Nowhere itself comes first in a bare run and with `-Tools`; the other switches leave it alone. Then in this order, each with a switch that runs it alone:
 
 | Part | Switch | Runs by itself on |
 | --- | --- | --- |

@@ -457,3 +457,129 @@ exit 0
         (Get-Content $script:Done -Raw).Trim() | Should -Be '0'
     }
 }
+
+# Self-update against real git: a clone one commit behind a bare origin.
+Describe 'Update-NowhereClone' {
+    BeforeAll {
+        $script:Git = { git -C $script:Clone -c user.name=t -c user.email=t@t -c core.autocrlf=false @args 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "git $args failed" } }
+        $script:Head = { git -C $script:Clone rev-parse HEAD }
+        # commit what changed to origin, and step the clone back
+        $script:Publish = {
+            & $script:Git add -A; & $script:Git commit -q -m next; & $script:Git push -q origin main
+            & $script:Git reset -q --hard HEAD~1
+        }
+        $script:Update = {
+            $all = @(Update-NowhereClone -RepoRoot $script:Clone 3>&1 6>&1)
+            $script:Text = "$all"
+            $all | Where-Object { $_.PSObject.Properties['From'] }
+        }
+        # Update-System.ps1 for real, in its own pwsh, without its admin check
+        $script:RunScript = {
+            $script:Text = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $script:Clone 'update/Update-System.ps1') @args 2>&1 | Out-String
+            $LASTEXITCODE
+        }
+    }
+    BeforeEach {
+        $script:Fx = Join-Path ([IO.Path]::GetTempPath()) ('nowhere self ' + [guid]::NewGuid().ToString('N'))
+        $script:Clone = Join-Path $script:Fx 'clone'
+        $script:Origin = Join-Path $script:Fx 'origin.git'
+        New-Item -ItemType Directory -Path (Join-Path $script:Clone 'setup/windows/steps'), (Join-Path $script:Clone 'config'), (Join-Path $script:Fx 'bin') -Force | Out-Null
+        Copy-Item (Join-Path $script:RepoRoot 'update') $script:Clone -Recurse
+        $entry = Join-Path $script:Clone 'update/Update-System.ps1'
+        (Get-Content $entry -Raw) -replace '#Requires -RunAsAdministrator', '' | Set-Content $entry -NoNewline
+        Set-Content (Join-Path $script:Clone 'setup/windows/steps/06-python.ps1') 'exit 0'
+        Set-Content (Join-Path $script:Clone 'setup/windows/steps/08-powershell-modules.ps1') 'Write-Host "old step"; exit 0'
+        Set-Content (Join-Path $script:Clone 'tools.json') '{"tools":[{"name":"one"}]}'
+        git init -q -b main $script:Clone
+        git init -q --bare -b main $script:Origin
+        & $script:Git add -A; & $script:Git commit -q -m one
+        & $script:Git remote add origin $script:Origin
+        & $script:Git push -q origin main
+        & $script:Git remote set-head origin main
+        $uv = Join-Path $script:Fx 'bin/uv'
+        if ($IsWindows) { Set-Content "$uv.cmd" '@exit /b 0' } else { Set-Content $uv "#!/bin/sh`nexit 0"; chmod +x $uv }
+        $script:SavedPath = $env:PATH
+        $env:PATH = (Join-Path $script:Fx 'bin') + [IO.Path]::PathSeparator + $env:PATH
+    }
+    AfterEach {
+        $env:PATH = $script:SavedPath
+        Remove-Item $script:Fx -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'fast-forwards the clone and returns the commit it came from' {
+        Set-Content (Join-Path $script:Clone 'new.txt') 'new'
+        & $script:Publish
+        $old = & $script:Head
+        $result = & $script:Update
+        $result.Ok | Should -BeTrue
+        $result.From | Should -Be $old
+        $script:Text | Should -Match 'Updated \w+ -> \w+ \(1 commit\)'
+        Join-Path $script:Clone 'new.txt' | Should -Exist
+        (& $script:Update).From | Should -BeNullOrEmpty
+        $script:Text | Should -Match 'Already the latest'
+    }
+    It 'leaves a clone with <Case> alone, and that is no failure' -ForEach @(
+        @{ Case = 'local changes'; Do = { Set-Content (Join-Path $script:Clone 'tools.json') 'mine' }; Says = 'has your own changes' }
+        @{ Case = 'its own commits'; Do = { & $script:Git commit -q --allow-empty -m mine }; Says = 'has your own changes' }
+        @{ Case = 'another branch'; Do = { & $script:Git checkout -q -b mine }; Says = 'is not on main' }
+        @{ Case = 'a fixed commit'; Do = { & $script:Git checkout -q --detach }; Says = 'is not on main' }
+    ) {
+        Set-Content (Join-Path $script:Clone 'new.txt') 'new'
+        & $script:Publish
+        & $Do
+        $before = & $script:Head
+        $result = & $script:Update
+        $result.Ok | Should -BeTrue
+        $result.From | Should -BeNullOrEmpty
+        $script:Text | Should -Match "Left as it is: .*$Says"
+        & $script:Head | Should -Be $before
+    }
+    It 'leaves a copied folder alone' {
+        Remove-Item (Join-Path $script:Clone '.git') -Recurse -Force
+        (& $script:Update).Ok | Should -BeTrue
+        $script:Text | Should -Match 'is not a git clone'
+    }
+    It 'a failed fetch is not ok' {
+        Remove-Item $script:Origin -Recurse -Force
+        $result = & $script:Update
+        $result.Ok | Should -BeFalse
+        $result.From | Should -BeNullOrEmpty
+    }
+
+    It 'Update-System -Tools starts again once on the new version' {
+        Set-Content (Join-Path $script:Clone 'setup/windows/steps/08-powershell-modules.ps1') 'Write-Host "new step"; exit 0'
+        & $script:Publish
+        & $script:RunScript -Tools | Should -Be 0 -Because $script:Text
+        ([regex]::Matches($script:Text, 'new step')).Count | Should -Be 1
+        $script:Text | Should -Not -Match 'old step'
+        $script:Text | Should -Match 'run reload'
+        $script:Text | Should -Match "pwsh -File '.*setup\.ps1' server"
+    }
+    It 'names no setup command when only the shell changed' {
+        Set-Content (Join-Path $script:Clone 'new.txt') 'new'
+        & $script:Publish
+        & $script:RunScript -Tools | Should -Be 0 -Because $script:Text
+        $script:Text | Should -Match 'run reload'
+        $script:Text | Should -Not -Match 'setup changed'
+    }
+    It 'names the setup command when a tool was added' {
+        Set-Content (Join-Path $script:Clone 'tools.json') '{"tools":[{"name":"one"},{"name":"two"}]}'
+        & $script:Publish
+        & $script:RunScript -Tools | Should -Be 0 -Because $script:Text
+        $script:Text | Should -Match 'setup changed'
+    }
+    It 'the other switches leave the clone alone' {
+        Set-Content (Join-Path $script:Clone 'new.txt') 'new'
+        & $script:Publish
+        $before = & $script:Head
+        & $script:RunScript -Modules | Out-Null
+        & $script:Head | Should -Be $before
+    }
+    It 'a failed fetch fails the run, after the steps ran' {
+        Remove-Item $script:Origin -Recurse -Force
+        & $script:RunScript -Tools | Should -Be 1
+        $script:Text | Should -Match 'old step'
+        $script:Text | Should -Match 'finished with errors \(Nowhere\)'
+    }
+}

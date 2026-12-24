@@ -16,3 +16,6 @@ update-modules-fail|both|UpdateSystem.Tests: Invoke-NowhereUpdate / a failed upd
 update-modules-none|both|UpdateSystem.Tests: Invoke-NowhereUpdateModules / does nothing without a module folder|no module folder: no step and no error
 update-repos|zsh|n/a (vendor apt repositories are Linux only)|every vendor repository Nowhere added gets its renewed key and current sources before apt-get update; the owner's own are untouched
 update-repos-badkey|zsh|n/a (vendor apt repositories are Linux only)|a key that is not pinned or cannot be downloaded is reported, the current one kept, the rest still run, exit is non-zero
+update-self|both|UpdateSystem.Tests: Update-NowhereClone / fast-forwards|a newer Nowhere is fetched first and the rest runs once on the new version; it says to reload, and names setup only when setup, config or the tool names changed
+update-self-own-work|both|UpdateSystem.Tests: Update-NowhereClone / leaves a clone with|local changes, commits, another branch, a fixed commit or no clone: left alone, and not a failure
+update-self-offline|both|UpdateSystem.Tests: Update-NowhereClone / a failed fetch|a failed fetch is reported, the rest still run, exit is non-zero
