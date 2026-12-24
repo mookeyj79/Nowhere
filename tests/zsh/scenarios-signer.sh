@@ -63,19 +63,25 @@ scenario_signer_unreadable() {
     assert_no_file "$SI_DEST"
 }
 scenario_signer_check() {
-    local d out; d=$(new_dir); mkdir "$d/mirror"
-    # check <key file> <fingerprints as JSON>: the script on a one-tool manifest
+    local d out good; d=$(new_dir); mkdir "$d/mirror"
+    local repo=https://example.invalid/apt/InRelease
+    # check <key file> <fingerprints as JSON> <InRelease file>: the script on a one-tool manifest
     check() {
         mirror_signer "$d/mirror" "$SI_URL" "$1"
-        jq -n --arg u "$SI_URL" --argjson f "$2" '{tools: [{name: "t", aptRepo: {signer: {url: $u, fingerprints: $f}}}]}' > "$d/tools.json"
+        cp "$3" "$d/mirror/inrelease-$(printf %s "$repo" | sha256sum | cut -d' ' -f1)"
+        jq -n --arg u "$SI_URL" --argjson f "$2" '{tools: [{name: "t", layer: "dev", packages: {apt: "t"},
+            aptRepo: {signer: {url: $u, fingerprints: $f}, uris: "https://example.invalid/apt/", suites: "/"}}]}' > "$d/tools.json"
         NOWHERE_DOWNLOAD_MIRROR=$d/mirror bash "$REPO_ROOT/scripts/check-signing-keys.sh" --tools "$d/tools.json" 2>&1
     }
-    out=$(check "$KEYS/vendor.asc" "[\"$VENDOR_FPR\"]") || fail "a good key failed: $out"
-    assert_eq "$out" "ok   t: $SI_URL (no expiry)"
-    ! out=$(check "$KEYS/stranger.asc" "[\"$VENDOR_FPR\"]") || fail 'a stranger passed'
+    good="ok   t: $repo (key expiry: never)"
+    out=$(check "$KEYS/vendor.asc" "[\"$VENDOR_FPR\"]" "$KEYS/vendor.InRelease") || fail "a good key failed: $out"
+    assert_eq "$out" "$good"
+    ! out=$(check "$KEYS/stranger.asc" "[\"$VENDOR_FPR\"]" "$KEYS/vendor.InRelease") || fail 'a stranger passed'
     assert_match "$out" '^FAIL t: signing key mismatch'
-    ! out=$(check "$KEYS/vendor-expired.asc" "[\"$VENDOR_FPR\"]") || fail 'an expired key passed'
+    ! out=$(check "$KEYS/vendor-expired.asc" "[\"$VENDOR_FPR\"]" "$KEYS/vendor.InRelease") || fail 'an expired key passed'
     assert_match "$out" 'has expired or been revoked'
+    ! out=$(check "$KEYS/vendor.asc" "[\"$VENDOR_FPR\"]" "$KEYS/stranger.InRelease") || fail 'a repository signed by another key passed'
+    assert_match "$out" "^FAIL t: $repo is not signed by the key at $SI_URL \(signed by ${STRANGER_FPR: -16}\)"
     cat "$KEYS/vendor-expired.asc" "$KEYS/stranger.asc" > "$d/both.asc"
-    out=$(check "$d/both.asc" "[\"$VENDOR_FPR\", \"$STRANGER_FPR\"]") || fail "a good key beside an expired one failed: $out"
+    out=$(check "$d/both.asc" "[\"$VENDOR_FPR\", \"$STRANGER_FPR\"]" "$KEYS/stranger.InRelease") || fail "a good key beside an expired one failed: $out"
 }

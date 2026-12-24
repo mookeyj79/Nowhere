@@ -3,15 +3,19 @@
 #  check-signing-keys.sh [--tools FILE]
 #
 #  Checks every vendor apt repository's live signing key against its pinned
-#  fingerprints in shared/tools.json, as bootstrap does (bootstrap/lib/signer.sh).
-#  Fails when a key does not match, or when none of a vendor's keys can sign
-#  for another 30 days. An expired key beside a good one is fine: vendors keep
+#  fingerprints in shared/tools.json, as bootstrap does (bootstrap/lib/signer.sh),
+#  for each distro release in RELEASES. Fails when a key does not match, when
+#  none of a vendor's keys can sign for another 30 days, or when the repository
+#  itself (its InRelease file) is not signed by one of them. An expired key beside a good one is fine: vendors keep
 #  the old one in the file while they change over. Changes nothing; CI runs it
-#  weekly (.github/workflows/signing-keys.yml). Needs gpg, jq and curl.
+#  weekly (.github/workflows/signing-keys.yml). Needs gpg, gpgv, jq
+#  and curl.
 # =============================================================================
 set -euo pipefail
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 TOOLS=$REPO_ROOT/shared/tools.json
+# The distro releases to check: add one here when Nowhere supports it.
+RELEASES="debian:trixie ubuntu:noble ubuntu:resolute"
 case "${1:-}" in
     "") ;;
     --tools) TOOLS=${2:?} ;;
@@ -40,28 +44,42 @@ signs_until() {
         END { if (best >= 1e12) print "never"; else if (best) printf "%d\n", best }'
 }
 
-# One line per key URL and its pins: tools that share a key are checked together.
-LIST=$(jq -r '[.tools[] | select(.aptRepo) | .name as $n | .aptRepo as $r
-        | (if ($r.signer.url | contains("{distro}")) then ("debian", "ubuntu") else "" end) as $d
-        | { n: $n, u: ($r.signer.url | gsub("\\{version\\}"; $r.version // "") | gsub("\\{distro\\}"; $d)),
-            f: ($r.signer.fingerprints | join(",")) }]
-    | group_by([.u, .f])[] | [(map(.n) | join(",")), .[0].u, .[0].f] | @tsv' "$TOOLS")
+# fetch_inrelease <url> <dest>: from the mirror (inrelease-<sha256 of url>) or the network
+fetch_inrelease() {
+    if [ -n "${NOWHERE_DOWNLOAD_MIRROR:-}" ]; then
+        cp "$NOWHERE_DOWNLOAD_MIRROR/inrelease-$(printf %s "$1" | sha256sum | cut -d' ' -f1)" "$2" 2> /dev/null
+    else
+        curl -fsSL --retry 2 -o "$2" "$1" 2> /dev/null
+    fi
+}
+
+# One line per repository, as the plan resolves it: a flat one (kubectl's) is
+# the same on every release, and so is any whose URL names no release.
+LIST=$(for rel in $RELEASES; do
+    NOWHERE_GUI=1 bash "$REPO_ROOT/bootstrap/lib/plan.sh" devbox --arch x64 --distro "${rel%:*}" --codename "${rel#*:}" --tools "$TOOLS"
+done | awk -F'\t' '$1 == "aptrepo" { print $2 "\t" $4 "\t" $5 "\t" ($7 == "/" ? $6 "InRelease" : $6 "/dists/" $7 "/InRelease") }' | sort -u)
 [ -n "$LIST" ] || { echo "no signing keys in $TOOLS" >&2; exit 1; }
 
-while IFS=$'\t' read -r tools url want; do
+while IFS=$'\t' read -r tool url want repo; do
     if ! err=$(nowhere_fetch_signer "$url" "$want" "$TMP/key.gpg" 2>&1); then
-        bad "$tools" "$err"
+        bad "$tool" "$err"
         continue
     fi
     until=$(signs_until "$TMP/key.gpg")
     if [ -z "$until" ]; then
-        bad "$tools" "every signing key at $url has expired or been revoked"
-    elif [ "$until" = never ]; then
-        echo "ok   $tools: $url (no expiry)"
-    elif [ "$until" -le "$SOON" ]; then
-        bad "$tools" "the signing key at $url expires on $(date -u -d "@$until" +%F)"
+        bad "$tool" "every signing key at $url has expired or been revoked"
+        continue
+    elif [ "$until" != never ]; then
+        day=$(date -u -d "@$until" +%F)
+        [ "$until" -gt "$SOON" ] || { bad "$tool" "the signing key at $url expires on $day"; continue; }
+        until=$day
+    fi
+    if ! fetch_inrelease "$repo" "$TMP/InRelease"; then
+        bad "$tool" "download failed: $repo"
+    elif sig=$(GNUPGHOME=$TMP/gnupg gpgv --status-fd 1 --keyring "$TMP/key.gpg" "$TMP/InRelease" 2> /dev/null || true); ! grep -q '^\[GNUPG:\] GOODSIG ' <<< "$sig"; then
+        bad "$tool" "$repo is not signed by the key at $url (signed by $(awk '$2 == "NO_PUBKEY" || $2 == "ERRSIG" { print $3 }' <<< "$sig" | sort -u | paste -sd, -))"
     else
-        echo "ok   $tools: $url (expires $(date -u -d "@$until" +%F))"
+        echo "ok   $tool: $repo (key expiry: $until)"
     fi
 done <<< "$LIST"
 exit "$FAILED"

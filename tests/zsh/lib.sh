@@ -22,10 +22,10 @@ CORE_TOOLS=$(grep -v '^#' "$REPO_ROOT/shared/core-tools.txt" | tr '\n' ' ')
 ALL_PLUGINS="zsh-autosuggestions:zsh-autosuggestions.zsh:C zsh-history-substring-search:zsh-history-substring-search.zsh:D zsh-syntax-highlighting:zsh-syntax-highlighting.zsh:B"
 # Signing keys made for these tests (public halves only): vendor.asc and
 # vendor-expired.asc are one key before and after its owner renewed it, and
-# stranger.asc is another key altogether.
+# stranger.asc is another key altogether. Each .InRelease is signed by its key.
 KEYS=$REPO_ROOT/tests/zsh/keys
-VENDOR_FPR=C2772E9E9245901F4174B39066999169A75C36C5
-STRANGER_FPR=E97D608EE9F640814DBAF580DA33C720AD04DF07
+VENDOR_FPR=703CB0C524DD1F0C6E0D8DBF4060A867984C2416
+STRANGER_FPR=38B7B195E7B004E38F706EE274E79D3D0557DCB2
 SANDBOXES=()
 
 cleanup_sandboxes() {
@@ -329,7 +329,7 @@ for d, _, fs in os.walk("."):
         jq --arg n "${kv%%=*}" --arg s "${kv#*=}" '(.tools[] | select(.name == $n) | .release.sha256[]) |= $s' \
             "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
     done
-    jq --arg f "$VENDOR_FPR" '(.tools[] | select(.aptRepo) | .aptRepo.signer.fingerprints) = [$f]' \
+    jq --arg f "$VENDOR_FPR" '(.tools[] | select(.aptRepo) | .aptRepo.signer | ., .releases[]? | .fingerprints) = [$f]' \
         "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
     # The Nerd Font: a fake release zip (a font and a Mono variant that must not be
     # installed), in the mirror and pinned in the clone's manifest.

@@ -120,6 +120,13 @@ scenario_plan_distro() {
         "$(printf 'aptrepo\tkubectl\tkubectl\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key\t%s\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/\t/\t-\tkubernetes-client\t-' \
             "$(jq -r '.tools[] | select(.name == "kubectl") | .aptRepo.signer.fingerprints | join(",")' "$REPO_ROOT/shared/tools.json")")"
 }
+scenario_plan_signer_release() {
+    local keys=https://packages.microsoft.com/keys
+    signer_of() { plan devbox --distro "$1" --codename "$2" --arch x64 | awk -F'\t' '$1 == "aptrepo" && $2 == "pwsh" { print $4, $5 }'; }
+    assert_eq "$(signer_of ubuntu noble)" "$keys/microsoft.asc BC528686B50D79E339D3721CEB3E94ADBE1229CF" 'Ubuntu 24.04'
+    assert_eq "$(signer_of ubuntu resolute)" "$keys/microsoft-2025.asc AA86F75E427A19DD33346403EE4D7792F748182B" 'Ubuntu 26.04'
+    assert_eq "$(signer_of debian trixie)" "$keys/microsoft-2025.asc AA86F75E427A19DD33346403EE4D7792F748182B" 'Debian 13'
+}
 scenario_plan_noarch() {
     # pwsh: Microsoft's per-distro repository, but no Ubuntu package for arm64
     local ms=https://packages.microsoft.com/repos/microsoft

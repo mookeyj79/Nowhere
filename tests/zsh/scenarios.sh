@@ -273,7 +273,7 @@ scenario_boot_linux_routes() {
     miss=$(jq -r '.tools[] | select(.layer == "dev") | select((.packages.apt // .release // .installer) | not) | .name' "$m")
     assert_empty "$miss" 'dev tools with no Linux route'
     # every vendor repository pins its key and names a package
-    miss=$(jq -r '.tools[] | select(.aptRepo) | select(((.aptRepo.signer.fingerprints | length > 0 and all(test("^[0-9A-F]{40}$"))) | not) or (.packages.apt | not) or (.aptRepo.uris | not) or (.aptRepo.suites | not)) | .name' "$m")
+    miss=$(jq -r '.tools[] | select(.aptRepo) | select(([.aptRepo.signer | ., .releases[]? | (.url and (.fingerprints | length > 0 and all(test("^[0-9A-F]{40}$"))))] | all | not) or (.packages.apt | not) or (.aptRepo.uris | not) or (.aptRepo.suites | not)) | .name' "$m")
     assert_empty "$miss" 'apt repositories incomplete'
 }
 scenario_boot_login_shell() {
