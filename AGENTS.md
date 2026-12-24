@@ -6,7 +6,7 @@ Nowhere is public, for strangers to install. It holds what they would expect fro
 
 ## Working here
 
-The design is decided and built. Before changing a design decision, read why it was made in the closed wayfinder map (GitHub issue #1, its comments and linked tickets) and in `docs/adr/`. Record new decisions as ADRs in `docs/adr/`, not in the README. `README.md` covers layout, setup and tests.
+The design is decided and built. Before changing a design decision, read why it was made in the closed wayfinder map (GitHub issue #1, its comments and linked tickets) and in `docs/adr/`. Record new decisions as ADRs in `docs/adr/`, not in the README. `README.md` is the front page for strangers: keep it short enough to read in two minutes, and put detail in `docs/` (setup, tools, commands, settings, servers, update-system, tests).
 
 - Keep PowerShell and ZSH command names and behaviour identical; a change to a core command goes into `tests/parity.txt` too.
 - Setup is a list of steps (`docs/adr/0029-setup-is-a-list-of-steps.md`): a new part of the install is a file in `setup/<system>/steps/` and a line in that system's `setup` script. A step never calls another step. A step both systems have gets the same name and number.

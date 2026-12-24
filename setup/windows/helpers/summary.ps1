@@ -14,7 +14,7 @@ function Show-List([string]$Heading, [string[]]$Names) {
     Write-Host "      $($line.TrimEnd(', '))"
 }
 
-Write-Host "`nNowhere will set this machine up as a $Role.`n"
+Write-Host "`nNowhere will set this machine up as a $Role machine.`n"
 Write-Host "It installs these, if you don't have them:"
 Show-List 'From winget, for every user of this machine:' (Get-ToolsFrom 'winget-package').Name
 $python = @(if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { "uv (its maker's installer from astral.sh)" }) +

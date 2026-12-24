@@ -18,7 +18,7 @@ list() {
 }
 
 echo
-echo "Nowhere will set this machine up as a $ROLE."
+echo "Nowhere will set this machine up as a $ROLE machine."
 echo
 echo "It installs what is missing, using sudo:"
 
