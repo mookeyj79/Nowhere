@@ -32,6 +32,10 @@ boot-welcome|both|Setup.Tests: welcome / ends with the welcome line|the last lin
 boot-copied|both|Setup.Tests: copied folder / completes without a .git|a copied folder (no .git) sets up too
 boot-infrastructure-ask|zsh|n/a (Read-Host needs a console)|a devbox is asked about the infrastructure tools on the terminal, never stdin; with no terminal the answer is no
 boot-infrastructure-saved|both|Setup.Tests: infrastructure tools / keeps the saved answer|the answer is saved in the stub and kept on a re-run, an option changes it, a devbox with none saved counts as yes, other roles have none
+boot-preview|both|Setup.Tests: asking first / shows everything and changes nothing with -Preview|the preview names every tool and file, downloads and changes nothing, and leaves out what is already there
+boot-ask-first|both|Setup.Tests: asking first / does nothing without a yes|a no changes nothing, and so does having nobody to ask without --yes
+uninstall|both|Setup.Tests: uninstall / puts everything back but the programs|your own startup file, settings and login shell are back; your lines and your local override are kept; a second run does nothing
+uninstall-server|zsh|n/a (the banner hook is Linux only)|the banner hook goes, its config stays; lines you added to Nowhere's startup file are kept in a copy
 boot-idempotent|both|Setup.Tests: idempotence|second run changes nothing
 boot-gitleaks-release|zsh|n/a (winget carries gitleaks)|pinned gitleaks release binary installed once, on a devbox only
 boot-gitleaks-badsum|zsh|n/a|checksum mismatch aborts and installs nothing

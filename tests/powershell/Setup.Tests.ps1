@@ -174,6 +174,77 @@ Describe 'welcome' {
     }
 }
 
+Describe 'asking first' {
+    BeforeAll {
+        # Every file in the sandbox home, with its contents; PowerShell's own cache is not setup's doing
+        function Get-HomeFiles($Sandbox) {
+            Get-ChildItem $Sandbox.Home -Recurse -File -Force | Where-Object FullName -notmatch '[\\/]Microsoft[\\/]|[\\/]\.?cache[\\/]|[\\/]powershell[\\/]' |
+                ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" }
+        }
+    }
+    It 'shows everything and changes nothing with -Preview' {
+        $sb = New-SetupSandbox
+        Set-Content $sb.Profile 'mine'
+        $before = Get-HomeFiles $sb
+        $r = Invoke-Setup $sb -Options '-Infrastructure -Preview' -Ask
+        $r.ExitCode | Should -Be 0
+        Get-HomeFiles $sb | Should -Be $before
+        Read-Log $sb 'installed.txt' | Should -BeNullOrEmpty
+        Read-Log $sb 'irm.log' | Should -BeNullOrEmpty
+        $out = $r.Output -join ' '
+        foreach ($name in 'starship', 'kubectl', 'diskgenius', 'astral.sh', 'prek', 'NowhereFakeModA', 'FiraCode Nerd Font', 'yours is kept beside it', 'uninstall.ps1') {
+            $out | Should -Match ([regex]::Escape($name))
+        }
+        $r.Output[-1] | Should -Be 'This was a preview: nothing was changed.'
+        (Invoke-Setup $sb -Role server -Options '-Preview' -Ask).Output -join ' ' | Should -Not -Match 'kubectl|diskgenius'
+    }
+    It 'does nothing without a yes' {
+        # nobody to ask, and not told to go ahead
+        $sb = New-SetupSandbox
+        $r = Invoke-Setup $sb -Role server -Ask
+        $r.ExitCode | Should -Not -Be 0
+        ($r.Output -join ' ') | Should -Match 'add -Yes'
+        Test-Path $sb.Profile | Should -BeFalse
+        Read-Log $sb 'installed.txt' | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'uninstall' {
+    BeforeAll { function Read-Lf($Path) { ([IO.File]::ReadAllText($Path) -replace "\r", '').TrimEnd("`n") } }
+    It 'puts everything back but the programs' {
+        $sb = New-SetupSandbox
+        Set-Content $sb.Profile 'my profile'
+        Set-Content (Join-Path $sb.Home '.nanorc') 'set nowrap'
+        (Invoke-Setup $sb).ExitCode | Should -Be 0
+        $null = Invoke-Configs $sb          # with nvim on PATH
+        $init = Join-Path $sb.Home '.config/nvim/init.lua'
+        Add-Content $init 'vim.o.wrap = false'
+        # a second, newer backup, of Nowhere's own file
+        Start-Sleep -Seconds 1
+        (Invoke-Setup $sb -Options '-NoInfrastructure').ExitCode | Should -Be 0
+        Add-Content (Join-Path $sb.Config 'local.ps1') '$env:TOKEN = 1'
+
+        $r = Invoke-Setup $sb -Script uninstall.ps1
+        $r.ExitCode | Should -Be 0 -Because ($r.Output -join "`n")
+        Read-Lf $sb.Profile | Should -Be 'my profile'
+        Read-Lf (Join-Path $sb.Home '.nanorc') | Should -Be 'set nowrap'
+        Read-Lf $init | Should -Be 'vim.o.wrap = false'
+        Join-Path $sb.Config 'local.ps1' | Should -Not -Exist
+        Read-Lf (Join-Path $sb.Config 'local.ps1.old') | Should -Match 'TOKEN'
+        # again: nothing left to do, and no error
+        (Invoke-Setup $sb -Script uninstall.ps1).ExitCode | Should -Be 0
+        Read-Lf $sb.Profile | Should -Be 'my profile'
+    }
+    It 'keeps lines added to the startup file' {
+        $sb = New-SetupSandbox
+        (Invoke-Setup $sb -Role server).ExitCode | Should -Be 0
+        Add-Content $sb.Profile 'function mine { }'
+        (Invoke-Setup $sb -Script uninstall.ps1).ExitCode | Should -Be 0
+        $sb.Profile | Should -Not -Exist
+        Read-Lf "$($sb.Profile).nowhere-old" | Should -Match 'function mine'
+    }
+}
+
 Describe 'a failed step' {
     It 'stops setup, and names the step' {
         $sb = New-SetupSandbox

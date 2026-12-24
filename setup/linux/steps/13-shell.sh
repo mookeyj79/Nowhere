@@ -42,5 +42,7 @@ user=$(id -un)
 login_shell=$(getent passwd "$user" | cut -d: -f7 || true)
 if [ -n "$zsh" ] && [ "$login_shell" != "$zsh" ]; then
     step "setting the login shell to $zsh"
+    # for uninstall.sh
+    [ -z "$login_shell" ] || echo "$login_shell" > ~/.config/nowhere/previous-login-shell
     $SUDO chsh -s "$zsh" "$user" || echo "nowhere: could not change the login shell; run chsh -s $zsh" >&2
 fi

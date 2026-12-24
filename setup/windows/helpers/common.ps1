@@ -30,6 +30,13 @@ function Write-Text([string]$Path, [string]$Text) {
     [IO.File]::WriteAllText($Path, $Text, [Text.UTF8Encoding]::new($false))
 }
 
+# Your PowerShell profile, which setup makes Nowhere's startup file
+function Get-StartupFile {
+    if ($env:NOWHERE_TEST_HOME) { Join-Path $HomeDir 'profile.ps1' } else { $PROFILE.CurrentUserCurrentHost }
+}
+# Is this text a startup file of Nowhere's?
+function Test-StartupFile([string]$Text) { $Text -match "(?m)^\. '.*[\\/]powershell[\\/]profile\.ps1'" }
+
 # Copies $From to $To only when $To isn't there, readable only by you. True when it copied.
 function Copy-OwnerOnly([string]$From, [string]$To) {
     if (Test-Path -LiteralPath $To) { return $false }

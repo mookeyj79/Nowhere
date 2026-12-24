@@ -7,7 +7,7 @@
 . (Join-Path $PSScriptRoot '../helpers/common.ps1')
 
 # --- Startup file -------------------------------------------------------------------
-$file = if ($env:NOWHERE_TEST_HOME) { Join-Path $HomeDir 'profile.ps1' } else { $PROFILE.CurrentUserCurrentHost }
+$file = Get-StartupFile
 $lines = @("# Written by Nowhere's setup. Your own settings go in ~\.config\nowhere\local.ps1.", "`$env:NOWHERE_ROLE = '$Role'")
 if ($Role -eq 'devbox') { $lines += "`$env:NOWHERE_INFRASTRUCTURE = '$(if ($env:NOWHERE_INFRASTRUCTURE -eq '0') { 0 } else { 1 })'" }
 $lines += ". '$((Join-Path $RepoRoot 'powershell/profile.ps1') -replace "'", "''")'"

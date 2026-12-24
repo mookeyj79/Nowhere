@@ -41,7 +41,7 @@ BeforeAll {
             "echo winget `"`$*`" >> `"`$(dirname `"`$0`")/winget.log`"`ncase `"`$3`" in Git.Git) printf '#!/bin/sh\nexec $script:RealGit `"`$@`"\n' > `"`$(dirname `"`$0`")/git`"; chmod +x `"`$(dirname `"`$0`")/git`" ;; esac"
         # The remote's setup only logs its role. (A child pwsh puts its own
         # directory first on PATH, so install.ps1 always finds the real pwsh.)
-        Set-Content (Join-Path $sb.Remote 'setup/windows/setup.ps1') "param(`$Role, [switch]`$Infrastructure, [switch]`$NoInfrastructure) `$answer = if (`$Infrastructure) { ' yes' } elseif (`$NoInfrastructure) { ' no' }; Add-Content '$(Join-Path $sb.Bin 'setup.log')' `"setup `$Role`$answer`""
+        Set-Content (Join-Path $sb.Remote 'setup/windows/setup.ps1') "Add-Content '$(Join-Path $sb.Bin 'setup.log')' (@('setup') + `$args -join ' ')"
         & $script:RealGit -C $sb.Remote init -q
         & $script:RealGit -C $sb.Remote add -A
         & $script:RealGit -C $sb.Remote -c user.name=t -c user.email=t@t commit -q -m init
@@ -106,11 +106,20 @@ Describe 'install.ps1' {
         $r.Output | Should -Match 'is not a git clone'
         Read-InLog $sb 'setup.log' | Should -BeNullOrEmpty
     }
-    It 'hands the infrastructure answer to setup, for a devbox only' {
+    It 'hands its options to setup, and tells an install from a preview and a no' {
         $sb = New-InstallSandbox
-        $r = Invoke-Install $sb @('devbox', '-NoInfrastructure')
+        $r = Invoke-Install $sb @('devbox', '-NoInfrastructure', '-Yes')
         $r.ExitCode | Should -Be 0 -Because $r.Output
-        Read-InLog $sb 'setup.log' | Should -Be @('setup devbox no')
+        Read-InLog $sb 'setup.log' | Should -Be @('setup devbox -NoInfrastructure -Yes')
+        $r.Output | Should -Match 'Nowhere installed'
+        $r = Invoke-Install $sb @('server', '-Preview')
+        $r.ExitCode | Should -Be 0; $r.Output | Should -Not -Match 'Nowhere installed'
+        Set-Content (Join-Path $sb.Remote 'setup/windows/setup.ps1') 'exit 3'
+        & $script:RealGit -C $sb.Remote -c user.name=t -c user.email=t@t commit -qam no
+        $r = Invoke-Install $sb server
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $r.Output | Should -Match 'not set up'
+        # only a devbox has the infrastructure choice
         $sb = New-InstallSandbox
         (Invoke-Install $sb @('server', '-Infrastructure')).ExitCode | Should -Not -Be 0
         Test-Path (Join-Path $sb.Home '.nowhere') | Should -BeFalse

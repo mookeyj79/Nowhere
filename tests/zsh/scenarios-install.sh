@@ -12,13 +12,13 @@ new_install_sandbox() {
     real_git=$(command -v git)
     for f in /usr/bin/* /bin/*; do
         n=${f##*/}
-        case "$n" in git | zsh | apt-get | sudo | getent | chsh) continue ;; esac
+        case "$n" in git | jq | zsh | apt-get | sudo | getent | chsh) continue ;; esac
         [ -e "$IN_ROOT/host/$n" ] || ln -s "$f" "$IN_ROOT/host/$n"
     done
     cat > "$IN_BIN/apt-get" << EOF
 #!/bin/sh
 echo "apt-get \$*" >> "$IN_BIN/apt.log"
-case " \$* " in *" git "*) ln -sf "$real_git" "$IN_BIN/git" ;; esac
+case " \$* " in *" git "*) ln -sf "$real_git" "$IN_BIN/git"; ln -sf "$(command -v jq)" "$IN_BIN/jq" ;; esac
 exit 0
 EOF
     printf '#!/bin/sh\nexec "$@"\n' > "$IN_BIN/sudo"
@@ -44,7 +44,7 @@ in_log() { cat "$IN_BIN/$1" 2> /dev/null || true; }
 scenario_install_fresh() {
     new_install_sandbox; run_install devbox
     assert_eq "$IN_CODE" 0 "$IN_OUT"
-    assert_line "$(in_log apt.log)" "apt-get install -y git ca-certificates"
+    assert_line "$(in_log apt.log)" "apt-get install -y git ca-certificates jq"
     assert_file "$IN_HOME/.nowhere/.git"
     assert_eq "$(in_log setup.log)" "setup devbox" "setup ran once for the role"
     assert_empty "$(in_log chsh.log)" "install changed the login shell (setup's job)"
@@ -73,11 +73,20 @@ scenario_install_reject() {
     assert_match "$IN_OUT" 'is not a git clone'
     assert_empty "$(in_log setup.log)" "setup ran"
 }
-scenario_install_infrastructure() {
-    new_install_sandbox; run_install devbox --no-infrastructure
+scenario_install_options() {
+    new_install_sandbox; run_install devbox --no-infrastructure --yes
     assert_eq "$IN_CODE" 0 "$IN_OUT"
-    assert_eq "$(in_log setup.log)" "setup devbox --no-infrastructure"
-    # only a devbox has the choice
+    assert_eq "$(in_log setup.log)" "setup devbox --no-infrastructure --yes"
+    assert_match "$IN_OUT" 'Nowhere installed'
+    # a preview installs nothing, so it does not say it did
+    run_install server --preview
+    assert_eq "$IN_CODE" 0 "$IN_OUT"; assert_no_match "$IN_OUT" 'Nowhere installed'
+    # a no is not a failure
+    printf 'exit 3\n' > "$IN_REMOTE/setup/linux/setup.sh"
+    git -C "$IN_REMOTE" -c user.name=t -c user.email=t@t commit -qam no
+    run_install server
+    assert_eq "$IN_CODE" 0 "$IN_OUT"; assert_match "$IN_OUT" 'not set up. Delete that folder'
+    # only a devbox has the infrastructure choice
     new_install_sandbox; run_install server --infrastructure
     assert_eq "$IN_CODE" 2 "$IN_OUT"
     assert_no_file "$IN_HOME/.nowhere"
