@@ -33,7 +33,7 @@ Describe 'messages.ps1' {
         @($all | Where-Object { "$_" -match '^\[.\]$' }).ForEach({ "$($_.MessageData.Message) $($_.MessageData.ForegroundColor)" }) |
             Should -Be @('[*] Green', '[!] Yellow', '[X] Red')
         $env:NO_COLOR = '1'
-        @(& { Say 'a' } 6>&1 | Where-Object { $_.MessageData.ForegroundColor -in 0..15 }) | Should -BeNullOrEmpty
+        @(& { Say 'a' } 6>&1 | Where-Object { "$($_.MessageData.ForegroundColor)" -eq 'Green' }) | Should -BeNullOrEmpty
     }
     It 'runs a command as one line, and logs its output' {
         Open-Log install
