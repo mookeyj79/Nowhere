@@ -1,5 +1,5 @@
 # =============================================================================
-#  install.ps1 <devbox|user|server> [-Infrastructure|-NoInfrastructure]
+#  install.ps1 <devbox|user|server> [options]
 #
 #  The one-line install for a fresh Windows machine. Runs in Windows PowerShell
 #  5.1 (what a fresh machine has) or PowerShell 7:
@@ -12,8 +12,10 @@
 #    3. setup/windows/setup.ps1 <role> from that clone, run in PowerShell 7. It
 #       lists everything it does
 #
-#  On a devbox, setup asks whether to add the infrastructure tools
-#  (Kubernetes, Docker, OpenTofu...); the switches answer ahead.
+#  Setup shows what it will do and asks before it changes anything else. Its
+#  options work here too: -Preview stops after showing it, -Yes skips the question,
+#  and on a devbox -Infrastructure or -NoInfrastructure says whether to add the
+#  infrastructure tools (Kubernetes, Docker, OpenTofu...).
 #
 #  Safe to re-run. Needs winget (Windows 10/11, Server 2025); on older servers,
 #  install PowerShell 7 and Git by hand, clone, and run setup.ps1.
@@ -23,7 +25,9 @@ param(
     [Parameter(Position = 0)]
     [string]$Role,
     [switch]$Infrastructure,
-    [switch]$NoInfrastructure
+    [switch]$NoInfrastructure,
+    [switch]$Preview,
+    [switch]$Yes
 )
 
 $ErrorActionPreference = 'Stop'
@@ -79,8 +83,10 @@ else {
 }
 
 # --- 3. Setup ----------------------------------------------------------------------
-$answer = @(if ($Infrastructure) { '-Infrastructure' } elseif ($NoInfrastructure) { '-NoInfrastructure' })
-& pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'setup/windows/setup.ps1') $Role @answer
-if ($LASTEXITCODE -ne 0) { throw 'setup failed; fix the error above and re-run' }
-
-Step "Nowhere installed ($Role) in $dir; open a new PowerShell 7 terminal"
+$options = foreach ($name in 'Infrastructure', 'NoInfrastructure', 'Preview', 'Yes') { if ($PSBoundParameters[$name]) { "-$name" } }
+& pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'setup/windows/setup.ps1') $Role @options
+switch ($LASTEXITCODE) {
+    0 { if (-not $Preview) { Step "Nowhere installed ($Role) in $dir; open a new PowerShell 7 terminal" } }
+    3 { Step "Nowhere was downloaded to $dir but not set up. Delete that folder to remove it" }
+    default { throw 'setup failed; fix the error above and re-run' }
+}

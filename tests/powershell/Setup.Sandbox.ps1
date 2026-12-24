@@ -124,9 +124,10 @@ function Get-SandboxPath {
 }
 
 # Invoke-Setup <sandbox> [-Role] [-Options]  a devbox answers yes to the
-# infrastructure tools unless -Options says otherwise; '' gives no answer.
+# infrastructure tools unless -Options says otherwise; '' gives no answer. It goes
+# ahead without asking (-Yes), unless -Ask. -Script runs another script instead.
 function Invoke-Setup {
-    param($Sandbox, [string]$Role = 'devbox', [string]$Options = $(if ($Role -eq 'devbox') { '-Infrastructure' }))
+    param($Sandbox, [string]$Role = 'devbox', [string]$Options = $(if ($Role -eq 'devbox') { '-Infrastructure' }), [switch]$Ask, [string]$Script)
     $pwsh = (Get-Process -Id $PID).Path
     $path = Get-SandboxPath $Sandbox
     $modDir = Join-Path $Sandbox.Root 'modules'
@@ -145,8 +146,8 @@ function Invoke-RestMethod {
     '$null'
 }
 '@
-    $script = Join-Path $Sandbox.Clone 'setup/windows/setup.ps1'
-    $cmd = "$fakes`n& '$script' '$Role' $Options"
+    $path1 = Join-Path $Sandbox.Clone "setup/windows/$(if ($Script) { $Script } else { 'setup.ps1' })"
+    $cmd = "$fakes`n& '$path1' $(if (-not $Script) { "'$Role' $Options" }) $(if (-not $Ask) { '-Yes' }); if (-not `$?) { exit 1 }; exit `$LASTEXITCODE"
     # XDG_CONFIG_HOME and LOCALAPPDATA too: the tool settings step writes under them.
     $vars = @{ PATH = $path; HOME = $Sandbox.Home; USERPROFILE = $Sandbox.Home; FAKE_BIN = $Sandbox.Bin
                XDG_CONFIG_HOME = (Join-Path $Sandbox.Home '.config'); LOCALAPPDATA = (Join-Path $Sandbox.Home 'AppData/Local')

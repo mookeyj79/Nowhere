@@ -5,6 +5,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 ## Every role (do these first)
 
 - [ ] Install with the one-liner (`install.sh` or `install.ps1`, see the README) on one fresh machine per OS; elsewhere, clone the repo and run the role's setup (`setup.ps1` or `setup.sh`, `devbox`, `user` or `server`). It finishes without errors.
+- [ ] Before that, `--preview` (`-Preview`) names the tools and files and changes nothing. Setup shows the same and asks; a no changes nothing.
 - [ ] Run setup a second time. It reports nothing to do and changes nothing.
 - [ ] Open a new shell. No errors, no warnings, at most the one "run setup" hint (and none if everything is installed).
 - [ ] Prompt is the segmented Starship prompt, with icons rendering (font set in the terminal). Switching the terminal between a dark and a light color scheme recolors the prompt and the command line.
@@ -16,6 +17,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `reload` re-sources the profile without errors.
 - [ ] `uv --version` works.
 - [ ] On Linux, setup left the timezone alone, and in a new login `locale` shows a UTF-8 `LANG` (the one from before, if it was).
+- [ ] On a machine you can spare, `uninstall.sh` or `uninstall.ps1` puts the old startup file, settings and login shell back, and names what stays.
 - [ ] A local override value takes effect (for example `NowhereEditor='vim'` then `reload`).
 
 ## Windows DevBox

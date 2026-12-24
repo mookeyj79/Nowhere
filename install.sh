@@ -1,29 +1,42 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  install.sh <devbox|user|server> [--infrastructure|--no-infrastructure]
+#  install.sh <devbox|user|server> [options]
 #
 #  The one-line install for a fresh Debian, Ubuntu or Linux Mint machine:
 #
 #    curl -fsSL https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.sh | bash -s -- devbox
 #
-#    1. git (and ca-certificates) via apt, only when git is missing
+#    1. git (and ca-certificates) and jq via apt, only when missing: git
+#       downloads Nowhere, and jq reads the list of what it would install
 #    2. the clone at NOWHERE_DIR (default ~/.nowhere): cloned when absent,
 #       fast-forwarded when it is already a clone
 #    3. setup/linux/setup.sh <role> from that clone, which lists everything it does
 #
-#  On a devbox, setup asks whether to add the infrastructure tools
-#  (Kubernetes, Docker, OpenTofu, Ansible...); the options answer ahead.
+#  Setup shows what it will do and asks before it changes anything else. Its
+#  options work here too: --preview stops after showing it, --yes skips the
+#  question, and on a devbox --infrastructure or --no-infrastructure says whether
+#  to add the infrastructure tools (Kubernetes, Docker, OpenTofu, Ansible...).
 #
 #  Safe to re-run. NOWHERE_REPO points it at another remote (the tests use a
 #  local one).
 # =============================================================================
 set -euo pipefail
 
-usage() { echo "usage: install.sh <devbox|user|server> [--infrastructure|--no-infrastructure (devbox only)]" >&2; exit 2; }
-case "$*" in
-    devbox | user | server | "devbox --infrastructure" | "devbox --no-infrastructure") ROLE=$1 ;;
-    *) usage ;;
-esac
+usage() {
+    echo "usage: install.sh <devbox|user|server> [--preview] [--yes]" >&2
+    echo "       install.sh devbox [--infrastructure|--no-infrastructure] [--preview] [--yes]" >&2
+    exit 2
+}
+ROLE=${1:-}
+case "$ROLE" in devbox | user | server) ;; *) usage ;; esac
+preview=false
+for option in "${@:2}"; do
+    case "$ROLE $option" in
+        "devbox --infrastructure" | "devbox --no-infrastructure" | *" --yes") ;;
+        *" --preview") preview=true ;;
+        *) usage ;;
+    esac
+done
 
 REPO=${NOWHERE_REPO:-https://github.com/mookeyj79/Nowhere.git}
 DIR=${NOWHERE_DIR:-$HOME/.nowhere}
@@ -35,11 +48,14 @@ command -v apt-get > /dev/null 2>&1 || die "apt-get not found: Nowhere supports 
 SUDO=""
 [ "$(id -u)" -eq 0 ] || SUDO=sudo
 
-# --- 1. git -------------------------------------------------------------------------
-if ! command -v git > /dev/null 2>&1; then
-    step "installing git"
+# --- 1. git and jq ------------------------------------------------------------------
+missing=()
+command -v git > /dev/null 2>&1 || missing+=(git ca-certificates)
+command -v jq > /dev/null 2>&1 || missing+=(jq)
+if [ "${#missing[@]}" -gt 0 ]; then
+    step "installing ${missing[*]}"
     $SUDO apt-get update
-    $SUDO apt-get install -y git ca-certificates || die "apt-get failed to install git"
+    $SUDO apt-get install -y "${missing[@]}" || die "apt-get failed to install ${missing[*]}"
 fi
 
 # --- 2. clone -----------------------------------------------------------------------
@@ -54,6 +70,10 @@ else
 fi
 
 # --- 3. setup -----------------------------------------------------------------------
-bash "$DIR/setup/linux/setup.sh" "$@" || die "setup failed; fix the error above and re-run"
-
-step "Nowhere installed ($ROLE) in $DIR; open a new terminal"
+result=0
+bash "$DIR/setup/linux/setup.sh" "$@" || result=$?
+case $result in
+    0) $preview || step "Nowhere installed ($ROLE) in $DIR; open a new terminal" ;;
+    3) step "Nowhere was downloaded to $DIR but not set up. Delete that folder to remove it" ;;
+    *) die "setup failed; fix the error above and re-run" ;;
+esac

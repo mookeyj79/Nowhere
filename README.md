@@ -128,6 +128,8 @@ curl -fsSL https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.sh |
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.ps1))) devbox   # or: user, server
 ```
 
+Setup shows what it will do and asks before it changes anything else. Add `--preview` to stop there, or `--yes` to skip the question (`-Preview` and `-Yes` on Windows). To take Nowhere off again, run `setup/linux/uninstall.sh` or `setup\windows\uninstall.ps1` from the clone.
+
 On a DevBox it asks whether to add the infrastructure tools. To answer ahead, end the Linux line with `devbox --infrastructure` or `devbox --no-infrastructure`, and the Windows line with `devbox -Infrastructure` or `devbox -NoInfrastructure`. With no terminal to ask on, the answer is no.
 
 To do it by hand, clone the repo anywhere, or copy the folder over from another machine (setup installs git itself), then run the setup for the machine's role. It is idempotent: re-running changes nothing that is already done. On Windows, run it (or the one-liner) from an elevated PowerShell: winget then installs every tool machine-wide (`--scope machine`), where the elevated `update-system` can upgrade it. When a machine-wide install fails (the shell isn't elevated, or the package has only a per-user installer), it warns and installs that tool for the current user instead ([ADR 0017](docs/adr/0017-winget-installs-machine-wide.md)).

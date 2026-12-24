@@ -383,11 +383,12 @@ bs_run() {
         NOWHERE_APT_DIR="$BS_APT_DIR" NOWHERE_OS_RELEASE="$BS_OS_RELEASE" NOWHERE_DOWNLOAD_MIRROR="$BS_MIRROR" \
         bash "$BS_CLONE/$script" "$@" 2>&1) || BS_CODE=$?
 }
-# run_setup <role> [option]  a devbox answers yes to the infrastructure tools
-# unless an option is given, so no test waits for an answer on your terminal.
+# run_setup <role> [option]  goes ahead without asking (--yes), and a devbox takes
+# the infrastructure tools unless an option is given: no test waits for an answer
+# on your terminal.
 run_setup() {
     [ "$*" != devbox ] || set -- devbox --infrastructure
-    bs_run setup/linux/setup.sh "$@"
+    bs_run setup/linux/setup.sh "$@" --yes
 }
 
 bs_log() { cat "$BS_BIN/$1" 2> /dev/null || true; }

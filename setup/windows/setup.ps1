@@ -8,6 +8,12 @@
 #   setup.ps1 user       an everyday desktop or laptop
 #   setup.ps1 server     a server; also gets a login banner
 #
+# It shows what it will do and asks before it changes anything:
+#   -Preview             show it, and stop there
+#   -Yes                 go ahead without asking
+#
+# uninstall.ps1, beside this file, takes Nowhere off again.
+#
 # The whole install is the list at the bottom. Each line is one file in steps\, and
 # tools.json says which tools the steps install.
 [CmdletBinding()]
@@ -16,11 +22,15 @@ param(
     [ValidateSet('devbox', 'user', 'server')]
     [string]$Role,
     [switch]$Infrastructure,
-    [switch]$NoInfrastructure
+    [switch]$NoInfrastructure,
+    [switch]$Preview,
+    [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
 if (($Infrastructure -or $NoInfrastructure) -and $Role -ne 'devbox') { throw '-Infrastructure and -NoInfrastructure are for a devbox' }
 if ($Infrastructure -and $NoInfrastructure) { throw 'pick one of -Infrastructure and -NoInfrastructure' }
+
+. (Join-Path $PSScriptRoot 'helpers/ask.ps1')
 
 # --- The infrastructure question (devbox) --------------------------------------------
 # The answer an earlier run saved in your profile. A devbox from before the
@@ -35,12 +45,11 @@ function Get-SavedAnswer {
 # With nobody to ask, the answer is no: the tools can be added any time.
 function Read-Answer {
     Write-Host 'Infrastructure tools: kubectl, helm, k9s, Docker CLI, OpenTofu, sops and age.'
-    try { $reply = Read-Host 'Install them on this devbox? [y/N]' }
+    try { if (Confirm-Yes 'Install them on this devbox?') { '1' } else { '0' } }
     catch {
         Write-Host '==> nobody to ask: leaving out the infrastructure tools (add them with -Infrastructure)'
-        $reply = ''
+        '0'
     }
-    if ($reply -match '^\s*y') { '1' } else { '0' }
 }
 $answer = $null
 if ($Role -eq 'devbox') {
@@ -48,9 +57,15 @@ if ($Role -eq 'devbox') {
     if (-not $answer) { $answer = Read-Answer }
 }
 
-# --- Running the steps ------------------------------------------------------------------
 $env:NOWHERE_ROLE = $Role
 $env:NOWHERE_INFRASTRUCTURE = $answer
+
+# --- What it will do, and whether to go ahead ----------------------------------------------
+& (Join-Path $PSScriptRoot 'helpers/summary.ps1')
+if ($Preview) { Write-Host 'This was a preview: nothing was changed.'; exit 0 }
+if (-not $Yes -and -not (Confirm-Yes 'Go ahead?')) { Write-Host 'Nothing was changed.'; exit 3 }
+
+# --- Running the steps ------------------------------------------------------------------
 
 function Run([string]$Step) {
     $global:LASTEXITCODE = 0

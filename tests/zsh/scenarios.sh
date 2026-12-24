@@ -162,22 +162,24 @@ scenario_boot_copied() {
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_match "$BS_OUT" 'setup complete'
 }
-# answer_setup <reply>  setup a devbox on a terminal of its own, typing
-# <reply> at the question. Stdin is closed, as the question must not read it (in
-# the one-line install it is the script). An empty <reply> gives no terminal.
-answer_setup() {
-    printf 'exec python3 -I "$1" "$2" bash "$3" devbox < /dev/null\n' > "$BS_CLONE/on-tty.sh"
+# on_terminal <replies> <script in the clone> [args...]  run it on a terminal of its
+# own, typing the replies (space-separated) at its questions in turn. Stdin is
+# closed, as a question must not read it (in the one-line install it is the
+# script). No replies means no terminal. Sets BS_OUT and BS_CODE.
+on_terminal() {
+    local replies=$1 script=$2; shift 2
+    printf 'exec python3 -I "$@" < /dev/null\n' > "$BS_CLONE/on-tty.sh"
     cat > "$BS_CLONE/on-tty.py" << 'PY'
 import os, pty, subprocess, sys
-reply, command = sys.argv[1], sys.argv[2:]
-if not reply:
+replies, command = sys.argv[1].split(), sys.argv[2:]
+if not replies:
     sys.exit(subprocess.run(command, start_new_session=True).returncode)
 pid, fd = pty.fork()
 if pid == 0:
     null = os.open("/dev/null", os.O_RDONLY)
     os.dup2(null, 0)
     os.execvp(command[0], command)
-seen, sent = b"", False
+seen, sent = b"", 0
 while True:
     try:
         data = os.read(fd, 4096)
@@ -186,22 +188,28 @@ while True:
     if not data:
         break
     seen += data
-    if not sent and b"[y/N]" in seen:
-        os.write(fd, reply.encode() + b"\n")
-        sent = True
+    while sent < len(replies) and seen.count(b"[y/N]") > sent:
+        os.write(fd, replies[sent].encode() + b"\n")
+        sent += 1
 sys.stdout.write(seen.decode(errors="replace").replace("\r\n", "\n"))
 sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
 PY
-    bs_run on-tty.sh "$BS_CLONE/on-tty.py" "$1" "$BS_CLONE/setup/linux/setup.sh"
+    bs_run on-tty.sh "$BS_CLONE/on-tty.py" "$replies" bash "$BS_CLONE/$script" "$@"
+}
+# answer_setup <replies>  setup on a devbox, answering its questions; with no
+# terminal it goes ahead (--yes)
+answer_setup() {
+    if [ -n "$1" ]; then on_terminal "$1" setup/linux/setup.sh devbox
+    else on_terminal '' setup/linux/setup.sh devbox --yes; fi
     assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
 }
 scenario_boot_infrastructure_ask() {
     local z=.zshrc
-    new_setup_sandbox; answer_setup y
+    new_setup_sandbox; answer_setup 'y y'
     assert_match "$BS_OUT" 'Install them on this devbox'
     assert_line "$(cat "$BS_HOME/$z")" "export NOWHERE_INFRASTRUCTURE='1'"
     assert_file "$BS_HOME/.local/bin/helm"
-    new_setup_sandbox; answer_setup n
+    new_setup_sandbox; answer_setup 'n y'
     assert_line "$(cat "$BS_HOME/$z")" "export NOWHERE_INFRASTRUCTURE='0'"
     assert_no_file "$BS_HOME/.local/bin/helm"
     assert_no_line "$(bs_log installed.txt)" kubectl
@@ -230,6 +238,83 @@ scenario_boot_infrastructure_saved() {
     assert_no_match "$(cat "$z")" INFRASTRUCTURE
     run_setup server --infrastructure
     assert_eq "$BS_CODE" 2 'accepted on a server'
+}
+# home_and_etc: every file setup could change, with its contents
+home_and_etc() { (cd "$BS_ROOT" && find home etc etc-apt update-motd.d etc-server-motd -type f -exec sha256sum {} + 2> /dev/null | sort); cat "$BS_BIN/apt.log" "$BS_BIN/chsh.log" 2> /dev/null; }
+scenario_boot_preview() {
+    new_setup_sandbox
+    echo mine > "$BS_HOME/.zshrc"
+    local before; before=$(home_and_etc)
+    bs_run setup/linux/setup.sh devbox --infrastructure --preview; assert_eq "$BS_CODE" 0 "$BS_OUT"
+    assert_eq "$(home_and_etc)" "$before" 'the preview changed something'
+    assert_empty "$(bs_fetched)" 'the preview downloaded something'
+    # every tool on the list is named, and what happens to the files
+    local flat tool; flat=$(tr -s ' \n' ' ' <<< "$BS_OUT")
+    for tool in ripgrep 'gh (cli.github.com)' 'kubectl (pkgs.k8s.io)' starship helm uv prek ansible-core zsh-autosuggestions PSScriptAnalyzer 'FiraCode Nerd Font'; do
+        grep -qF -- "$tool" <<< "$flat" || fail "the summary does not name $tool: $BS_OUT"
+    done
+    assert_match "$BS_OUT" 'yours is kept beside it'
+    assert_match "$BS_OUT" 'zsh your login shell'
+    assert_line "$BS_OUT" 'This was a preview: nothing was changed.'
+    # a server's summary has no dev tools, and has the banner
+    bs_run setup/linux/setup.sh server --preview; assert_eq "$BS_CODE" 0 "$BS_OUT"
+    assert_no_match "$BS_OUT" 'helm|github|PowerShell'
+    assert_match "$BS_OUT" 'login banner'
+    # with everything in place there is nothing left to install
+    run_setup server; bs_run setup/linux/setup.sh server --preview
+    assert_no_match "$BS_OUT" 'packages:|Downloaded|repositories|plugins:'
+}
+scenario_boot_ask_first() {
+    new_setup_sandbox
+    local before; before=$(home_and_etc)
+    on_terminal n setup/linux/setup.sh server
+    assert_eq "$BS_CODE" 3 "a no: $BS_OUT"
+    assert_match "$BS_OUT" 'Go ahead\?.*'
+    assert_match "$BS_OUT" 'Nothing was changed'
+    # nobody to ask, and not told to go ahead
+    on_terminal '' setup/linux/setup.sh server
+    assert_eq "$BS_CODE" 1 "$BS_OUT"
+    assert_match "$BS_OUT" 'add --yes'
+    assert_eq "$(home_and_etc)" "$before" 'something changed without a yes'
+}
+scenario_uninstall() {
+    new_setup_sandbox
+    printf 'my zshrc\n' > "$BS_HOME/.zshrc"
+    printf 'set nowrap\n' > "$BS_HOME/.nanorc"
+    printf '#!/bin/sh\n' > "$BS_BIN/nvim"; printf '#!/bin/sh\n' > "$BS_BIN/screen"; chmod +x "$BS_BIN/nvim" "$BS_BIN/screen"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
+    sleep 1; sed -i '/INFRA/d' "$BS_HOME/.zshrc"      # a second, newer backup, of Nowhere's own file
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
+    echo 'vim.o.wrap = false' >> "$BS_HOME/.config/nvim/init.lua"
+    echo 'export TOKEN=1' >> "$BS_HOME/.config/nowhere/local.zsh"
+    on_terminal n setup/linux/uninstall.sh
+    assert_eq "$BS_CODE" 3 "$BS_OUT"; assert_match "$(cat "$BS_HOME/.zshrc")" NOWHERE_ROLE
+    bs_run setup/linux/uninstall.sh --yes; assert_eq "$BS_CODE" 0 "uninstall failed: $BS_OUT"
+    assert_eq "$(cat "$BS_HOME/.zshrc")" 'my zshrc'
+    assert_eq "$(cat "$BS_HOME/.nanorc")" 'set nowrap'
+    assert_eq "$(cat "$BS_HOME/.config/nvim/init.lua")" 'vim.o.wrap = false'
+    assert_no_file "$BS_HOME/.screenrc"
+    assert_eq "$(bs_log loginshell)" /bin/bash
+    assert_no_file "$BS_HOME/.local/share/nowhere/plugins"
+    assert_empty "$(find "$BS_APT_DIR" -name 'nowhere-*')" 'apt files left'
+    assert_no_file "$BS_HOME/.config/nowhere/local.zsh"
+    assert_match "$(cat "$BS_HOME/.config/nowhere/local.zsh.old")" TOKEN
+    # the programs stay, and are named
+    assert_file "$BS_HOME/.local/bin/starship"
+    assert_match "$BS_OUT" 'In ~/.local/bin: .*starship'
+    # again: nothing left to do, and no error
+    bs_run setup/linux/uninstall.sh --yes; assert_eq "$BS_CODE" 0 "second run failed: $BS_OUT"
+    assert_eq "$(cat "$BS_HOME/.zshrc")" 'my zshrc'
+}
+scenario_uninstall_server() {
+    new_setup_sandbox
+    run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
+    echo 'alias mine=ls' >> "$BS_HOME/.zshrc"
+    bs_run setup/linux/uninstall.sh --yes; assert_eq "$BS_CODE" 0 "uninstall failed: $BS_OUT"
+    assert_no_file "$BS_HOME/.zshrc"
+    assert_match "$(cat "$BS_HOME/.zshrc.nowhere-old")" 'alias mine=ls'
+    assert_no_file "$BS_MOTD_DIR/50-server-motd"
+    assert_file "$BS_MOTD_CONF/config.toml"
 }
 scenario_boot_idempotent() {
     new_setup_sandbox
