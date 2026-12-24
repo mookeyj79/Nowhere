@@ -2,7 +2,7 @@
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'Bootstrap.Sandbox.ps1')
-    $script:Manifest = Get-Content (Join-Path $script:RepoRoot 'shared/tools.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+    $script:Manifest = Get-Content (Join-Path $script:RepoRoot 'tools.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
 }
 AfterAll { Remove-BootstrapSandboxes }
 
@@ -97,7 +97,7 @@ Describe 'uv' {
         Read-Log $sb 'irm.log' | Should -BeNullOrEmpty
     }
     It 'installs the pinned Python as the default python, on every role' {
-        $want = (Get-Content (Join-Path $script:RepoRoot 'shared/tools.json') -Raw | ConvertFrom-Json).python
+        $want = (Get-Content (Join-Path $script:RepoRoot 'tools.json') -Raw | ConvertFrom-Json).python
         $want | Should -Match '^\d+\.\d+$'
         foreach ($role in 'devbox', 'user', 'server') {
             $sb = New-BootstrapSandbox -WithUv
@@ -244,7 +244,7 @@ Describe 'tool settings' {
     It 'wires every tool on a fresh home' {
         $sb = New-BootstrapSandbox
         (Invoke-Configs $sb).ExitCode | Should -Be 0
-        $cfg = (Join-Path $sb.Clone 'shared/config') -replace '\\', '/'
+        $cfg = (Join-Path $sb.Clone 'config') -replace '\\', '/'
         Join-Path $sb.Home '.gitconfig' | Should -Not -Exist
         $nano = @((Read-Lf (Join-Path $sb.Home '.nanorc')) -split "`n")
         $nano[0] | Should -Be '# >>> nowhere config >>>'
@@ -270,6 +270,15 @@ Describe 'tool settings' {
         Set-Content (Join-Path $sb.Home '.config/btop/btop.conf') 'update_ms = 2000'
         (Invoke-Configs $sb).ExitCode | Should -Be 0
         Read-Lf (Join-Path $sb.Home '.config/btop/btop.conf') | Should -Be 'update_ms = 500'
+    }
+    It 'follows its settings to config/, where they moved' {
+        $sb = New-BootstrapSandbox
+        $clone = $sb.Clone -replace '\\', '/'
+        $init = Join-Path $sb.Home '.config/nvim/init.lua'
+        New-Item -ItemType Directory -Path (Split-Path $init) -Force | Out-Null
+        [IO.File]::WriteAllText($init, "-- mine`ndofile('$clone/shared/config/nvim.lua')`n")
+        (Invoke-Configs $sb).ExitCode | Should -Be 0
+        Read-Lf $init | Should -Be "-- mine`ndofile('$clone/config/nvim.lua')"
     }
     It 'a second run changes nothing' {
         $sb = New-BootstrapSandbox

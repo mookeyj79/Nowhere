@@ -30,6 +30,6 @@ nowhere_run_script() {
     bash $script "$@"
 }
 
-#  update-system runs the script in core/bin (PowerShell's Update-System). There is no
+#  update-system runs the script in update/ (PowerShell's Update-System). There is no
 #  shorter name on either shell (ADR 0025).
-update-system() { nowhere_run_script update-system $NowhereProfileDir/core/bin/update-system "$@" }
+update-system() { nowhere_run_script update-system $NowhereRepoDir/update/update-system "$@" }

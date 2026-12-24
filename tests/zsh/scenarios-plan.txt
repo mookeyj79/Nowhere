@@ -1,4 +1,4 @@
-# zsh-only scenarios for bootstrap/lib/plan.sh (same format as ../scenarios.txt).
+# zsh-only scenarios for setup/linux/helpers/tool-list.sh (same format as ../scenarios.txt).
 plan-layers|zsh|Plan.Tests: Get-NowherePlan / layers|core everywhere, dev on a devbox only
 plan-release|zsh|n/a (release blocks are Linux only)|release lines resolve version, arch map, archive (tar.gz, zip or none), member, versionArgs and caps, '-' when unpinned
 plan-uvtools|zsh|Plan.Tests: Get-NowherePlan / uv tool specs|uv tools filtered by role and platform, spec from version or source

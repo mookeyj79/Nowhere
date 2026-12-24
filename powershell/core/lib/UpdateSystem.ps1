@@ -148,7 +148,7 @@ function Invoke-NowhereToolsUpdate {
         uv python upgrade | Out-Host
         if ($LASTEXITCODE -ne 0) { Write-Warning 'uv python upgrade failed'; $ok = $false }
     } else {
-        Write-Host 'uv not found, skipping uv self update (run bootstrap)'
+        Write-Host 'uv not found, skipping uv self update (run setup)'
     }
     if (-not (Invoke-NowhereSyncPins -Role $Role -RepoRoot $RepoRoot)) { $ok = $false }
     $ok

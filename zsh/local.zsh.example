@@ -1,6 +1,6 @@
 # =============================================================================
 #  local.zsh.example
-#  Copy to ~/.config/nowhere/local.zsh (bootstrap does this, never overwriting).
+#  Copy to ~/.config/nowhere/local.zsh (setup does this, never overwriting).
 #  Sourced before any conf.d file. Every key is optional: the tracked profile
 #  reads each one with a default. May hold tokens; keep it owner-only (600).
 # =============================================================================
@@ -12,7 +12,7 @@
 # NowhereEditor='code --wait'
 
 # Desktop or not, for VS Code, GParted and the font (default: detected; WSL never has
-# one). Exported, so update-system installs by the same answer as bootstrap (ADR 0021).
+# one). Exported, so update-system installs by the same answer as setup (ADR 0021).
 # export NOWHERE_GUI=0
 
 # Extra or overriding `goto` bookmarks (name=path)

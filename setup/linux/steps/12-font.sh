@@ -1,40 +1,21 @@
 #!/usr/bin/env bash
-# =============================================================================
-#  font.sh <role> <repo-root>
-#
-#  Installs the pinned Nerd Font (the 'font' entry of shared/tools.json) for
-#  the current user and makes it the font of the terminals that are still on
-#  their default font. Run by bootstrap.sh; safe to re-run. Only on a devbox or
-#  user machine with a desktop (desktop.sh, the install plan's check: WSL has
-#  none, NOWHERE_GUI overrides it): a server is reached over SSH, where the font that counts is
-#  the one on the machine you connect from.
-#
-#    font     the release zip, checked against its sha256, unpacked (only the
-#             'files' glob) into ~/.local/share/fonts/nowhere-<name>/, with a
-#             .version marker; fc-cache refreshes the font list
-#    GNOME Terminal  the default profile, when it uses the system font
-#    Xfce Terminal   when no font is set
-#
-#  VS Code's fonts are among its settings (configs.sh). A terminal whose font
-#  was chosen by hand keeps it. Konsole and other
-#  terminals are left as they are; set the font there by hand.
-# =============================================================================
+# DevBox and User machines with a desktop: the font with the prompt's icons
+# (FiraCode Nerd Font, one version and checksum in tools.json), installed for
+# your user, and set in GNOME Terminal and Xfce Terminal while they are still on
+# their default font. A font you chose stays; other terminals are set by hand.
 set -euo pipefail
+# shellcheck source=setup/linux/helpers/common.sh
+. "$(dirname "$0")/../helpers/common.sh"
+# shellcheck source=setup/linux/helpers/download.sh
+. "$HELPERS/download.sh"
+# shellcheck source=setup/linux/helpers/desktop.sh
+. "$HELPERS/desktop.sh"
 
-ROLE=${1:?usage: font.sh <role> <repo-root>}
-REPO_ROOT=${2:?usage: font.sh <role> <repo-root>}
-
-step() { echo "==> $*"; }
-# shellcheck source=bootstrap/lib/fetch.sh
-. "$(dirname "${BASH_SOURCE[0]}")/fetch.sh"
-
-# shellcheck source=bootstrap/lib/desktop.sh
-. "$(dirname "${BASH_SOURCE[0]}")/desktop.sh"
-
+# A server is reached over SSH: the font that counts is on the machine in front of you
 [ "$ROLE" != server ] || exit 0
 nowhere_has_desktop || exit 0
 
-font=$(jq -c '.font' "$REPO_ROOT/shared/tools.json")
+font=$(jq -c '.font' "$REPO_ROOT/tools.json")
 name=$(jq -r '.name' <<< "$font")
 version=$(jq -r '.version' <<< "$font")
 url=$(jq -r '.url | gsub("\\{version\\}"; "'"$version"'")' <<< "$font")
@@ -45,13 +26,11 @@ size=$(jq -r '.size' <<< "$font")
 # --- The font ---------------------------------------------------------------------
 dir=${XDG_DATA_HOME:-$HOME/.local/share}/fonts/nowhere-${name// /-}
 if [ "$(cat "$dir/.version" 2> /dev/null || true)" != "$version" ]; then
-    tmp=$(mktemp -d)
-    trap 'rm -rf "$tmp"' EXIT
-    nowhere_fetch_verified "$url" "$sum" "$tmp/font.zip" || { echo "font: $name $version not installed" >&2; exit 1; }
-    mkdir -p "$tmp/x"
-    unzip -q -o "$tmp/font.zip" "$files" -d "$tmp/x" || { echo "font: no $files in $url" >&2; exit 1; }
+    nowhere_fetch_verified "$url" "$sum" "$TMP/font.zip" || die "$name $version not installed"
+    mkdir -p "$TMP/x"
+    unzip -q -o "$TMP/font.zip" "$files" -d "$TMP/x" || die "no $files in $url"
     rm -rf "$dir"; mkdir -p "$dir"
-    cp "$tmp"/x/* "$dir/"
+    cp "$TMP"/x/* "$dir/"
     echo "$version" > "$dir/.version"
     if command -v fc-cache > /dev/null 2>&1; then fc-cache -f "$dir" > /dev/null 2>&1 || true; fi
     step "installed $name $version ($dir)"
@@ -75,5 +54,3 @@ if command -v xfconf-query > /dev/null 2>&1 && command -v xfce4-terminal > /dev/
         xfconf-query -c xfce4-terminal -p /font-use-system -n -t bool -s false &&
         step "Xfce Terminal now uses $name"
 fi
-
-exit 0

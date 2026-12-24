@@ -3,9 +3,9 @@
 
 $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
-# shared/core-tools.txt: the tools whose absence gives the "run bootstrap" hint.
+# config/core-tools.txt: the tools whose absence gives the "run setup" hint.
 function Get-NowhereCoreToolList {
-    @(Get-Content (Join-Path $script:RepoRoot 'shared/core-tools.txt') | Where-Object { $_ -and $_ -notmatch '^\s*#' })
+    @(Get-Content (Join-Path $script:RepoRoot 'config/core-tools.txt') | Where-Object { $_ -and $_ -notmatch '^\s*#' })
 }
 
 # Invoke-NowhereSession [-Role] [-Probe] [-LocalOverride] [-Tools]

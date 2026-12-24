@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  fetch.sh: verified downloads (sourced, never run). Fetch.ps1 is its twin.
+#  download.sh: verified downloads (sourced, never run). Fetch.ps1 is its twin.
 #
 #  nowhere_fetch_verified <url> <sha256> <dest>
 #    Downloads <url> to <dest> and checks it against the pinned <sha256>.

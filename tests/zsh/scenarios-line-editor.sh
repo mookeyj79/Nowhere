@@ -76,7 +76,7 @@ scenario_le_plugins_missing() {
     session server "$LE_KEYS; echo done"
     assert_empty "$ERR"; assert_eq "$CODE" 0
     assert_line "$OUT" "done"
-    assert_eq "$(count_matching "$OUT" 'run bootstrap')" 1 'exactly one hint'
+    assert_eq "$(count_matching "$OUT" 'run setup')" 1 'exactly one hint'
     # fallbacks: prefix history search, plain forward-char, stock history search
     assert_line "$OUT" '"^[[A" up-line-or-beginning-search'
     assert_line "$OUT" '"^[[B" down-line-or-beginning-search'

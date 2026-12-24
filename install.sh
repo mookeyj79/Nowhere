@@ -9,10 +9,9 @@
 #    1. git (and ca-certificates) via apt, only when git is missing
 #    2. the clone at NOWHERE_DIR (default ~/.nowhere): cloned when absent,
 #       fast-forwarded when it is already a clone
-#    3. bootstrap/bootstrap.sh <role> from that clone: the apt packages, pins,
-#       stub, local override and zsh as the login shell
+#    3. setup/linux/setup.sh <role> from that clone, which lists everything it does
 #
-#  On a devbox, bootstrap asks whether to add the infrastructure tools
+#  On a devbox, setup asks whether to add the infrastructure tools
 #  (Kubernetes, Docker, OpenTofu, Ansible...); the options answer ahead.
 #
 #  Safe to re-run. NOWHERE_REPO points it at another remote (the tests use a
@@ -54,7 +53,7 @@ else
     git clone "$REPO" "$DIR" || die "git clone failed"
 fi
 
-# --- 3. bootstrap -------------------------------------------------------------------
-bash "$DIR/bootstrap/bootstrap.sh" "$@" || die "bootstrap failed; fix the error above and re-run"
+# --- 3. setup -----------------------------------------------------------------------
+bash "$DIR/setup/linux/setup.sh" "$@" || die "setup failed; fix the error above and re-run"
 
 step "Nowhere installed ($ROLE) in $DIR; open a new terminal"

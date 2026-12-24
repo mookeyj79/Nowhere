@@ -3,7 +3,7 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot 'Bootstrap.Sandbox.ps1')
     . (Join-Path $PSScriptRoot 'Sandbox.ps1')
-    $script:Manifest = Get-Content (Join-Path $script:RepoRoot 'shared/tools.json') -Raw | ConvertFrom-Json
+    $script:Manifest = Get-Content (Join-Path $script:RepoRoot 'tools.json') -Raw | ConvertFrom-Json
     $script:Motd = $script:Manifest.uvTools | Where-Object name -eq 'server-motd'
 }
 AfterAll { Remove-BootstrapSandboxes }
@@ -15,7 +15,7 @@ Describe 'server-motd manifest entry' {
         $script:Motd.roles | Should -Be @('server')
     }
     It 'ships a config.toml.example' {
-        Test-Path (Join-Path $script:RepoRoot 'shared/server-motd/config.toml.example') | Should -BeTrue
+        Test-Path (Join-Path $script:RepoRoot 'config/server-motd.toml.example') | Should -BeTrue
     }
 }
 
@@ -62,7 +62,7 @@ Describe 'bootstrap server: config.toml' {
         $sb = New-BootstrapSandbox -WithUv
         (Invoke-Bootstrap $sb -Role server).ExitCode | Should -Be 0
         $f = Join-Path $sb.MotdConfig 'config.toml'
-        Get-Content $f -Raw | Should -Be (Get-Content (Join-Path $sb.Clone 'shared/server-motd/config.toml.example') -Raw)
+        Get-Content $f -Raw | Should -Be (Get-Content (Join-Path $sb.Clone 'config/server-motd.toml.example') -Raw)
         if ($IsWindows) {
             $acl = Get-Acl $f
             $acl.AreAccessRulesProtected | Should -BeTrue

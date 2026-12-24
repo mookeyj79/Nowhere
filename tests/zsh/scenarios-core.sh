@@ -92,12 +92,12 @@ scenario_core_reload() {
 }
 scenario_core_update() {
     reset_session; SESSION_TOOLS=""
-    session server 'NowhereProfileDir=$HOME/nowhere-empty; update-system; echo "code=$?"'
+    session server 'NowhereRepoDir=$HOME/nowhere-empty; update-system; echo "code=$?"'
     assert_line "$OUT" code=1; assert_match "$ERR" 'update-system: .* not found'
     # with the script present (ticket #19 provides it) update-system runs it, even
     # without the execute bit (a clone with core.fileMode off can lose it)
     reset_session; SESSION_TOOLS=""; SESSION_REAL="mkdir bash"
-    session server 'NowhereProfileDir=$HOME/fake; mkdir -p $NowhereProfileDir/core/bin; f=$NowhereProfileDir/core/bin/update-system
+    session server 'NowhereRepoDir=$HOME/fake; mkdir -p $NowhereRepoDir/update; f=$NowhereRepoDir/update/update-system
         print "#!/bin/sh\necho updated \$*" > $f; update-system --now --full'
     assert_line "$OUT" 'updated --now --full'
 }
@@ -144,7 +144,7 @@ scenario_core_init_cache() {
     session server 'echo "cfg=$STARSHIP_CONFIG"; echo "cache=$NOWHERE_CACHE_DIR"
         print "zoxide: $(<$NOWHERE_CACHE_DIR/zoxide-init.zsh)"; print "starship: $(<$NOWHERE_CACHE_DIR/starship-init.zsh)"'
     assert_empty "$ERR"
-    assert_line "$OUT" "cfg=$REPO_ROOT/shared/starship.toml"
+    assert_line "$OUT" "cfg=$REPO_ROOT/config/starship.toml"
     assert_match "$OUT" 'cache=.*/xdg/nowhere'
     assert_line "$OUT" 'zoxide: zoxide init zsh --cmd cd'
     assert_line "$OUT" 'starship: starship init zsh'

@@ -20,6 +20,8 @@ typeset -g NowhereRole=server
 
 export NOWHERE_HOME=${NOWHERE_HOME:-$NowhereRepoDir}
 
+path=($NowhereRepoDir/update $path)    # update-system
+
 # --- Layers -------------------------------------------------------------------
 local _layers=(core)
 [[ $NowhereRole == devbox ]] && _layers+=(dev)
@@ -27,7 +29,6 @@ local _layers=(core)
 local _layer _file _entry
 local -a _entries=()
 for _layer in $_layers; do
-    [[ -d $NowhereProfileDir/$_layer/bin ]] && path=($NowhereProfileDir/$_layer/bin $path)
     for _file in $NowhereProfileDir/$_layer/conf.d/*.zsh(N); do
         _entries+=("${_file:t}|$_file")    # sort key is the bare filename
     done

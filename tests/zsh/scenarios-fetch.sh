@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016,SC2034
-# Scenarios for the verified-download module, bootstrap/lib/fetch.sh. Sourced by
+# Scenarios for the verified-download module, setup/linux/helpers/download.sh. Sourced by
 # run.sh; ids and pwsh counterparts (tests/powershell/Fetch.Tests.ps1) live in
 # tests/zsh/scenarios-fetch.txt.
 
@@ -20,7 +20,7 @@ fetch_run() {
     FE_CODE=0
     FE_OUT=$(env -i PATH="$(host_bin)" NOWHERE_DOWNLOAD_MIRROR="$1" \
         bash -c '. "$1"; nowhere_fetch_verified "$2" "$3" "$4"' sh \
-        "$REPO_ROOT/bootstrap/lib/fetch.sh" "$2" "$3" "$4" 2>&1) || FE_CODE=$?
+        "$REPO_ROOT/setup/linux/helpers/download.sh" "$2" "$3" "$4" 2>&1) || FE_CODE=$?
 }
 
 FE_URL=https://example.invalid/tool.tar.gz

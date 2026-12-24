@@ -27,7 +27,7 @@ Describe 'clean start' {
 Describe 'tool settings' {
     BeforeAll {
         $script:Probe = '"BAT_CONFIG_PATH","RIPGREP_CONFIG_PATH","LESSOPEN","MANPAGER","FZF_DEFAULT_COMMAND","FZF_CTRL_T_COMMAND","FZF_ALT_C_COMMAND","FZF_CTRL_T_OPTS","FZF_ALT_C_OPTS","FZF_CTRL_R_OPTS" | ForEach-Object { "$_=" + [Environment]::GetEnvironmentVariable($_) }'
-        $script:Cfg = Join-Path $script:RepoRoot 'shared/config'
+        $script:Cfg = Join-Path $script:RepoRoot 'config'
     }
     It 'points bat, ripgrep, less and fzf at their settings' {
         $r = Invoke-NowhereSession -Role server -Tools bat, fd, eza, col -Probe $script:Probe

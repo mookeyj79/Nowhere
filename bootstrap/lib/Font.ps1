@@ -1,7 +1,7 @@
 # =============================================================================
 #  Font.ps1 -Role <role> -RepoRoot <clone>
 #
-#  Installs the pinned Nerd Font (the 'font' entry of shared/tools.json) for
+#  Installs the pinned Nerd Font (the 'font' entry of tools.json) for
 #  the current user and makes it the font of the terminals that are still on
 #  their default font. Run by bootstrap.ps1; safe to re-run. Not on a server:
 #  it is reached remotely, where the font that counts is the one on the
@@ -30,7 +30,7 @@ function Step($msg) { Write-Host "==> $msg" }
 . (Join-Path $PSScriptRoot 'Fetch.ps1')
 if ($Role -eq 'server') { return }
 
-$font = (Get-Content -LiteralPath (Join-Path $RepoRoot 'shared/tools.json') -Raw | ConvertFrom-Json).font
+$font = (Get-Content -LiteralPath (Join-Path $RepoRoot 'tools.json') -Raw | ConvertFrom-Json).font
 $name = $font.name
 $url = $font.url -replace '\{version\}', $font.version
 $dash = $name -replace ' ', '-'

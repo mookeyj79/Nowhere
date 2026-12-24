@@ -102,9 +102,9 @@ Describe 'Get-WingetFailureReason' {
 Describe 'Invoke-NowhereToolsUpdate' {
     BeforeEach {
         $script:Fx = Join-Path ([IO.Path]::GetTempPath()) ('nowhere-tools-' + [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path (Join-Path $script:Fx 'shared'), (Join-Path $script:Fx 'powershell'), (Join-Path $script:Fx 'bootstrap') -Force | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $script:Fx 'powershell'), (Join-Path $script:Fx 'bootstrap') -Force | Out-Null
         Copy-Item (Join-Path $script:RepoRoot 'bootstrap/lib') (Join-Path $script:Fx 'bootstrap/lib') -Recurse
-        Copy-Item (Join-Path $script:RepoRoot 'shared/tools.json') (Join-Path $script:Fx 'shared/tools.json')
+        Copy-Item (Join-Path $script:RepoRoot 'tools.json') (Join-Path $script:Fx 'tools.json')
         Set-Content (Join-Path $script:Fx 'powershell/modules.json') '{"modules":[]}'
         $script:UvDir = Join-Path $script:Fx 'uvbin'
         New-Item -ItemType Directory -Path $script:UvDir | Out-Null
@@ -124,7 +124,7 @@ Describe 'Invoke-NowhereToolsUpdate' {
         Invoke-NowhereToolsUpdate -Role server -RepoRoot $script:Fx 6> $null
         $log = (Get-Content (Join-Path $script:UvDir 'uv.log')) -join "`n"
         $log | Should -Match 'self update'
-        $src = ((Get-Content (Join-Path $script:RepoRoot 'shared/tools.json') -Raw | ConvertFrom-Json).uvTools | Where-Object name -eq 'server-motd').source
+        $src = ((Get-Content (Join-Path $script:RepoRoot 'tools.json') -Raw | ConvertFrom-Json).uvTools | Where-Object name -eq 'server-motd').source
         $log | Should -Match ('tool install "?server-motd @ ' + [regex]::Escape($src))
     }
     It 'a devbox gets no server-only uv tools' {

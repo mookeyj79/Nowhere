@@ -8,12 +8,12 @@
 #    helm, k9s, Docker CLI, OpenTofu, sops, age). The answer is a switch, else
 #    the one saved in the profile stub by the last run, else asked.
 #
-#    1. winget tools from the install plan (lib/Plan.ps1: shared/tools.json,
+#    1. winget tools from the install plan (lib/Plan.ps1: tools.json,
 #       core always, dev on devbox)
 #    2. uv via Astral's official installer, only when not on PATH
 #    3. pins (lib/Sync-Pins.ps1 -Strict): on a server, server-motd as a uv
 #       tool at the manifest pin, its config.toml seeded from
-#       shared/server-motd/config.toml.example; PowerShell modules from
+#       config/server-motd.toml.example; PowerShell modules from
 #       powershell/modules.json at exact versions
 #    4. stub at the profile path (a different existing stub is backed up),
 #       then the tool settings (lib/Configs.ps1: a block in ~/.nanorc, the nvim stub, btop's update interval,
@@ -130,7 +130,7 @@ if (($plan | Where-Object { $_.Kind -eq 'installer' -and $_.Installer -eq 'astra
 
 if (@($plan | Where-Object { $_.Kind -eq 'uvtool' -and $_.Name -eq 'server-motd' }).Count) {
     $motdCfg = Join-Path $MotdConfigDir 'config.toml'
-    if (Copy-OwnerOnly (Join-Path $RepoRoot 'shared/server-motd/config.toml.example') $motdCfg) {
+    if (Copy-OwnerOnly (Join-Path $RepoRoot 'config/server-motd.toml.example') $motdCfg) {
         Step "seeded $motdCfg (owner-only)"
     }
 }

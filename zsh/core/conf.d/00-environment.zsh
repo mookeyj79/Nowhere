@@ -4,19 +4,19 @@
 #  one-per-session hint. Runs first so every later file sees them.
 #
 #  The profile never installs anything: a missing tool or plugin is skipped
-#  silently and profile.zsh prints at most one "run bootstrap" hint per session.
+#  silently and profile.zsh prints at most one "run setup" hint per session.
 # =============================================================================
 
 # --- Tool presence --------------------------------------------------------------
 nowhere_tool() { (( $+commands[$1] )) }
-# The tools whose absence triggers the hint: shared/core-tools.txt, one per
+# The tools whose absence triggers the hint: config/core-tools.txt, one per
 # line, comments dropped. $(<file) reads it without forking.
-typeset -ga NowhereCoreTools=(${${(f)"$(<$NowhereRepoDir/shared/core-tools.txt)"}:#\#*})
+typeset -ga NowhereCoreTools=(${${(f)"$(<$NowhereRepoDir/config/core-tools.txt)"}:#\#*})
 typeset -ga NowhereMissing=()
 
 # --- Plugin directory convention --------------------------------------------------
 #  Plugins live at $NowhereDataDir/plugins/<name>, cloned at a pinned SHA by
-#  bootstrap.sh (zsh/plugins.json). nowhere_plugin <name> <file-in-plugin>
+#  setup (zsh/plugins.json). nowhere_plugin <name> <file-in-plugin>
 #  sources the file if present and otherwise skips it, remembering the gap.
 typeset -g NowhereDataDir=${NOWHERE_DATA_DIR:-$HOME/.local/share/nowhere}
 nowhere_plugin() {
@@ -36,7 +36,7 @@ nowhere_hint_flush() {
     for t in $NowhereCoreTools; do nowhere_tool $t || NowhereMissing+=("tool:$t"); done
     if (( ! NowhereHintShown && $#NowhereMissing )); then
         NowhereHintShown=1
-        print -r -- "nowhere: some tools or plugins are missing; run bootstrap to install them."
+        print -r -- "nowhere: some tools or plugins are missing; run setup to install them."
     fi
 }
 

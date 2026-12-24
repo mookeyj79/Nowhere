@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  uvtool-pin.sh  (source it)
+#  uv-tools.sh  (source it)
 #
-#  Part of pins (pins.sh): how pins recognises a uv tool already at its pin.
+#  How the python step recognises a uv tool that is already at its version.
 #  Kept in its own file so tests/uvtools-smoke.sh can check it against the
 #  listing the real uv prints; the sandbox suites only ever see fake uvs.
 #

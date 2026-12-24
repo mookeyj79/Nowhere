@@ -3,7 +3,7 @@
 #  check-signing-keys.sh [--tools FILE]
 #
 #  Checks every vendor apt repository's live signing key against its pinned
-#  fingerprints in shared/tools.json, as bootstrap does (bootstrap/lib/signer.sh),
+#  fingerprints in tools.json, as setup does (setup/linux/helpers/signing-keys.sh),
 #  for each distro release in RELEASES. Fails when a key does not match, when
 #  none of a vendor's keys can sign for another 30 days, or when the repository
 #  itself (its InRelease file) is not signed by one of them. An expired key beside a good one is fine: vendors keep
@@ -13,7 +13,7 @@
 # =============================================================================
 set -euo pipefail
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-TOOLS=$REPO_ROOT/shared/tools.json
+TOOLS=$REPO_ROOT/tools.json
 # The distro releases to check: add one here when Nowhere supports it.
 RELEASES="debian:trixie ubuntu:noble ubuntu:resolute"
 case "${1:-}" in
@@ -21,8 +21,8 @@ case "${1:-}" in
     --tools) TOOLS=${2:?} ;;
     *) echo "usage: check-signing-keys.sh [--tools FILE]" >&2; exit 2 ;;
 esac
-# shellcheck source=bootstrap/lib/signer.sh
-. "$REPO_ROOT/bootstrap/lib/signer.sh"
+# shellcheck source=setup/linux/helpers/signing-keys.sh
+. "$REPO_ROOT/setup/linux/helpers/signing-keys.sh"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -56,8 +56,8 @@ fetch_inrelease() {
 # One line per repository, as the plan resolves it: a flat one (kubectl's) is
 # the same on every release, and so is any whose URL names no release.
 LIST=$(for rel in $RELEASES; do
-    NOWHERE_GUI=1 bash "$REPO_ROOT/bootstrap/lib/plan.sh" devbox --arch x64 --distro "${rel%:*}" --codename "${rel#*:}" --tools "$TOOLS"
-done | awk -F'\t' '$1 == "aptrepo" { print $2 "\t" $4 "\t" $5 "\t" ($7 == "/" ? $6 "InRelease" : $6 "/dists/" $7 "/InRelease") }' | sort -u)
+    NOWHERE_GUI=1 bash "$REPO_ROOT/setup/linux/helpers/tool-list.sh" devbox --arch x64 --distro "${rel%:*}" --codename "${rel#*:}" --tools "$TOOLS"
+done | awk -F'\t' '$1 == "vendor-package" { print $2 "\t" $4 "\t" $5 "\t" ($7 == "/" ? $6 "InRelease" : $6 "/dists/" $7 "/InRelease") }' | sort -u)
 [ -n "$LIST" ] || { echo "no signing keys in $TOOLS" >&2; exit 1; }
 
 while IFS=$'\t' read -r tool url want repo; do

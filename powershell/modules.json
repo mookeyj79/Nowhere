@@ -1,5 +1,5 @@
 {
-  "$comment": "PowerShell modules bootstrap installs at these exact versions: bootstrap.ps1 on Windows, and on a Linux DevBox pins.sh through pwsh (bootstrap/lib/module-pin.ps1). Optional 'roles' narrows a module to those roles (default every role) and 'platforms' (linux, windows) to those platforms (default both), as for uvTools in shared/tools.json. 'skipPublisherCheck' installs over a module Windows ships with another publisher's signature (Pester 3.4.0), as Pester's own install guide says. Pester and PSScriptAnalyzer are the DevBox's PowerShell test runner and linter, beside ShellCheck and bats for shell scripts (ADR 0020).",
+  "$comment": "PowerShell modules, each at one exact version. docs/tool-list.md explains the keys.",
   "modules": [
     { "name": "PSReadLine",       "version": "2.4.5",   "platforms": ["windows"] },
     { "name": "PSWindowsUpdate",  "version": "2.2.1.5", "platforms": ["windows"] },

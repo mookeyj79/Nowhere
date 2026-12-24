@@ -1,7 +1,7 @@
 # =============================================================================
 #  Configs.ps1 -Role <role> -RepoRoot <clone>
 #
-#  Wires Nowhere's tool settings (shared/config/) into the tools that have no
+#  Wires Nowhere's tool settings (config/) into the tools that have no
 #  variable the profile could set. Run by bootstrap.ps1; safe to re-run. The
 #  same rules as configs.sh on Linux: each tool keeps its own file, Nowhere
 #  adds a line or a marked block that points at the clone, and never replaces
@@ -10,13 +10,13 @@
 #    nano    a '# >>> nowhere config >>>' block at the top of ~/.nanorc,
 #            replaced each run
 #    nvim    init.lua (%LOCALAPPDATA%\nvim on Windows), a stub that runs
-#            shared/config/nvim.lua, only when there is no init.lua or init.vim
+#            config/nvim.lua, only when there is no init.lua or init.vim
 #    btop    update_ms = 500 in btop.conf (next to the btop4win binary on
 #            Windows), when it is missing or still has btop's default (2000)
-#    code    on a devbox, the extensions in shared/config/vscode-extensions.txt
+#    code    on a devbox, the extensions in config/vscode-extensions.txt
 #            that are not installed yet (a failure warns and goes on; those marked
 #            infrastructure only with the infrastructure tools), and the
-#            settings in shared/config/vscode-settings.json that settings.json
+#            settings in config/vscode-settings.json that settings.json
 #            does not have yet (a settings file with comments is left alone,
 #            with a note naming the missing keys)
 #
@@ -40,14 +40,15 @@ function Write-Lf([string]$Path, [string]$Text) {
 function Read-Lf([string]$Path) { if (Test-Path -LiteralPath $Path) { [IO.File]::ReadAllText($Path) -replace "\r", '' } }
 
 # Forward slashes: nano and Lua all read them on Windows too.
-$cfg = (Join-Path $RepoRoot 'shared/config') -replace '\\', '/'
+$cfg = (Join-Path $RepoRoot 'config') -replace '\\', '/'
+$old = (Join-Path $RepoRoot 'shared/config') -replace '\\', '/'      # where the settings used to be
 $xdg = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HomeDir '.config' }
 
 # --- nano --------------------------------------------------------------------------
 $nanorc = Join-Path $HomeDir '.nanorc'
 $begin = '# >>> nowhere config >>>'; $end = '# <<< nowhere config <<<'
-$block = @($begin, "# Written by Nowhere's bootstrap from shared/config/nanorc; replaced on every run.")
-$block += @((Read-Lf (Join-Path $RepoRoot 'shared/config/nanorc')).TrimEnd("`n") -split "`n")
+$block = @($begin, "# Written by Nowhere's bootstrap from config/nanorc; replaced on every run.")
+$block += @((Read-Lf (Join-Path $RepoRoot 'config/nanorc')).TrimEnd("`n") -split "`n")
 # Syntax files: a Linux pwsh finds them in /usr/share/nano; the Windows build
 # keeps them next to nano.exe, under share/nano or syntax.
 $dirs = @('/usr/share/nano', '/usr/share/nano/extra', '/usr/local/share/nano')
@@ -87,6 +88,9 @@ if (Get-Command nvim -CommandType Application -ErrorAction SilentlyContinue) {
         if (-not (Read-Lf $vim).Contains("$cfg/nvim.lua")) {
             Write-Warning "$vim is yours, so it was left alone; add this line to use Nowhere's settings: lua $line"
         }
+    } elseif ((Read-Lf $init) -and (Read-Lf $init).Contains("$old/nvim.lua")) {
+        Write-Lf $init (Read-Lf $init).Replace($old, $cfg)
+        Step "updated the path in $init"
     } elseif (-not (Test-Path -LiteralPath $init)) {
         Write-Lf $init "-- Nowhere stub (written by bootstrap.ps1). Your own settings go below.`n$line`n"
         Step "wrote $init"
@@ -113,7 +117,7 @@ if ($btop) {
 # --- VS Code extensions (devbox) -----------------------------------------------------
 if ($Role -eq 'devbox' -and (Get-Command code -ErrorAction SilentlyContinue)) {
     $have = @(& code --list-extensions 2>$null | ForEach-Object { $_.ToLowerInvariant() })
-    foreach ($ext in Get-Content (Join-Path $RepoRoot 'shared/config/vscode-extensions.txt')) {
+    foreach ($ext in Get-Content (Join-Path $RepoRoot 'config/vscode-extensions.txt')) {
         $ext, $only = @(($ext -replace '#.*$', '').Trim() -split '\s+')
         if (-not $ext -or $have -contains $ext.ToLowerInvariant()) { continue }
         if ($only -eq 'infrastructure') { if ($env:NOWHERE_INFRASTRUCTURE -eq '0') { continue } }
@@ -126,7 +130,7 @@ if ($Role -eq 'devbox' -and (Get-Command code -ErrorAction SilentlyContinue)) {
     # Settings: each key added only while settings.json does not have it.
     $settings = Join-Path $(if ($IsWindows) { Join-Path $env:APPDATA 'Code/User' } else { Join-Path $xdg 'Code/User' }) 'settings.json'
     $want = [ordered]@{}
-    foreach ($p in (Read-Lf (Join-Path $RepoRoot 'shared/config/vscode-settings.json') | ConvertFrom-Json).PSObject.Properties) {
+    foreach ($p in (Read-Lf (Join-Path $RepoRoot 'config/vscode-settings.json') | ConvertFrom-Json).PSObject.Properties) {
         if (-not $p.Name.StartsWith('$')) { $want[$p.Name] = $p.Value }
     }
     $text = Read-Lf $settings
@@ -145,7 +149,7 @@ if ($Role -eq 'devbox' -and (Get-Command code -ErrorAction SilentlyContinue)) {
             }
         } else {
             $missing = @($want.Keys | Where-Object { -not $text.Contains("`"$_`"") })
-            if ($missing) { Write-Warning "$settings has comments or is not plain JSON, so it was left alone; add from shared/config/vscode-settings.json by hand: $($missing -join ', ')" }
+            if ($missing) { Write-Warning "$settings has comments or is not plain JSON, so it was left alone; add from config/vscode-settings.json by hand: $($missing -join ', ')" }
         }
     }
 }

@@ -20,28 +20,24 @@ _Avoid_: extras, dev tools
 The part of the dev tools for Kubernetes, containers, OpenTofu, secrets files and Ansible, which a DevBox has only if its owner said yes.
 _Avoid_: homelab tools, ops layer
 
-**Shared**:
-Files that are not tied to any shell and serve both PowerShell and ZSH, such as the prompt config and the tool manifest.
-_Avoid_: common, global
+**Setup**:
+The script that readies a machine for its role, and can be run again any time. Its list of steps is the whole install.
+_Avoid_: bootstrap, installer (that's the one-line download that runs it)
 
-**Bootstrap**:
-The re-runnable per-OS script that readies a fresh machine for its role.
-_Avoid_: installer, setup script
+**Step**:
+One part of setup, in one file, named for what it does to the machine.
+_Avoid_: phase, stage, module
 
-**Manifest**:
-A pinned list of what bootstrap installs: tools, PowerShell modules or ZSH plugins.
-_Avoid_: lockfile, requirements
+**Tool list**:
+What Nowhere installs, where each tool comes from and which version. A machine gets the part that fits its role.
+_Avoid_: manifest, install plan, lockfile
 
-**Install plan**:
-What the manifests ask for on one role, as a list of actions (an apt or winget package, the uv installer, a release binary, a uv tool, a plugin or module at its pin). Computed by `bootstrap/lib/plan.sh` or `Plan.ps1` from the files alone; it installs nothing.
-_Avoid_: install list, resolved manifest
-
-**Pins**:
-Bringing a machine to every pin in its install plan and leaving what is already there alone (`bootstrap/lib/pins.sh`, `Sync-Pins.ps1`). Bootstrap runs it strictly (stop at the first failure); `update-system` runs it leniently (report, carry on).
-_Avoid_: sync, reconcile step, upgrade
+**Pinned tool**:
+A tool the tool list names one exact version of. Setup and `update-system` bring it to that version, never past it.
+_Avoid_: pins, locked tool
 
 **Core tools**:
-`shared/core-tools.txt`, the few core tools the profile leans on at startup (prompt, completions, `cd`, listing, git). Any one missing gives the single "run bootstrap" hint.
+The few tools the shell leans on at startup (prompt, completions, `cd`, listing, git). Any one missing gives the single "run setup" hint.
 _Avoid_: required tools, hint list
 
 **Local override**:
@@ -56,9 +52,9 @@ _Avoid_: update hook, plugin, extra
 Nowhere's only colors: every color it sets is one of the terminal's sixteen, by name, so the shell follows whatever scheme the terminal has. Nowhere applies no theme (ADR 0019).
 _Avoid_: stock colors, base theme
 
-**Stub**:
-The few-line file at a shell's own startup path (`$PROFILE`, `~/.zshrc`) that sources the profile from the repo clone.
-_Avoid_: shim, wrapper
+**Startup file**:
+The few-line file your shell reads first (`$PROFILE`, `~/.zshrc`). It sets the role and loads Nowhere from the clone.
+_Avoid_: stub, shim, wrapper
 
 **conf.d**:
 The numbered directory of small profile files (`core/conf.d`, `dev/conf.d`) that a shell's profile sources in one merged filename order. The same numbering on PowerShell and ZSH.
@@ -69,13 +65,12 @@ _Avoid_: profile.d, includes
 _Avoid_: scenario copy, mirror tests
 
 **Server MOTD**:
-The `server-motd` login banner, installed by bootstrap and shown on Servers only. Nowhere's profile or the Linux `update-motd.d` hook is its single owner; its own `install-profile` and `uninstall-profile` are not used.
+The `server-motd` login banner, installed by setup and shown on Servers only. Nowhere's profile or the Linux `update-motd.d` hook is its single owner; its own `install-profile` and `uninstall-profile` are not used.
 _Avoid_: banner script, motd profile
 
 ## Relationships
 
 - A **role** is one of six; it decides which layers load (**core** always, **dev layer** on a DevBox only) and whether the **Server MOTD** shows.
-- **Bootstrap** installs from a **manifest**, writes the **stub** and seeds the **local override**; the stub sets the role.
-- The **install plan** is read from the **manifests** for a **role**; **pins** apply it, from bootstrap and from `update-system`.
-- `update-system` runs the machine's **update modules** after the **pins**.
+- **Setup** runs its **steps** in order: they install from the **tool list**, then write the **startup file** and the **local override**. The startup file sets the role.
+- `update-system` runs the **steps** that install **pinned tools** again, then the machine's **update modules**.
 - The **parity list** is how the shells are proven to agree on **core**.

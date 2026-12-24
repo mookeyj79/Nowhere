@@ -1,4 +1,4 @@
-# Scenarios for apt signing keys, bootstrap/lib/signer.sh and scripts/check-signing-keys.sh (same format as ../scenarios.txt).
+# Scenarios for apt signing keys, setup/linux/helpers/signing-keys.sh and scripts/check-signing-keys.sh (same format as ../scenarios.txt).
 signer-renewed|zsh|n/a (apt on Linux)|a key passes by fingerprint before and after its owner renews it; a pinned key the file lacks is fine
 signer-stranger|zsh|n/a (apt on Linux)|a key that is not pinned, alone or beside a pinned one, is refused naming both fingerprints; no keyring is left
 signer-only-checked|zsh|n/a (apt on Linux)|a key hidden after the armored one, where gpg does not see it, never reaches the keyring

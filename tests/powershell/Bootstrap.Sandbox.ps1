@@ -67,7 +67,7 @@ switch ($args[0]) {
     Set-Content (Join-Path $bin 'code.ps1') 'Add-Content (Join-Path $PSScriptRoot ''code.log'') ("code " + ($args -join '' ''))'
 
     # A minimal clone: the real bootstrap, manifests and example, in a fresh git repo.
-    foreach ($p in 'bootstrap', 'shared/tools.json', 'shared/server-motd', 'shared/config', 'powershell/local.ps1.example', 'powershell/modules.json', '.githooks') {
+    foreach ($p in 'bootstrap', 'tools.json', 'config', 'powershell/local.ps1.example', 'powershell/modules.json', '.githooks') {
         $src = Join-Path $script:RepoRoot $p
         if (Test-Path $src) {
             $dst = Join-Path $clone $p
@@ -90,7 +90,7 @@ switch ($args[0]) {
     $mirror = Join-Path $bin 'mirror'
     New-Item -ItemType Directory -Path $mirror -Force | Out-Null
     Copy-Item $fontZip (Join-Path $mirror $fontSum)
-    $tools = Join-Path $clone 'shared/tools.json'
+    $tools = Join-Path $clone 'tools.json'
     $text = Get-Content -LiteralPath $tools -Raw
     $real = (Get-Content -LiteralPath $tools -Raw | ConvertFrom-Json).font.sha256
     Set-Content -LiteralPath $tools -Value $text.Replace($real, $fontSum) -NoNewline
@@ -170,7 +170,7 @@ function Read-Log {
     if (Test-Path $f) { @(Get-Content $f) } else { @() }
 }
 
-# Invoke-Configs <sandbox> [-Role] [-Infrastructure 0|1]  run bootstrap/lib/Configs.ps1 from the
+# Invoke-Configs <sandbox> [-Role] [-Infrastructure 0|1]  run setup/lib/Configs.ps1 from the
 # sandbox clone in a child pwsh, with shims for nvim and btop and a fake code
 # (logging to code.log, listing ms-python.python as installed) first on PATH.
 # HomeDir, NvimDir, BtopDir, APPDATA and LOCALAPPDATA all point into the sandbox home.
@@ -202,7 +202,7 @@ if ($args[0] -eq '--list-extensions') { 'ms-python.python' }
     [pscustomobject]@{ ExitCode = $code; Output = @($out | ForEach-Object { "$_" }) }
 }
 
-# Invoke-Font <sandbox> [-Role]  run bootstrap/lib/Font.ps1 from the sandbox
+# Invoke-Font <sandbox> [-Role]  run setup/lib/Font.ps1 from the sandbox
 # clone in a child pwsh: the download mirror serves the fake font zip,
 # a fake code is on PATH, and LOCALAPPDATA, APPDATA, the XDG folders and the
 # font registry key all point into the sandbox.

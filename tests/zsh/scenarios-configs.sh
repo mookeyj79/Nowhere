@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016,SC2034
-# Scenarios for bootstrap/lib/configs.sh (list: scenarios-configs.txt). Runs the
+# Scenarios for setup/linux/steps/10-tool-settings.sh (list: scenarios-configs.txt). Runs the
 # script in the bootstrap sandbox with shims for nvim, screen, btop and code.
 
 # cfg_sandbox: a bootstrap sandbox with the tool shims on PATH. code logs its
@@ -17,11 +17,19 @@ exit 0
 SH
     chmod +x "$BS_BIN/code"
 }
-cfg_run() { bs_run bootstrap/lib/configs.sh "${1:-server}" "$BS_CLONE"; assert_eq "$BS_CODE" 0 "configs.sh failed: $BS_OUT"; }
+# cfg_run [role]: the tool settings step, and on a devbox the VS Code one
+cfg_run() {
+    local BS_ROLE=${1:-server} settings
+    bs_run setup/linux/steps/10-tool-settings.sh; assert_eq "$BS_CODE" 0 "tool-settings failed: $BS_OUT"
+    [ "$BS_ROLE" = devbox ] || return 0
+    settings=$BS_OUT
+    bs_run setup/linux/steps/11-vscode.sh; assert_eq "$BS_CODE" 0 "vscode failed: $BS_OUT"
+    BS_OUT=$settings$BS_OUT
+}
 
 scenario_cfg_write() {
     cfg_sandbox; cfg_run
-    local cfg=$BS_CLONE/shared/config
+    local cfg=$BS_CLONE/config
     assert_no_file "$BS_HOME/.gitconfig"
     local nano; nano=$(cat "$BS_HOME/.nanorc")
     assert_eq "$(head -n 1 <<< "$nano")" '# >>> nowhere config >>>'
@@ -51,6 +59,18 @@ scenario_cfg_keep() {
     printf 'update_ms = 2000\n' > "$BS_HOME/.config/btop/btop.conf"
     cfg_run
     assert_eq "$(cat "$BS_HOME/.config/btop/btop.conf")" 'update_ms = 500'
+}
+
+# settings used to be in shared/config/: a file that points there follows the move
+scenario_cfg_old_path() {
+    cfg_sandbox
+    mkdir -p "$BS_HOME/.config/nvim"
+    printf -- "-- mine\ndofile('%s/shared/config/nvim.lua')\nvim.o.number = false\n" "$BS_CLONE" > "$BS_HOME/.config/nvim/init.lua"
+    printf 'source "%s/shared/config/screenrc"\n' "$BS_CLONE" > "$BS_HOME/.screenrc"
+    cfg_run
+    assert_eq "$(cat "$BS_HOME/.config/nvim/init.lua")" "$(printf -- "-- mine\ndofile('%s/config/nvim.lua')\nvim.o.number = false" "$BS_CLONE")"
+    assert_eq "$(cat "$BS_HOME/.screenrc")" "source \"$BS_CLONE/config/screenrc\""
+    assert_no_match "$BS_OUT" 'left alone'
 }
 
 scenario_cfg_rerun() {
@@ -113,7 +133,7 @@ scenario_tools_env() {
     reset_session; SESSION_TOOLS="bat fd eza col"
     session server "$TOOLS_PROBE"
     assert_empty "$ERR"
-    local cfg=$REPO_ROOT/shared/config
+    local cfg=$REPO_ROOT/config
     assert_line "$OUT" "BAT_CONFIG_PATH=$cfg/bat.conf"
     assert_line "$OUT" "RIPGREP_CONFIG_PATH=$cfg/ripgreprc"
     assert_line "$OUT" 'LESSOPEN=|bat --color=always --style=plain --paging=never --wrap=never %s'
@@ -139,7 +159,7 @@ scenario_tools_env_none() {
     reset_session
     session server "$TOOLS_PROBE"
     assert_empty "$ERR"
-    assert_line "$OUT" "BAT_CONFIG_PATH=$REPO_ROOT/shared/config/bat.conf"
+    assert_line "$OUT" "BAT_CONFIG_PATH=$REPO_ROOT/config/bat.conf"
     assert_line "$OUT" 'LESSOPEN='
     assert_line "$OUT" 'MANPAGER='
     assert_line "$OUT" 'FZF_DEFAULT_COMMAND='
@@ -166,9 +186,9 @@ scenario_helpers_extract_missing() {
     assert_line "$OUT" code=1
 }
 
-# --- the Nerd Font (bootstrap/lib/font.sh) ------------------------------------------------
+# --- the Nerd Font (setup/linux/steps/12-font.sh) ------------------------------------------------
 FONT_DIR_REL=.local/share/fonts/nowhere-FiraCode-Nerd-Font
-font_run() { bs_run bootstrap/lib/font.sh "${1:-devbox}" "$BS_CLONE"; }
+font_run() { local BS_ROLE=${1:-devbox}; bs_run setup/linux/steps/12-font.sh; }
 
 scenario_font_install() {
     new_bootstrap_sandbox; font_run
@@ -176,7 +196,7 @@ scenario_font_install() {
     local d=$BS_HOME/$FONT_DIR_REL
     assert_eq "$(cat "$d/FiraCodeNerdFont-Regular.ttf")" regular
     assert_no_file "$d/FiraCodeNerdFontMono-Regular.ttf"
-    assert_eq "$(cat "$d/.version")" "$(jq -r .font.version "$BS_CLONE/shared/tools.json")"
+    assert_eq "$(cat "$d/.version")" "$(jq -r .font.version "$BS_CLONE/tools.json")"
     assert_eq "$(count_matching "$(bs_fetched)" FiraCode.zip)" 1
     font_run
     assert_eq "$(count_matching "$(bs_fetched)" FiraCode.zip)" 1 'downloaded again'

@@ -16,13 +16,13 @@ BeforeAll {
         function global:Install-PSResource { param($Name, $Version, $Repository, $Scope, [switch]$TrustRepository) }
         $script:DefinedInstallPSResource = $true
     }
-    $script:ModulePin = Join-Path $script:RepoRoot 'bootstrap/lib/module-pin.ps1'
+    $script:ModulePin = Join-Path $script:RepoRoot 'setup/linux/helpers/install-module.ps1'
 
     function New-PlanFixture {
         param([object[]]$Modules = @(@{ name = 'HaveIt'; version = '1.0.0' }, @{ name = 'NeedIt'; version = '2.0.0' }))
         $d = Join-Path ([IO.Path]::GetTempPath()) ('nowhere-plan-' + [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path (Join-Path $d 'shared'), (Join-Path $d 'powershell') -Force | Out-Null
-        Set-Content (Join-Path $d 'shared/tools.json') @'
+        New-Item -ItemType Directory -Path (Join-Path $d 'powershell') -Force | Out-Null
+        Set-Content (Join-Path $d 'tools.json') @'
 { "tools": [
     { "name": "corewg", "layer": "core", "packages": { "winget": "W.Core", "apt": "core" } },
     { "name": "devwg",  "layer": "dev",  "packages": { "winget": "W.Dev" } },

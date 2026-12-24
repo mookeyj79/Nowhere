@@ -1,0 +1,6 @@
+{
+  "$comment": "VS Code user settings setup adds on a DevBox, each only while the key is missing from settings.json, so a value you set stays. Keys starting with $ are not settings. Only the font, which the prompt's icons need.",
+  "editor.fontFamily": "'FiraCode Nerd Font', monospace",
+  "editor.fontLigatures": true,
+  "terminal.integrated.fontFamily": "'FiraCode Nerd Font'"
+}
