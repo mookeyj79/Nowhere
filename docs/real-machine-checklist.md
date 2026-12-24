@@ -1,6 +1,6 @@
 # Real-machine checklist
 
-The sandboxed suites (`tests/`) prove the files and the shared parity list. They cannot prove a real machine feels right. Run this once per role after setupping, and again after large changes. Tick each box; note failures as issues.
+The sandboxed suites (`tests/`) prove the files and the shared parity list. They cannot prove a real machine feels right. Run this once per role after setup, and again after large changes. Tick each box; note failures as issues.
 
 ## Every role (do these first)
 

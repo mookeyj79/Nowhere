@@ -15,7 +15,7 @@ Six roles: DevBox, User and Server, each on Windows or Linux. A **core** layer i
 | --- | --- | --- | --- | --- | --- |
 | Windows DevBox | PowerShell 7 | core + dev | `setup/windows/setup.ps1 devbox` | `code --wait` | kubectl/helm/docker/tofu aliases, Ansible via WSL |
 | Windows User | PowerShell 7 | core | `setup/windows/setup.ps1 user` | `nano` | `update-system` = every step but WSL |
-| Windows Server | PowerShell 7 | core | `setup/windows/setup.ps1 server` | `nano` | `server-motd` at login, `update-system` = Windows Update, winget and the pinned tools |
+| Windows Server | PowerShell 7 | core | `setup/windows/setup.ps1 server` | `nano` | `server-motd` at login, `update-system` = Windows Update, winget, the pinned tools and your update modules |
 | Linux DevBox | ZSH | core + dev | `setup/linux/setup.sh devbox` | `code --wait`, or `nano` without VS Code | dev aliases, tools guarded by presence |
 | Linux User | ZSH | core | `setup/linux/setup.sh user` | `nano` | the same `update-system` as every Linux role |
 | Linux Server | ZSH | core | `setup/linux/setup.sh server` | `nano` | `server-motd` via the root `update-motd.d` hook |
@@ -61,9 +61,9 @@ Both shells also get: history with timestamps, `#` comments at the prompt, Home/
 
 ## Colors
 
-Every color Nowhere sets, in the Starship prompt, PSReadLine and zsh-syntax-highlighting, is one of the terminal's sixteen, by name, so the shell takes on whatever scheme the terminal has. Switch the terminal between a dark and a light scheme and the prompt and command line follow. Where both shells color the same kind of token they use the same color; [`tests/syntax-colors.txt`](../tests/syntax-colors.txt) records the mapping and both suites check it. (zsh-syntax-highlighting colors a variable only inside double quotes; PSReadLine colors every `$var`.) bat uses its `ansi` theme and duf runs as `duf --theme ansi` in both shells, so they draw in the terminal's colors too, as s-tui, bandwhich and nvtop always do; gdu keeps its own colors, set only in your own `~/.gdu.yaml`.
+Every color Nowhere sets, in the Starship prompt, PSReadLine and zsh-syntax-highlighting, is one of the terminal's sixteen, by name, so the shell takes on whatever scheme the terminal has. Switch the terminal between a dark and a light scheme and the prompt and command line follow. Where both shells color the same kind of token they use the same color. (zsh-syntax-highlighting colors a variable only inside double quotes; PSReadLine colors every `$var`.) bat uses its `ansi` theme and duf runs as `duf --theme ansi` in both shells, so they draw in the terminal's colors too, as s-tui, bandwhich and nvtop always do; gdu keeps its own colors, set only in your own `~/.gdu.yaml`.
 
-Nowhere does no theming ([ADR 0019](adr/0019-nowhere-does-no-theming.md)). To give the terminal or a tool a color scheme, follow that theme's own install guide.
+Nowhere does no theming. To give the terminal or a tool a color scheme, follow that theme's own install guide.
 
 ## conf.d
 

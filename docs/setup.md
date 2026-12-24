@@ -30,7 +30,7 @@ One line for each thing it installs or changes, and one for a step with nothing 
 
 What each command printed is in a log that only you can read: `~/.local/state/nowhere/install.log` on Linux, `%LOCALAPPDATA%\nowhere\install.log` on Windows. Each run adds to it. At 5 MB it becomes `install.log.1`, and the last five are kept. Your answers are never logged.
 
-On Linux setup asks for your `sudo` password once, after you say yes, and keeps `sudo` active until it ends.
+On Linux setup asks for your `sudo` password once, after you say yes, and keeps `sudo` active until it ends. The one-line install asks sooner when it has to install git or jq first.
 
 ## From a clone
 
@@ -53,7 +53,7 @@ pwsh -File setup/windows/setup.ps1 devbox     # or: user, server
 - **The maker's release page**, for Starship, eza and others, into `~/.local/bin`. Each is one version, and its download must match a checksum in `tools.json`.
 - **uv**, through its maker's installer, and through uv the default Python and the tools that come as Python packages.
 
-**Windows:** winget, for every user of the machine, and uv as on Linux. Run setup from an elevated PowerShell, so the elevated `Update-System` can upgrade what it installs. When a machine-wide install isn't possible, the tool is installed for you alone, with a warning ([ADR 0017](adr/0017-winget-installs-machine-wide.md)).
+**Windows:** winget, for every user of the machine, and uv as on Linux. Run setup from an elevated PowerShell, so the elevated `Update-System` can upgrade what it installs. When a machine-wide install isn't possible, the tool is installed for you alone, with a warning.
 
 ## When something is already there
 
@@ -67,7 +67,9 @@ pwsh -File setup/windows/setup.ps1 devbox     # or: user, server
 
 Setup stops at a step that failed and names it. The end of the failed command's output is on screen, and all of it is in the log. Fix the problem and run setup again: it carries on from what is there.
 
-One failure doesn't stop it: a vendor's signing key that can't be downloaded, or that has another fingerprint. Only that tool is skipped, and setup gives the reason at the end. If the vendor has announced a new key, add its fingerprint to `tools.json` ([ADR 0026](adr/0026-signing-keys-are-pinned-by-fingerprint.md)).
+A VS Code extension that can't be installed, or a login shell that can't be changed, is only a warning.
+
+One more failure doesn't stop it: a vendor's signing key that can't be downloaded, or that has another fingerprint. Only that tool is skipped, and setup gives the reason at the end. If the vendor has announced a new key, add its fingerprint to `tools.json`.
 
 Windows Server 2022 and older have no winget. Setup names the tools it could not install and does the rest. Install App Installer (or run `Repair-WinGetPackageManager`) and run setup again, or install the tools by hand.
 
@@ -83,4 +85,4 @@ bash ~/.nowhere/setup/linux/uninstall.sh
 pwsh -File ~/.nowhere/setup/windows/uninstall.ps1
 ```
 
-It says what it will do and asks first. Your startup file, your settings and, on Linux, your login shell go back to how they were, and the apt repositories are removed. The programs stay, since you may use them by now: it says which they are.
+It says what it will do and asks first. `--yes` and `--debug` (`-Yes` and `-Debug`) work here too. Your startup file, your settings and, on Linux, your login shell go back to how they were, and the apt repositories are removed. The programs stay, since you may use them by now: it says which they are.

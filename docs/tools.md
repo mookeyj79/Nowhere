@@ -1,6 +1,6 @@
 # What Nowhere installs
 
-Setup installs these, and `update-system` keeps them at the versions Nowhere names. [`tools.json`](../tools.json) is the list itself; [its guide](tool-list.md) explains the keys. Every role gets the core tools; a DevBox adds the dev tools, and the infrastructure tools if you say yes to them.
+Setup installs these, and `update-system` keeps them current. A tool that Nowhere names a version of stays at that version. [`tools.json`](../tools.json) is the list itself; [its guide](tool-list.md) explains the keys. Every role gets the core tools; a DevBox adds the dev tools, and the infrastructure tools if you say yes to them.
 
 **Core (every role)**
 
@@ -39,7 +39,7 @@ Setup installs these, and `update-system` keeps them at the versions Nowhere nam
 
 | Tool | What it is | Windows | Linux |
 | --- | --- | --- | --- |
-| VS Code | Editor (`EDITOR` on a DevBox), with the extensions below | ✓ | ✓ |
+| VS Code | Editor (`EDITOR` on a DevBox), with the extensions below (on Linux, only with a desktop) | ✓ | ✓ |
 | gh | GitHub CLI | ✓ | ✓ |
 | gitleaks | Blocks commits that contain secrets | ✓ | ✓ |
 | GParted | Disk partition editor (only with a desktop) |  | ✓ |
