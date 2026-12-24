@@ -13,13 +13,13 @@
 nowhere_cached_init zoxide-init zoxide init zsh --cmd cd
 
 # --- Starship ------------------------------------------------------------------------
-#  Config: the single shared shared/starship.toml in the clone. Warnings
+#  Config: the one config/starship.toml in the clone. Warnings
 #  (a folder scan that timed out on a sleeping disk) are noise at a prompt;
 #  set STARSHIP_LOG in local.zsh to see them.
 if nowhere_tool starship; then
     export STARSHIP_LOG=${STARSHIP_LOG:-error}
-    [[ -r $NowhereRepoDir/shared/starship.toml ]] && export STARSHIP_CONFIG=$NowhereRepoDir/shared/starship.toml
+    [[ -r $NowhereRepoDir/config/starship.toml ]] && export STARSHIP_CONFIG=$NowhereRepoDir/config/starship.toml
     nowhere_cached_init starship-init starship init zsh
 fi
 
-# The one bootstrap hint is printed by profile.zsh after the last file.
+# The one setup hint is printed by profile.zsh after the last file.

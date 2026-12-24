@@ -11,7 +11,7 @@
 #  Update-System and Update-PSProfile run it without (warn about each failure,
 #  carry on, exit 1 at the end if any failed).
 #
-#  The Linux counterpart is bootstrap/lib/pins.sh.
+#  The Linux counterpart is setup/linux/steps/05-downloaded-tools.sh.
 # =============================================================================
 [CmdletBinding()]
 param(

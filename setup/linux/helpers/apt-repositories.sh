@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  apt-repo.sh: the vendor apt repositories Nowhere adds (sourced, never run;
-#  Linux only). bootstrap.sh adds them and refreshes them, update-system
+#  apt-repositories.sh: the vendor apt repositories Nowhere adds (sourced, never
+#  run). The vendor-packages step adds and refreshes them, update-system
 #  refreshes them. Callers define step() and SUDO first.
 #
 #  A repository is two root-owned files under /etc/apt (NOWHERE_APT_DIR):
-#    keyrings/nowhere-<tool>.gpg          its signing keys, checked by signer.sh
+#    keyrings/nowhere-<tool>.gpg          its signing keys, checked by signing-keys.sh
 #    sources.list.d/nowhere-<tool>.sources
 #
 #  nowhere_write_repo <tool> <checked keyring> <uris> <suites> <components>
 #    Puts both files in place. Returns 0 when it changed either, 1 when both
 #    were right already, 2 when a file could not be written.
+#
+#  nowhere_repo_listed <tool> <uris>
+#    Is the address already in a sources file other than Nowhere's own for the tool?
 #
 #  nowhere_refresh_repos
 #    Brings every repository Nowhere added to what the manifest says and the
@@ -19,8 +22,8 @@
 #    are never touched. A key that does not pass leaves both files as they are.
 #    Sets REPO_PROBLEMS, one entry per repository not refreshed; returns 1 if any.
 # =============================================================================
-# shellcheck source=bootstrap/lib/signer.sh
-. "$(dirname "${BASH_SOURCE[0]}")/signer.sh"
+# shellcheck source=setup/linux/helpers/signing-keys.sh
+. "$(dirname "${BASH_SOURCE[0]}")/signing-keys.sh"
 APT_DIR=${NOWHERE_APT_DIR:-/etc/apt}
 DPKG_ARCH=$(dpkg --print-architecture 2> /dev/null || true)
 
@@ -51,6 +54,15 @@ nowhere_write_repo() {
     return "$rc"
 }
 
+nowhere_repo_listed() {
+    local file own=$APT_DIR/sources.list.d/nowhere-$1.sources
+    for file in "$APT_DIR"/sources.list "$APT_DIR"/sources.list.d/*; do
+        { [ -f "$file" ] && [ "$file" != "$own" ]; } || continue
+        grep -qF -- "${2%/}" "$file" && return 0
+    done
+    return 1
+}
+
 nowhere_refresh_repos() {
     local lib plan tool url fprs uris suites comps key err rc
     REPO_PROBLEMS=()
@@ -63,7 +75,7 @@ nowhere_refresh_repos() {
     fi
     # Every tool with a repository, whatever this machine's role, desktop or
     # infrastructure answer is now.
-    plan=$(NOWHERE_GUI=1 NOWHERE_INFRASTRUCTURE=1 bash "$lib/plan.sh" devbox) || { REPO_PROBLEMS+=("cannot read the install plan"); return 1; }
+    plan=$(NOWHERE_GUI=1 NOWHERE_INFRASTRUCTURE=1 bash "$lib/tool-list.sh" devbox) || { REPO_PROBLEMS+=("cannot read the tool list"); return 1; }
     key=$(mktemp) || { REPO_PROBLEMS+=("cannot make a temporary file"); return 1; }
     while IFS=$'\t' read -r _ tool _ url fprs uris suites comps _; do
         { [ -e "$APT_DIR/sources.list.d/nowhere-$tool.sources" ] && [ "$uris" != - ]; } || continue
@@ -78,7 +90,7 @@ nowhere_refresh_repos() {
             1) ;;
             *) REPO_PROBLEMS+=("$tool: could not write its apt repository under $APT_DIR") ;;
         esac
-    done < <(awk -F'\t' '$1 == "aptrepo"' <<< "$plan")
+    done < <(awk -F'\t' '$1 == "vendor-package"' <<< "$plan")
     rm -f "$key"
     [ "${#REPO_PROBLEMS[@]}" -eq 0 ]
 }

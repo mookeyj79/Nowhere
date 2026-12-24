@@ -45,7 +45,7 @@ scenario_parity() {
             [ "$r|$t|$l" = "$role|$tools|$ovr" ] || continue
             checked=$((checked + 1))
             if [ "$check" = hint ]; then
-                got=$(count_matching "$OUT" 'run bootstrap')
+                got=$(count_matching "$OUT" 'run setup')
             else
                 got=$(printf '%s\n' "$OUT" | sed -n "s/^P:$id=//p")
             fi

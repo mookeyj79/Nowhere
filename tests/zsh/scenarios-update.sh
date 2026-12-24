@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016,SC2034
-# Scenarios for zsh/core/bin/update-system (list: scenarios-update.txt).
+# Scenarios for update/update-system (list: scenarios-update.txt).
 
 # Sandbox: bootstrap sandbox plus the update script and a fake uv, with
 # bootstrap already run so every pin is in place.
 new_update_sandbox() {
     new_bootstrap_sandbox
-    mkdir -p "$BS_CLONE/zsh/core"
-    cp -r "$REPO_ROOT/zsh/core/bin" "$BS_CLONE/zsh/core/bin"
     cp "$BS_BIN/uv.fake" "$BS_BIN/uv"
-    run_bootstrap server
-    [ "$BS_CODE" -eq 0 ] || fail "sandbox bootstrap failed: $BS_OUT"
+    run_setup server
+    [ "$BS_CODE" -eq 0 ] || fail "sandbox setup failed: $BS_OUT"
     rm -f "$BS_BIN/apt.log" "$BS_BIN/uv.log" "$BS_BIN/curl.log" "$BS_MIRROR/fetched.log"
 }
 
-run_update() { bs_run zsh/core/bin/update-system; }
+run_update() { bs_run update/update-system; }
 
 plugin_dir() { echo "$BS_HOME/.local/share/nowhere/plugins/$1"; }
 
@@ -107,7 +105,7 @@ scenario_update_uvtool_repin() {
     # the manifest moved server-motd to a new commit: update follows it
     local src=git+https://github.com/mookeyj79/Server-MOTD@1111111111111111111111111111111111111111
     jq --arg s "$src" '(.uvTools[] | select(.name == "server-motd") | .source) = $s' \
-        "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
+        "$BS_CLONE/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/tools.json"
     run_update
     assert_eq "$BS_CODE" 0 "$BS_OUT"
     assert_line "$(bs_log uv.log)" "uv tool install server-motd @ $src"
@@ -187,7 +185,7 @@ scenario_update_modules_none() {
 # A devbox with its vendor repositories in place, then its logs cleared.
 new_update_repos_sandbox() {
     new_update_sandbox
-    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     rm -f "$BS_BIN/apt.log"
 }
 scenario_update_repos() {
@@ -195,9 +193,9 @@ scenario_update_repos() {
     age_docker_repo
     # the manifest moved kubectl to another Kubernetes release
     local old new own=$BS_APT_DIR/sources.list.d/mine.sources
-    old=$(bash "$BS_CLONE/bootstrap/lib/plan.sh" devbox --distro ubuntu --codename noble | awk -F'\t' '$2 == "kubectl" { print $6 }')
+    old=$(bash "$BS_CLONE/setup/linux/helpers/tool-list.sh" devbox --distro ubuntu --codename noble | awk -F'\t' '$2 == "kubectl" { print $6 }')
     jq '(.tools[] | select(.name == "kubectl") | .aptRepo.version) = "9.99"' \
-        "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
+        "$BS_CLONE/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/tools.json"
     bs_signer kubectl "$KEYS/vendor.asc"
     echo 'URIs: https://example.invalid/mine' > "$own"
     # the key is in place by the time apt-get update runs

@@ -1,14 +1,14 @@
 # =============================================================================
 #  05-tools.ps1
 #  Settings for the tools Nowhere installs, through each tool's own variables.
-#  The config files live in the clone (shared/config/), so a pull updates
+#  The config files live in the clone (config/), so a pull updates
 #  them. Colors stay the terminal's sixteen (bat.conf picks bat's ansi
 #  theme). Bootstrap wires the tools that have no variable
 #  (git, nano, nvim, btop).
 #  Mirrors zsh/core/conf.d/05-tools.zsh.
 # =============================================================================
 
-$global:NowhereConfigDir = Join-Path $global:NowhereRepoDir 'shared/config'
+$global:NowhereConfigDir = Join-Path $global:NowhereRepoDir 'config'
 
 # apt names bat batcat and fd fdfind
 $global:NowhereBat = if (Test-NowhereTool bat) { 'bat' } elseif (Test-NowhereTool batcat) { 'batcat' }

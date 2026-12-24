@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016,SC2034
-# Scenarios for apt signing keys, bootstrap/lib/signer.sh, and the weekly check
+# Scenarios for apt signing keys, setup/linux/helpers/signing-keys.sh, and the weekly check
 # scripts/check-signing-keys.sh. Sourced by run.sh; ids in scenarios-signer.txt.
 
 SI_URL=https://example.invalid/Release.key
@@ -14,7 +14,7 @@ signer_run() {
     [ -z "$1" ] || mirror_signer "$sb/mirror" "$SI_URL" "$1"
     SI_OUT=$(env -i HOME="$sb/home" PATH="$(host_bin)" NOWHERE_DOWNLOAD_MIRROR="$sb/mirror" \
         bash -c '. "$1"; nowhere_fetch_signer "$2" "$3" "$4"' sh \
-        "$REPO_ROOT/bootstrap/lib/signer.sh" "$SI_URL" "$2" "$SI_DEST" 2>&1) || SI_CODE=$?
+        "$REPO_ROOT/setup/linux/helpers/signing-keys.sh" "$SI_URL" "$2" "$SI_DEST" 2>&1) || SI_CODE=$?
     assert_no_file "$sb/home/.gnupg"
 }
 

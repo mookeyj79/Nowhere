@@ -108,7 +108,7 @@ Describe 'parity list (<Role> / <Tools> / <Local>)' -ForEach $groups {
     }
     It '<Id>: <Check> <Arg> = <Expect>' -ForEach $Rows {
         if ($Check -eq 'hint') {
-            @($session.Output | Where-Object { $_ -match 'run bootstrap' }).Count | Should -Be ([int]$Expect)
+            @($session.Output | Where-Object { $_ -match 'run setup' }).Count | Should -Be ([int]$Expect)
         } else {
             $line = $session.Output | Where-Object { $_ -like "P:$Id=*" }
             $line | Should -Be "P:$Id=$Expect"

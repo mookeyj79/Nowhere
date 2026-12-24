@@ -25,8 +25,8 @@ Describe 'Update-PSProfile' {
     }
 }
 
-Describe 'shared starship config' {
-    BeforeAll { $script:Toml = Get-Content -Raw (Join-Path $script:RepoRoot 'shared/starship.toml') }
+Describe 'starship config' {
+    BeforeAll { $script:Toml = Get-Content -Raw (Join-Path $script:RepoRoot 'config/starship.toml') }
     It 'has no palette' {
         $script:Toml | Should -Not -Match '(?m)^\s*palette\s*='
         $script:Toml | Should -Not -Match '(?m)^\s*\[palettes\.'
@@ -48,7 +48,7 @@ Describe 'shared starship config' {
     }
     It 'is the config PowerShell uses when starship is present' {
         $r = Invoke-NowhereSession -Role server -Tools starship -Probe '"cfg=$env:STARSHIP_CONFIG"'
-        ($r.Output -join "`n") | Should -Match 'cfg=.*shared[\\/]starship\.toml'
+        ($r.Output -join "`n") | Should -Match 'cfg=.*config[\\/]starship\.toml'
     }
 }
 
@@ -105,8 +105,8 @@ $env:PATH = $d + [IO.Path]::PathSeparator + $env:PATH
 }
 
 Describe 'missing tools' {
-    It 'every core tool in shared/core-tools.txt is a core tool in the manifest' {
-        $core = ((Get-Content (Join-Path $script:RepoRoot 'shared/tools.json') -Raw | ConvertFrom-Json).tools |
+    It 'every core tool in config/core-tools.txt is a core tool in the manifest' {
+        $core = ((Get-Content (Join-Path $script:RepoRoot 'tools.json') -Raw | ConvertFrom-Json).tools |
             Where-Object layer -eq 'core').name
         foreach ($t in Get-NowhereCoreToolList) { $core | Should -Contain $t }
     }
@@ -115,9 +115,9 @@ Describe 'missing tools' {
 # Nowhere holds no color values: every color is one of the terminal's sixteen,
 # by name, and it names no color scheme (ADR 0019).
 Describe 'no colors of its own' {
-    It 'holds no color value under shared, zsh and powershell, and names no theme' {
+    It 'holds no color value under config, zsh and powershell, and names no theme' {
         $pattern = 'catppuccin|macchiato|#[0-9a-f]{6}\b|[34]8;[25];'
-        $bad = Get-ChildItem -Recurse -File -Path (@('shared', 'zsh', 'powershell') | ForEach-Object { Join-Path $script:RepoRoot $_ }) |
+        $bad = Get-ChildItem -Recurse -File -Path (@('config', 'zsh', 'powershell') | ForEach-Object { Join-Path $script:RepoRoot $_ }) |
             ForEach-Object { Select-String -LiteralPath $_.FullName -Pattern $pattern } |
             ForEach-Object { "$($_.Path.Substring($script:RepoRoot.Length + 1)):$($_.LineNumber): $($_.Line.Trim())" }
         $bad | Should -BeNullOrEmpty

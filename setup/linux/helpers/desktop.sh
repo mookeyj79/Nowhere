@@ -4,8 +4,8 @@
 #
 #  nowhere_has_desktop
 #    Returns 0 when the machine has a desktop, 1 when it has none. The
-#    install plan (plan.sh: "gui" tools such as VS Code) and the font
-#    (font.sh) both ask it, so they always agree. Windows always has a
+#    tool list (tool-list.sh: "gui" tools such as VS Code) and the font
+#    step both ask it, so they always agree. Windows always has a
 #    desktop and has no twin of this file.
 #
 #    NOWHERE_GUI=1 or 0   decides, before anything is detected. Export it in

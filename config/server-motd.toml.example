@@ -1,12 +1,12 @@
 # config.toml.example for server-motd
 #
-# Bootstrap (both Servers) copies this to server-motd's own config location if
+# Setup (both Servers) copies this to server-motd's own config location if
 # no config.toml exists there, owner-only, and never overwrites an existing one:
 #   Windows: %ProgramData%\server-motd\config.toml
 #   Linux:   /etc/server-motd/config.toml
 #
 # The schema is upstream's: docs/configuration.md and docs/example-config.toml
-# in Server-MOTD, at the commit pinned in shared/tools.json (uvTools). The body
+# in Server-MOTD, at the commit pinned in tools.json (uvTools). The body
 # below is that example. The modules that work on every Server are on; the
 # OS-specific ones and the service modules are commented out, so a new Server
 # shows no UNAVAILABLE rows until you enable what it runs.

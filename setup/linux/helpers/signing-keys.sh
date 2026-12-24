@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  signer.sh: apt repository signing keys, checked by fingerprint (sourced,
+#  signing-keys.sh: apt repository signing keys, checked by fingerprint (sourced,
 #  never run; Linux only). Needs gpg and curl.
 #
 #  nowhere_fetch_signer <url> <fingerprints> <dest>
@@ -16,7 +16,7 @@
 #      no readable signing key at <url>
 #      signing key mismatch for <url> (expected <fingerprints>, got <fingerprints>)
 #
-#  NOWHERE_DOWNLOAD_MIRROR (the tests set it) works as in fetch.sh, except that
+#  NOWHERE_DOWNLOAD_MIRROR (the tests set it) works as in download.sh, except that
 #  a key file is named signer-<sha256 of its url>, since its contents may change,
 #  and its URL is logged to signers.log: keys are fetched on every refresh, pinned
 #  downloads only once.
@@ -30,7 +30,7 @@ nowhere_primary_fprs() {
 
 # nowhere_signer_hint <tool> <error>: for a mismatch, what to do about it
 nowhere_signer_hint() {
-    case "$2" in *mismatch*) printf '\n  If the vendor has announced a new key, add its fingerprint to %s'"'"'s "fingerprints" in shared/tools.json.' "$1" ;; esac
+    case "$2" in *mismatch*) printf '\n  If the vendor has announced a new key, add its fingerprint to %s'"'"'s "fingerprints" in tools.json.' "$1" ;; esac
 }
 
 nowhere_fetch_signer() {

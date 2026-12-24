@@ -2,7 +2,11 @@
 # shellcheck disable=SC2016,SC2034
 # Scenarios for the default locale (list: scenarios-locale.txt).
 
-locale_run() { bs_run bootstrap/lib/locale.sh; assert_eq "$BS_CODE" 0 "locale.sh failed: $BS_OUT"; }
+# The packages are there already, so the step has only the locale to look at
+locale_run() {
+    printf '%s\n' jq curl ca-certificates unzip > "$BS_BIN/installed.txt"
+    bs_run setup/linux/steps/01-basics.sh; assert_eq "$BS_CODE" 0 "basics failed: $BS_OUT"
+}
 
 scenario_locale_kept() {
     new_bootstrap_sandbox

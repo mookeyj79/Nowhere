@@ -1,19 +1,19 @@
 #!/bin/sh
-# Smoke test for the uvTools pins in shared/tools.json: install each one with
+# Smoke test for the uvTools pins in tools.json: install each one with
 # the real uv (network, no fakes) into a throwaway tool dir and run its --help.
 # The sandbox suites fake uv, so this is what catches a pin that cannot resolve
 # (not on PyPI, a missing commit) or a tool that cannot import on this OS,
-# before a fresh server's bootstrap does. Specs come from the install plan
-# (bootstrap/lib/plan.sh), every role.
+# before a fresh server's bootstrap does. Specs come from the tool list
+# (setup/linux/helpers/tool-list.sh), every role.
 #
 # It also asks pins whether each installed tool is at its pin, against the
 # listing the real uv prints: the fakes print the format pins expects, so only
 # this catches a uv whose listing pins would not recognise (every `update-system`
-# would then reinstall the tool). The rule is uvtool-pin.sh on Linux and
+# would then reinstall the tool). The rule is uv-tools.sh on Linux and
 # UvToolPin.ps1 (through pwsh) on Windows.
 #
 # For server-motd it also validates the config bootstrap seeds
-# (shared/server-motd/config.toml.example) with the pinned server-motd's
+# (config/server-motd.toml.example) with the pinned server-motd's
 # `check --no-probe`, so a pin move that changes the schema fails here.
 #
 # Needs uv, jq and bash; pwsh on Windows.
@@ -36,7 +36,7 @@ pinned() {
             . '$(cygpath -w "$root/bootstrap/lib/UvToolPin.ps1")'
             if (Test-NowhereUvToolPinned -Spec '$1' -Listed @(Get-Content -LiteralPath '$(cygpath -w "$2")')) { exit 0 } else { exit 1 }"
     else
-        bash -c '. "$1"; uv_pinned "$2" "$(cat "$3")"' _ "$root/bootstrap/lib/uvtool-pin.sh" "$1" "$2"
+        bash -c '. "$1"; uv_pinned "$2" "$(cat "$3")"' _ "$root/setup/linux/helpers/uv-tools.sh" "$1" "$2"
     fi
 }
 
@@ -49,12 +49,12 @@ other_pin() {
 }
 
 for role in devbox server; do
-    bash "$root/bootstrap/lib/plan.sh" "$role" --arch -
-done | awk -F'\t' '$1 == "uvtool" { print $2 "\t" $3 }' | sort -u > "$tmp/specs"
-[ -s "$tmp/specs" ] || { echo "no uvTools in the install plan" >&2; exit 1; }
+    bash "$root/setup/linux/helpers/tool-list.sh" "$role" --arch -
+done | awk -F'\t' '$1 == "python-tool" { print $2 "\t" $3 }' | sort -u > "$tmp/specs"
+[ -s "$tmp/specs" ] || { echo "no uvTools in the tool list" >&2; exit 1; }
 # plan.sh is the Linux plan: on Windows, leave out the tools 'platforms' keeps off it.
 if $windows; then
-    jq -r '.uvTools[] | select((.platforms // ["windows"]) | index("windows") | not) | .name' "$root/shared/tools.json" > "$tmp/off"
+    jq -r '.uvTools[] | select((.platforms // ["windows"]) | index("windows") | not) | .name' "$root/tools.json" > "$tmp/off"
     grep -vF -f "$tmp/off" "$tmp/specs" > "$tmp/specs.win" || true
     mv "$tmp/specs.win" "$tmp/specs"
 fi
@@ -79,7 +79,7 @@ while IFS="$(printf '\t')" read -r name spec; do
         exit 1
     fi
     if [ "$name" = server-motd ]; then
-        example="$root/shared/server-motd/config.toml.example"
+        example="$root/config/server-motd.toml.example"
         if $windows; then example=$(cygpath -w "$example"); fi
         "$UV_TOOL_BIN_DIR/$name" --config "$example" check --no-probe
     fi

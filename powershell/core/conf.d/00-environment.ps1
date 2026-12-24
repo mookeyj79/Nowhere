@@ -9,7 +9,7 @@ $OutputEncoding           = [System.Text.Encoding]::UTF8
 
 # --- Tool presence and the one-per-session bootstrap hint --------------------
 #  The profile never installs anything: a missing tool is skipped silently and
-#  50-init prints at most one "run bootstrap" hint per session.
+#  50-init prints at most one "run setup" hint per session.
 function Test-NowhereTool {
     param([Parameter(Mandatory)] [string]$Name)
     [bool](Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue)
@@ -81,8 +81,8 @@ function Test-NowhereInteractiveSession {
     $true
 }
 
-# The tools whose absence triggers the hint: shared/core-tools.txt, one per line.
-$global:NowhereCoreTools = @(Get-Content -LiteralPath (Join-Path $global:NowhereRepoDir 'shared/core-tools.txt') |
+# The tools whose absence triggers the hint: config/core-tools.txt, one per line.
+$global:NowhereCoreTools = @(Get-Content -LiteralPath (Join-Path $global:NowhereRepoDir 'config/core-tools.txt') |
     Where-Object { $_ -and $_ -notmatch '^\s*#' })
 $global:NowhereHintShown = $false
 

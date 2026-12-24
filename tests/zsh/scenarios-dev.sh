@@ -63,11 +63,11 @@ scenario_dev_editor() {
 scenario_dev_boot_tools() {
     local pkgs="kubectl docker-ce-cli gh code"
     new_bootstrap_sandbox
-    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local installed p; installed=$(bs_log installed.txt)
     for p in $pkgs; do assert_line "$installed" "$p"; done
     new_bootstrap_sandbox
-    run_bootstrap server; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     installed=$(bs_log installed.txt)
     for p in $pkgs; do assert_no_line "$installed" "$p"; done
 }
@@ -75,26 +75,26 @@ scenario_dev_boot_modules() {
     # a Linux DevBox gets the modules with no platform or with linux, through pwsh
     local log want
     new_bootstrap_sandbox
-    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     log=$(bs_log pwsh.log)
     for want in $(jq -r '.modules[] | select((.roles // ["devbox"]) | index("devbox")) | select((.platforms // ["linux"]) | index("linux")) | "\(.name):\(.version)"' "$REPO_ROOT/powershell/modules.json"); do
-        assert_line "$log" "pwsh -NoProfile -NonInteractive -File $BS_CLONE/bootstrap/lib/module-pin.ps1 ${want%%:*} ${want#*:}"
+        assert_line "$log" "pwsh -NoProfile -NonInteractive -File $BS_CLONE/setup/linux/helpers/install-module.ps1 ${want%%:*} ${want#*:}"
     done
     assert_no_match "$log" 'PSReadLine'
     # no pwsh: a strict bootstrap stops and says why
     new_bootstrap_sandbox
     rm "$BS_BIN/pwsh"
-    run_bootstrap devbox
+    run_setup devbox
     assert_eq "$BS_CODE" 1 'bootstrap carried on without pwsh'
     assert_match "$BS_OUT" 'pwsh not found; cannot install module'
     # a server gets none
     new_bootstrap_sandbox
-    run_bootstrap server; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_empty "$(bs_log pwsh.log)" 'pwsh run on a server'
 }
 scenario_dev_boot_repos() {
     new_bootstrap_sandbox
-    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local d=$BS_APT_DIR src
     src=$(cat "$d/sources.list.d/nowhere-docker.sources")
     assert_line "$src" 'URIs: https://download.docker.com/linux/ubuntu'
@@ -110,21 +110,21 @@ scenario_dev_boot_repos() {
     assert_eq "$(grep -B1 -xF 'apt-get install -y kubectl' "$BS_BIN/apt.log" | head -n 1)" 'apt-get update' \
         'kubectl installed without an apt-get update after its repository'
     local fetched1; fetched1=$(bs_fetched)
-    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "second bootstrap failed: $BS_OUT"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "second setup failed: $BS_OUT"
     assert_eq "$(bs_fetched)" "$fetched1" 'downloaded again on a bootstrapped machine'
     ! grep -q 'added the .* apt repository' <<< "$BS_OUT" || fail 'repositories rewritten on a bootstrapped machine'
     ! grep -q 'refreshed the .* apt repository' <<< "$BS_OUT" || fail 'repositories updated on a bootstrapped machine'
 }
 scenario_dev_boot_repo_refresh() {
     new_bootstrap_sandbox
-    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local d=$BS_APT_DIR
     age_docker_repo
-    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "second bootstrap failed: $BS_OUT"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "second setup failed: $BS_OUT"
     assert_match "$BS_OUT" 'refreshed the docker apt repository'
     assert_docker_repo_fresh
     assert_eq "$(grep -c refreshed <<< "$BS_OUT")" 1 'a repository that was right already was rewritten'
-    run_bootstrap devbox
+    run_setup devbox
     assert_no_match "$BS_OUT" 'refreshed the'
 }
 # age_docker_repo  docker's repository as an older bootstrap left it: an armored
@@ -145,14 +145,14 @@ assert_docker_repo_fresh() {
 scenario_dev_boot_repo_debian() {
     new_bootstrap_sandbox
     printf 'ID=debian\nVERSION_CODENAME=trixie\n' > "$BS_OS_RELEASE"
-    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local src; src=$(cat "$BS_APT_DIR/sources.list.d/nowhere-docker.sources")
     assert_line "$src" 'URIs: https://download.docker.com/linux/debian'; assert_line "$src" 'Suites: trixie'
 }
 scenario_dev_boot_repo_held() {
     new_bootstrap_sandbox
     echo docker.io > "$BS_BIN/installed.txt"
-    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_match "$BS_OUT" "docker: keeping the distro's docker.io"
     assert_no_file "$BS_APT_DIR/sources.list.d/nowhere-docker.sources"
     assert_no_line "$(bs_log installed.txt)" docker-ce-cli
@@ -161,23 +161,23 @@ scenario_dev_boot_repo_held() {
 scenario_dev_boot_repo_existing() {
     new_bootstrap_sandbox
     echo 'deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable' > "$BS_APT_DIR/sources.list.d/docker.list"
-    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_no_file "$BS_APT_DIR/sources.list.d/nowhere-docker.sources"
     assert_line "$(bs_log installed.txt)" docker-ce-cli
 }
 # keyring_fprs <keyring>: its primary keys' fingerprints, space-separated
 keyring_fprs() {
-    # shellcheck source=bootstrap/lib/signer.sh
-    . "$REPO_ROOT/bootstrap/lib/signer.sh"
+    # shellcheck source=setup/linux/helpers/signing-keys.sh
+    . "$REPO_ROOT/setup/linux/helpers/signing-keys.sh"
     GNUPGHOME=$(new_dir) gpg --batch --show-keys --with-colons "$1" 2> /dev/null | nowhere_primary_fprs | paste -sd' '
 }
 scenario_dev_boot_repo_badkey() {
     new_bootstrap_sandbox
     bs_signer kubectl "$KEYS/stranger.asc"
-    run_bootstrap devbox
+    run_setup devbox
     assert_eq "$BS_CODE" 1 'bootstrap succeeded with an untrusted key'
     assert_match "$BS_OUT" "kubectl not installed: signing key mismatch for https://pkgs.k8s.io/.* \(expected $VENDOR_FPR, got $STRANGER_FPR\)"
-    assert_match "$BS_OUT" 'kubectl.s "fingerprints" in shared/tools.json'
+    assert_match "$BS_OUT" 'kubectl.s "fingerprints" in tools.json'
     assert_no_match "$BS_OUT" 'Welcome to Nowhere'
     assert_no_file "$BS_APT_DIR/sources.list.d/nowhere-kubectl.sources"
     assert_no_file "$BS_APT_DIR/keyrings/nowhere-kubectl.gpg"
@@ -190,14 +190,14 @@ scenario_dev_boot_repo_badkey() {
     assert_match "$(bs_log chsh.log)" '^chsh '
     # the fingerprint approved, a re-run installs it and succeeds
     bs_signer kubectl "$KEYS/vendor.asc"
-    run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_line "$(bs_log installed.txt)" kubectl
 }
 scenario_dev_boot_repo_badkey_pwsh() {
     new_bootstrap_sandbox
     bs_signer pwsh "$KEYS/stranger.asc"
     mv "$BS_BIN/pwsh" "$BS_ROOT/pwsh.away"
-    run_bootstrap devbox
+    run_setup devbox
     assert_eq "$BS_CODE" 1 'bootstrap succeeded with an untrusted key'
     assert_match "$BS_OUT" 'pwsh not installed: signing key mismatch'
     assert_no_match "$BS_OUT" 'cannot install module'
@@ -206,7 +206,7 @@ scenario_dev_boot_repo_badkey_pwsh() {
 scenario_dev_boot_repo_unknown() {
     new_bootstrap_sandbox
     printf 'ID=fedora\nVERSION_ID=41\n' > "$BS_OS_RELEASE"
-    run_bootstrap devbox
-    [ "$BS_CODE" -ne 0 ] || fail 'an unknown distro should stop bootstrap'
+    run_setup devbox
+    [ "$BS_CODE" -ne 0 ] || fail 'an unknown distro should stop setup'
     assert_match "$BS_OUT" 'no apt repository for this distro'
 }

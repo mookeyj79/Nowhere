@@ -1,3 +1,3 @@
-# zsh-only scenarios for bootstrap/lib/locale.sh (same format as ../scenarios.txt).
+# zsh-only scenarios for setup/linux/steps/01-basics.sh (same format as ../scenarios.txt).
 locale-kept|zsh|n/a (Linux only)|a machine already on a UTF-8 locale, whatever its language, is left untouched
 locale-set|zsh|n/a (Linux only)|with no locale or one that is not UTF-8, LANG becomes C.UTF-8 and other lines are kept; a second run changes nothing

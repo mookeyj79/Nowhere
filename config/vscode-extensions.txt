@@ -1,4 +1,4 @@
-# VS Code extensions bootstrap installs on a DevBox (one id per line), for the
+# VS Code extensions setup installs on a DevBox (one id per line), for the
 # languages and tools Nowhere sets up. Extensions you add yourself stay.
 # A second word limits a line: windows or linux to that platform, infrastructure
 # to a DevBox with the infrastructure tools.

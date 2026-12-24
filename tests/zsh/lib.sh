@@ -4,7 +4,7 @@
 #
 #   session   run a real zsh against a throwaway HOME through a stub that sets
 #             NOWHERE_ROLE and sources zsh/profile.zsh from this clone
-#   bootstrap run bootstrap/bootstrap.sh in a throwaway HOME and clone, with a
+#   setup     run setup/linux/setup.sh in a throwaway HOME and clone, with a
 #             fake apt/dpkg/sudo/curl on PATH and a download mirror (no
 #             network, no sudo, no real machine state touched)
 
@@ -15,8 +15,8 @@ export NOWHERE_GUI=${NOWHERE_GUI:-1}
 # Likewise a GPU (nvtop is planned only with one); NOWHERE_GPU=0 tests without.
 export NOWHERE_GPU=${NOWHERE_GPU:-1}
 ZSH_BIN=$(command -v zsh || true)
-# shared/core-tools.txt as a space list: SESSION_TOOLS for "every core tool present"
-CORE_TOOLS=$(grep -v '^#' "$REPO_ROOT/shared/core-tools.txt" | tr '\n' ' ')
+# config/core-tools.txt as a space list: SESSION_TOOLS for "every core tool present"
+CORE_TOOLS=$(grep -v '^#' "$REPO_ROOT/config/core-tools.txt" | tr '\n' ' ')
 # Every pinned plugin as SESSION_PLUGINS stubs (name:file-the-profile-sources:VAR):
 # with CORE_TOOLS, a complete core install (the parity list's "core" tools).
 ALL_PLUGINS="zsh-autosuggestions:zsh-autosuggestions.zsh:C zsh-history-substring-search:zsh-history-substring-search.zsh:D zsh-syntax-highlighting:zsh-syntax-highlighting.zsh:B"
@@ -256,7 +256,7 @@ EOF
     mkdir -p "$BS_ROOT/rel" "$BS_ROOT/arsrc"
     for rarch in x64 arm64; do
         while IFS=$'\t' read -r kind rname rver rurl rsum rfmt m _; do
-            [ "$kind" = release ] || continue
+            [ "$kind" = download ] || continue
             rgroup=${rgroup_of_url[$rurl]:-$rname}
             rgroup_of_url[$rurl]=$rgroup; rgroup_of[$rname]=$rgroup
             mkdir -p "$BS_ROOT/arsrc/$rgroup/$(dirname "$m")"
@@ -264,7 +264,7 @@ EOF
             chmod +x "$BS_ROOT/arsrc/$rgroup/$m"
             echo "$rfmt" > "$BS_ROOT/arsrc/$rgroup.format"
             echo "$m" >> "$BS_ROOT/arsrc/$rgroup.members"
-        done < <(bash "$REPO_ROOT/bootstrap/lib/plan.sh" devbox --arch "$rarch")
+        done < <(bash "$REPO_ROOT/setup/linux/helpers/tool-list.sh" devbox --arch "$rarch")
     done
     for m in "$BS_ROOT"/arsrc/*.format; do
         rname=$(basename "$m" .format); rfmt=$(cat "$m")
@@ -297,13 +297,13 @@ for d, _, fs in os.walk("."):
     local kurl fam
     for fam in "ubuntu noble" "debian trixie"; do
         while IFS=$'\t' read -r kind _ _ kurl _; do
-            [ "$kind" != aptrepo ] || mirror_signer "$BS_MIRROR" "$kurl" "$KEYS/vendor.asc"
-        done < <(bash "$REPO_ROOT/bootstrap/lib/plan.sh" devbox --distro "${fam% *}" --codename "${fam#* }")
+            [ "$kind" != vendor-package ] || mirror_signer "$BS_MIRROR" "$kurl" "$KEYS/vendor.asc"
+        done < <(bash "$REPO_ROOT/setup/linux/helpers/tool-list.sh" devbox --distro "${fam% *}" --codename "${fam#* }")
     done
 
     # A minimal clone: the real bootstrap, manifests and example, in a fresh git repo.
     local p
-    for p in bootstrap shared/tools.json shared/server-motd shared/config zsh/plugins.json zsh/local.zsh.example powershell/modules.json .githooks; do
+    for p in setup/linux update tools.json config zsh/plugins.json zsh/local.zsh.example powershell/modules.json; do
         mkdir -p "$BS_CLONE/$(dirname "$p")"
         cp -r "$REPO_ROOT/$p" "$BS_CLONE/$p"
     done
@@ -311,10 +311,10 @@ for d, _, fs in os.walk("."):
     local kv
     for kv in "${BS_FAKE_SHAS[@]}"; do
         jq --arg n "${kv%%=*}" --arg s "${kv#*=}" '(.tools[] | select(.name == $n) | .release.sha256[]) |= $s' \
-            "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
+            "$BS_CLONE/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/tools.json"
     done
     jq --arg f "$VENDOR_FPR" '(.tools[] | select(.aptRepo) | .aptRepo.signer | ., .releases[]? | .fingerprints) = [$f]' \
-        "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
+        "$BS_CLONE/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/tools.json"
     # The Nerd Font: a fake release zip (a font and a Mono variant that must not be
     # installed), in the mirror and pinned in the clone's manifest.
     mkdir -p "$BS_ROOT/fontsrc"
@@ -325,7 +325,7 @@ z = zipfile.ZipFile(sys.argv[1], "w")
 for f in sorted(pathlib.Path(sys.argv[2]).iterdir()): z.write(f, f.name)
 z.close()' "$BS_ROOT/rel/FiraCode.zip" "$BS_ROOT/fontsrc"
     jq --arg s "$(bs_mirror "$BS_ROOT/rel/FiraCode.zip")" '.font.sha256 = $s' \
-        "$BS_CLONE/shared/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/shared/tools.json"
+        "$BS_CLONE/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/tools.json"
     # Plugins: local one-commit repos instead of GitHub, same names, pinned by real SHA.
     local names n repo sha
     names=$(jq -r '.plugins[].name' "$REPO_ROOT/zsh/plugins.json")
@@ -383,11 +383,11 @@ bs_run() {
         NOWHERE_APT_DIR="$BS_APT_DIR" NOWHERE_OS_RELEASE="$BS_OS_RELEASE" NOWHERE_DOWNLOAD_MIRROR="$BS_MIRROR" \
         bash "$BS_CLONE/$script" "$@" 2>&1) || BS_CODE=$?
 }
-# run_bootstrap <role> [option]  a devbox answers yes to the infrastructure tools
+# run_setup <role> [option]  a devbox answers yes to the infrastructure tools
 # unless an option is given, so no test waits for an answer on your terminal.
-run_bootstrap() {
+run_setup() {
     [ "$*" != devbox ] || set -- devbox --infrastructure
-    bs_run bootstrap/bootstrap.sh "$@"
+    bs_run setup/linux/setup.sh "$@"
 }
 
 bs_log() { cat "$BS_BIN/$1" 2> /dev/null || true; }
@@ -399,6 +399,6 @@ bs_tamper() { echo tampered >> "$BS_MIRROR/$(sha256sum "$BS_ROOT/$1" | cut -d' '
 # bs_signer <tool> <key file>  serve <key file> as the tool's signing key
 bs_signer() {
     local url
-    url=$(bash "$BS_CLONE/bootstrap/lib/plan.sh" devbox --distro ubuntu --codename noble | awk -F'\t' -v t="$1" '$1 == "aptrepo" && $2 == t { print $4 }')
+    url=$(bash "$BS_CLONE/setup/linux/helpers/tool-list.sh" devbox --distro ubuntu --codename noble | awk -F'\t' -v t="$1" '$1 == "vendor-package" && $2 == t { print $4 }')
     mirror_signer "$BS_MIRROR" "$url" "$2"
 }

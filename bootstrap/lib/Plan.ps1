@@ -1,7 +1,7 @@
 # =============================================================================
 #  Plan.ps1  (dot-source it)
 #
-#  The Windows install plan: what shared/tools.json and powershell/modules.json
+#  The Windows install plan: what tools.json and powershell/modules.json
 #  ask for on a role. Reads files only and installs nothing. bootstrap.ps1 and
 #  Sync-Pins.ps1 read this instead of interpreting the manifests themselves.
 #
@@ -17,14 +17,14 @@
 #  $env:NOWHERE_INFRASTRUCTURE is 0. The profile stub bootstrap writes sets it;
 #  unset counts as yes, so a DevBox from before the question keeps its tools.
 #
-#  The Linux plan is bootstrap/lib/plan.sh: same manifest, same spec rule.
+#  The Linux plan is setup/linux/helpers/tool-list.sh: same manifest, same spec rule.
 # =============================================================================
 
 function Get-NowherePlan {
     param(
         [Parameter(Mandatory)] [ValidateSet('devbox', 'user', 'server')] [string]$Role,
         [Parameter(Mandatory)] [string]$RepoRoot,
-        [string]$ToolsPath = (Join-Path $RepoRoot 'shared/tools.json'),
+        [string]$ToolsPath = (Join-Path $RepoRoot 'tools.json'),
         [string]$ModulesPath = (Join-Path $RepoRoot 'powershell/modules.json')
     )
     $manifest = Get-Content -LiteralPath $ToolsPath -Raw | ConvertFrom-Json

@@ -1,9 +1,9 @@
 # =============================================================================
-#  module-pin.ps1 <name> <version>
+#  install-module.ps1 <name> <version>
 #
 #  Brings one PowerShell module to exactly its pinned version, for the current
-#  user, on Linux: pins.sh runs it through pwsh for each module line in the
-#  plan. Does nothing when that version is already installed. Exits 1 when the
+#  user, on Linux: the powershell-modules step runs it for each module on the
+#  tool list. Does nothing when that version is already installed. Exits 1 when the
 #  install fails.
 #
 #  It uses Install-PSResource, which pwsh 7.4+ ships with PSGallery already

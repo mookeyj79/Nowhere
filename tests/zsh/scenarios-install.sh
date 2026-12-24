@@ -7,7 +7,7 @@
 # (apt "installs" git by linking the real one in).
 new_install_sandbox() {
     IN_ROOT=$(new_dir); IN_BIN=$IN_ROOT/fakebin; IN_HOME=$IN_ROOT/home; IN_REMOTE=$IN_ROOT/remote
-    mkdir -p "$IN_BIN" "$IN_HOME" "$IN_ROOT/host" "$IN_REMOTE/bootstrap"
+    mkdir -p "$IN_BIN" "$IN_HOME" "$IN_ROOT/host" "$IN_REMOTE/setup/linux"
     local real_git f n
     real_git=$(command -v git)
     for f in /usr/bin/* /bin/*; do
@@ -27,7 +27,7 @@ EOF
     printf '#!/bin/sh\n' > "$IN_BIN/zsh"
     echo /bin/bash > "$IN_BIN/shell"
     chmod +x "$IN_BIN"/*
-    printf '#!/usr/bin/env bash\necho "bootstrap $*" >> "%s/bootstrap.log"\n' "$IN_BIN" > "$IN_REMOTE/bootstrap/bootstrap.sh"
+    printf '#!/usr/bin/env bash\necho "bootstrap $*" >> "%s/bootstrap.log"\n' "$IN_BIN" > "$IN_REMOTE/setup/linux/setup.sh"
     git -C "$IN_REMOTE" init -q
     git -C "$IN_REMOTE" add -A
     git -C "$IN_REMOTE" -c user.name=t -c user.email=t@t commit -q -m init
@@ -47,7 +47,7 @@ scenario_install_fresh() {
     assert_line "$(in_log apt.log)" "apt-get install -y git ca-certificates"
     assert_file "$IN_HOME/.nowhere/.git"
     assert_eq "$(in_log bootstrap.log)" "bootstrap devbox" "bootstrap ran once for the role"
-    assert_empty "$(in_log chsh.log)" "install changed the login shell (bootstrap's job)"
+    assert_empty "$(in_log chsh.log)" "install changed the login shell (setup's job)"
 }
 scenario_install_rerun() {
     new_install_sandbox; run_install user

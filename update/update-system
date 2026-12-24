@@ -2,38 +2,19 @@
 # =============================================================================
 #  update-system
 #
-#  Refreshes a Debian/Ubuntu Nowhere machine in one word. With bootstrap.sh it
-#  is the only thing that installs or upgrades anything.
+#  Brings a Nowhere machine on Debian, Ubuntu or Linux Mint up to date. With
+#  setup it is the only thing that installs or upgrades anything.
 #
-#    1. system: the vendor apt repositories bootstrap added brought up to date
-#       (bootstrap/lib/apt-repo.sh: renewed signing keys, moved pins; a key that
-#       does not match its pin is reported and the old one kept, ADR 0026), then
-#       apt-get update, then upgrade with new dependencies (a new
-#       kernel or library is installed, never a package removed); via sudo
-#       unless root
-#    2. Flatpak, if installed: system apps (sudo) and the user's
-#    3. Snap, if installed: snap refresh
-#    4. pins (bootstrap/lib/pins.sh, the same module bootstrap uses): release
-#       binaries (bandwhich with its capabilities), uv tools (the login banner
-#       on a server), zsh plugins and on a devbox PowerShell modules moved to
-#       their pins, installed if missing; never floats past a pin
-#    5. uv self update, then uv python upgrade (skipped when uv is not on PATH)
-#    6. update modules: each executable in ~/.config/nowhere/update.d, one
-#       line per module (see update_modules below)
-#    7. disk cleanup: packages nothing needs any more (apt autoremove --purge)
-#       and apt's download cache, unused Flatpak runtimes, the disabled
-#       revisions snap keeps of each snap, and uv's cache of unused entries.
-#       Logs, Downloads and the Trash are never touched.
+#  What it does is the list at the bottom. A failing part is reported and the
+#  rest still run; the exit status is then 1.
 #
-#  The role comes from NOWHERE_ROLE (set by the stub); unset or unknown
-#  means server. NOWHERE_INFRASTRUCTURE (the stub too) set to 0 leaves out the
-#  infrastructure tools on a devbox.
-#  A failing step is reported and the rest still run; exit status is non-zero
-#  if any step failed.
+#  NOWHERE_ROLE and, on a devbox, NOWHERE_INFRASTRUCTURE come from ~/.zshrc and
+#  decide which tools this machine has. With no role it is a server.
 # =============================================================================
 set -uo pipefail
 
-REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+SETUP=$REPO_ROOT/setup/linux
 ROLE=server
 case "${NOWHERE_ROLE:-}" in devbox | user) ROLE=$NOWHERE_ROLE ;; esac
 FAILED=0
@@ -43,10 +24,13 @@ warn() { echo "update-system: $*" >&2; FAILED=1; }
 
 SUDO=""
 [ "$(id -u)" -eq 0 ] || SUDO=sudo
-# shellcheck source=bootstrap/lib/apt-repo.sh
-. "$REPO_ROOT/bootstrap/lib/apt-repo.sh"
+# shellcheck source=setup/linux/helpers/apt-repositories.sh
+. "$SETUP/helpers/apt-repositories.sh"
 
-# --- 1. apt -------------------------------------------------------------------
+# --- System packages ------------------------------------------------------------
+# The vendor repositories setup added come first: a renewed signing key must be
+# in place before apt-get update. A new kernel or library is installed, but no
+# package is ever removed here.
 update_apt() {
     if ! command -v apt-get > /dev/null 2>&1; then
         echo "apt-get not found, skipping system packages"
@@ -60,7 +44,7 @@ update_apt() {
     fi
 }
 
-# --- 2. Flatpak -------------------------------------------------------------------
+# --- Flatpak -----------------------------------------------------------------------
 update_flatpak() {
     command -v flatpak > /dev/null 2>&1 || return 0
     step "Flatpak apps"
@@ -68,23 +52,30 @@ update_flatpak() {
     flatpak update -y --noninteractive --user || warn "flatpak update (user) failed"
 }
 
-# --- 3. Snap ------------------------------------------------------------------------
+# --- Snap --------------------------------------------------------------------------
 update_snap() {
     command -v snap > /dev/null 2>&1 || return 0
     step "Snap packages"
     $SUDO snap refresh || warn "snap refresh failed"
 }
 
-# --- 2. pins --------------------------------------------------------------------
-update_pins() {
-    step "pinned tools and plugins ($ROLE)"
-    bash "$REPO_ROOT/bootstrap/lib/pins.sh" "$ROLE" || warn "some pins could not be brought into place"
+# --- Nowhere's tools ----------------------------------------------------------------
+# The same steps setup runs: each tool goes to the version Nowhere names, and is
+# installed if it is missing. They leave alone what is already right.
+update_nowhere_tools() {
+    step "Nowhere's tools ($ROLE)"
+    run_step 05-downloaded-tools
+    if command -v uv > /dev/null 2>&1; then run_step 06-python; else echo "uv not found, skipping Python (run setup)"; fi
+    run_step 07-zsh-plugins
+    [ "$ROLE" = devbox ] || return 0
+    if command -v pwsh > /dev/null 2>&1; then run_step 08-powershell-modules; else echo "pwsh not found, skipping its modules (run setup)"; fi
 }
+run_step() { bash "$SETUP/steps/$1.sh" || warn "$1: not everything could be brought up to date"; }
 
-# --- 3. uv --------------------------------------------------------------------------
+# --- uv, and the Python it manages -------------------------------------------------
 update_uv() {
     if ! command -v uv > /dev/null 2>&1; then
-        echo "uv not found, skipping (run bootstrap)"
+        echo "uv not found, skipping (run setup)"
         return 0
     fi
     step "uv self update"
@@ -93,8 +84,8 @@ update_uv() {
     uv python upgrade || warn "uv python upgrade failed"
 }
 
-# --- 6. Update modules ---------------------------------------------------------------
-# A machine's own tools that apt, Flatpak and the pins don't reach. Each module
+# --- Your own update modules ---------------------------------------------------------
+# A machine's own tools that nothing above reaches. Each module
 # is one executable in ~/.config/nowhere/update.d, run in name order, as the
 # user (it calls sudo itself when it needs to), with no arguments. Its file
 # name, less a .sh extension, is the name shown. It checks for a newer version
@@ -130,7 +121,9 @@ update_modules() {
     done
 }
 
-# --- 7. Disk cleanup -------------------------------------------------------------------
+# --- Disk cleanup ----------------------------------------------------------------------
+# Packages nothing needs any more, and what apt, Flatpak, snap and uv keep of old
+# versions. Logs, Downloads and the Trash are never touched.
 clean_disk() {
     step "cleaning disk"
     if command -v apt-get > /dev/null 2>&1; then
@@ -153,13 +146,13 @@ clean_disk() {
     fi
 }
 
-update_apt
-update_flatpak
-update_snap
-update_pins
-update_uv
-update_modules
-clean_disk
+update_apt              # system packages
+update_flatpak          # Flatpak apps, yours and the system's
+update_snap             # snaps
+update_nowhere_tools    # the tools setup installed outside apt
+update_uv               # uv itself, and Python's newest patch
+update_modules          # your own modules in ~/.config/nowhere/update.d
+clean_disk              # what is left over
 
 if [ "$FAILED" -eq 0 ]; then step "update complete"; else echo "update-system: finished with errors" >&2; fi
 exit "$FAILED"
