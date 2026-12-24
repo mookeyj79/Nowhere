@@ -62,6 +62,8 @@
     { "name": "bats",      "layer": "dev", "packages": { "apt": "bats" } },
     { "name": "gparted",   "layer": "dev", "gui": true, "packages": { "apt": "gparted" } },
     { "name": "diskgenius", "layer": "dev", "packages": { "winget": "Eassos.DiskGenius" } },
+    { "name": "wiztree",   "layer": "dev", "packages": { "winget": "AntibodySoftware.WizTree" } },
+    { "name": "tree",      "layer": "dev", "packages": { "apt": "tree" } },
     { "name": "code",      "layer": "dev", "gui": true, "packages": { "winget": "Microsoft.VisualStudioCode", "apt": "code" },
       "aptRepo": { "signer": { "url": "https://packages.microsoft.com/keys/microsoft.asc", "fingerprints": ["BC528686B50D79E339D3721CEB3E94ADBE1229CF"] }, "uris": "https://packages.microsoft.com/repos/code", "suites": "stable", "components": "main", "debconf": ["code code/add-microsoft-repo boolean false"] } }
   ],

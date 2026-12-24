@@ -15,6 +15,6 @@ Nowhere holds what a stranger would expect from "a nice shell, the same everywhe
 - **gitleaks and the commit hook** on machines that never commit to Nowhere. gitleaks is a DevBox tool, and the hook is turned on by hand in a clone you commit from.
 - **Repairs for machines set up by older versions:** the theme script's cleanup, and the move from `~/Nowhere` to `~/.nowhere`.
 
-## An exception
+## Exceptions
 
-GParted and DiskGenius are on a DevBox because the owner chose to have them there, though a disk editor isn't part of a shell and DiskGenius is proprietary. They are not a precedent.
+GParted and DiskGenius are on a DevBox because the owner chose to have them there, though a disk editor isn't part of a shell and DiskGenius is proprietary. WizTree, also proprietary and free only for personal use, joined them later the same way, though gdu already shows what fills a drive. They are not a precedent.

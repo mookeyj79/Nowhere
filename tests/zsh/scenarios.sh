@@ -421,8 +421,8 @@ scenario_boot_linux_routes() {
     # every release pins a version and a sha256 for both arches
     miss=$(jq -r '.tools[] | select(.release) | select((.release.version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$") | not) or (.release.sha256.x64 | test("^[0-9a-f]{64}$") | not) or (.release.sha256.arm64 | test("^[0-9a-f]{64}$") | not)) | .name' "$m")
     assert_empty "$miss" 'release pins incomplete'
-    # every dev tool has a Linux route too, but DiskGenius, which is Windows only (Linux gets GParted)
-    miss=$(jq -r '.tools[] | select(.layer == "dev") | select(.name != "diskgenius") | select((.packages.apt // .release // .installer) | not) | .name' "$m")
+    # every dev tool has a Linux route too, but DiskGenius and WizTree, which are Windows only (Linux gets GParted, and gdu everywhere)
+    miss=$(jq -r '.tools[] | select(.layer == "dev") | select(.name != "diskgenius" and .name != "wiztree") | select((.packages.apt // .release // .installer) | not) | .name' "$m")
     assert_empty "$miss" 'dev tools with no Linux route'
     # every vendor repository pins its key and names a package
     miss=$(jq -r '.tools[] | select(.aptRepo) | select(([.aptRepo.signer | ., .releases[]? | (.url and (.fingerprints | length > 0 and all(test("^[0-9A-F]{40}$"))))] | all | not) or (.packages.apt | not) or (.aptRepo.uris | not) or (.aptRepo.suites | not)) | .name' "$m")

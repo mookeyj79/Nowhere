@@ -104,7 +104,7 @@ Describe 'Get-NowhereToolList' {
             $env:NOWHERE_INFRASTRUCTURE = '0'
             $names = (Get-NowhereToolList -Role devbox -RepoRoot $script:RepoRoot).Name
             foreach ($n in 'kubectl', 'helm', 'k9s', 'docker', 'tofu', 'sops', 'age') { $names | Should -Not -Contain $n }
-            foreach ($n in 'gh', 'gitleaks', 'code', 'diskgenius', 'prek') { $names | Should -Contain $n }
+            foreach ($n in 'gh', 'gitleaks', 'code', 'diskgenius', 'wiztree', 'prek') { $names | Should -Contain $n }
         } finally { $env:NOWHERE_INFRASTRUCTURE = $saved }
     }
     It 'plans every pinned module at its version' {
