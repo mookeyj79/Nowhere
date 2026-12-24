@@ -17,7 +17,9 @@
 #      signing key mismatch for <url> (expected <fingerprints>, got <fingerprints>)
 #
 #  NOWHERE_DOWNLOAD_MIRROR (the tests set it) works as in fetch.sh, except that
-#  a key file is named signer-<sha256 of its url>, since its contents may change.
+#  a key file is named signer-<sha256 of its url>, since its contents may change,
+#  and its URL is logged to signers.log: keys are fetched on every refresh, pinned
+#  downloads only once.
 # =============================================================================
 
 # nowhere_primary_fprs: the primary keys' fingerprints in a gpg --with-colons
@@ -26,12 +28,17 @@ nowhere_primary_fprs() {
     awk -F: '$1 == "pub" { p = 1 } $1 == "sub" { p = 0 } $1 == "fpr" && p { print $10; p = 0 }'
 }
 
+# nowhere_signer_hint <tool> <error>: for a mismatch, what to do about it
+nowhere_signer_hint() {
+    case "$2" in *mismatch*) printf '\n  If the vendor has announced a new key, add its fingerprint to %s'"'"'s "fingerprints" in shared/tools.json.' "$1" ;; esac
+}
+
 nowhere_fetch_signer() {
     local url=$1 want=$2 dest=$3 work got fpr bad="" name
     rm -f "$dest"
     work=$(mktemp -d) || return 1
     if [ -n "${NOWHERE_DOWNLOAD_MIRROR:-}" ]; then
-        { echo "$url" >> "$NOWHERE_DOWNLOAD_MIRROR/fetched.log"; } 2> /dev/null || true
+        { echo "$url" >> "$NOWHERE_DOWNLOAD_MIRROR/signers.log"; } 2> /dev/null || true
         name=signer-$(printf %s "$url" | sha256sum | cut -d' ' -f1)
         cp "$NOWHERE_DOWNLOAD_MIRROR/$name" "$work/key" 2> /dev/null
     else

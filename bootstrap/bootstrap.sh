@@ -9,6 +9,8 @@
 #       apt, then the timezone (America/Chicago on a devbox or user machine,
 #       Etc/UTC on a server; left to Windows in WSL) and the en_US.UTF-8
 #       locale (lib/locale.sh)
+#       Vendor apt repositories an earlier run added are refreshed here too
+#       (lib/apt-repo.sh: renewed keys, moved pins)
 #    1. apt packages from the install plan (lib/plan.sh: shared/tools.json,
 #       core always, dev on devbox; the distro's python3, pip, setuptools and
 #       wheel on a devbox or server; nvtop only with a GPU; libcap2-bin for
@@ -56,8 +58,6 @@ case "$REPO_ROOT" in *"'"*) echo "clone path must not contain a single quote" >&
 LIB=$REPO_ROOT/bootstrap/lib
 # shellcheck source=bootstrap/lib/fetch.sh
 . "$LIB/fetch.sh"
-# shellcheck source=bootstrap/lib/signer.sh
-. "$LIB/signer.sh"
 BIN_DIR=$HOME/.local/bin
 CONFIG_DIR=$HOME/.config/nowhere
 ZSHRC=$HOME/.zshrc
@@ -67,6 +67,8 @@ die() { echo "bootstrap: $*" >&2; exit 1; }
 
 SUDO=""
 [ "$(id -u)" -eq 0 ] || SUDO=sudo
+# shellcheck source=bootstrap/lib/apt-repo.sh
+. "$LIB/apt-repo.sh"
 export PATH="$BIN_DIR:$PATH"
 
 TMP=$(mktemp -d)
@@ -98,6 +100,11 @@ PLAN=$(bash "$LIB/plan.sh" "$ROLE") || die "cannot read the install plan"
 # planned <kind>: the first field after the kind, one line per planned action
 planned() { awk -F'\t' -v k="$1" '$1 == k { print $2 }' <<< "$PLAN"; }
 
+# --- 0b. Vendor apt repositories from an earlier run ------------------------------
+# Refreshed before anything needs apt-get update, which an expired key would spoil.
+SKIPPED=()
+nowhere_refresh_repos || SKIPPED+=("${REPO_PROBLEMS[@]}")
+
 # --- 1. apt packages ------------------------------------------------------------
 mapfile -t APT_IDS < <(planned apt)
 # setcap, for a release binary that carries capabilities (bandwhich)
@@ -116,8 +123,6 @@ apt_ensure "${APT_IDS[@]}"
 # entries for one URI with different keys. Each sources file names this
 # machine's architecture: with a foreign one enabled (i386 for Steam or Wine),
 # apt would otherwise ask every vendor for it and note that most have none.
-APT_DIR=${NOWHERE_APT_DIR:-/etc/apt}
-DPKG_ARCH=$(dpkg --print-architecture 2> /dev/null || true)
 repo_listed() {
     local f
     for f in "$APT_DIR"/sources.list "$APT_DIR"/sources.list.d/*; do
@@ -126,35 +131,12 @@ repo_listed() {
     done
     return 1
 }
-# write_sources <file>: the deb822 sources file for the current tool
-write_sources() {
-    {
-        echo "Types: deb"
-        echo "URIs: $uris"
-        echo "Suites: $suites"
-        [ "$comps" = - ] || echo "Components: $comps"
-        [ -z "$DPKG_ARCH" ] || echo "Architectures: $DPKG_ARCH"
-        echo "Signed-By: $keyring"
-    } > "$1"
-}
-SKIPPED=()
 SKIP_MODULES=""
 while IFS=$'\t' read -r _ tool pkg key_url key_fprs uris suites comps replaces debconf; do
     src=$APT_DIR/sources.list.d/nowhere-$tool.sources
-    # Installed already: bring the sources file Nowhere wrote for it up to date
-    # (an older bootstrap's lacks Architectures) with the keyring it names, and
-    # download nothing. Any other install is left alone.
-    if dpkg -s "$pkg" > /dev/null 2>&1; then
-        { [ -f "$src" ] && [ "$uris" != - ]; } || continue
-        keyring=$(sed -n 's/^Signed-By: //p' "$src")
-        [ -n "$keyring" ] || continue
-        write_sources "$TMP/$tool.sources"
-        if ! cmp -s "$TMP/$tool.sources" "$src"; then
-            $SUDO install -m 644 "$TMP/$tool.sources" "$src"
-            step "updated the $tool apt repository ($src)"
-        fi
-        continue
-    fi
+    # Installed already: a repository Nowhere added for it was refreshed above,
+    # and any other install is left alone.
+    dpkg -s "$pkg" > /dev/null 2>&1 && continue
     held=""
     if [ "$replaces" != - ]; then
         for r in ${replaces//,/ }; do dpkg -s "$r" > /dev/null 2>&1 && held=$r && break; done
@@ -167,17 +149,15 @@ while IFS=$'\t' read -r _ tool pkg key_url key_fprs uris suites comps replaces d
     if ! repo_listed "$src" "$uris"; then
         command -v gpg > /dev/null 2>&1 || apt_ensure gpg
         if ! err=$(nowhere_fetch_signer "$key_url" "$key_fprs" "$TMP/$tool.key" 2>&1); then
-            case "$err" in *mismatch*) err+=$'\n'"  If the vendor has announced a new key, add its fingerprint to $tool's \"fingerprints\" in shared/tools.json." ;; esac
-            SKIPPED+=("$tool not installed: $err")
+            SKIPPED+=("$tool not installed: $err$(nowhere_signer_hint "$tool" "$err")")
             step "$tool: no trusted signing key, so it is skipped (details at the end)"
             [ "$tool" != pwsh ] || SKIP_MODULES=1
             continue
         fi
-        keyring=$APT_DIR/keyrings/nowhere-$tool.gpg
-        write_sources "$TMP/$tool.sources"
-        if ! $SUDO cmp -s "$TMP/$tool.key" "$keyring" || ! $SUDO cmp -s "$TMP/$tool.sources" "$src"; then
-            $SUDO install -D -m 644 "$TMP/$tool.key" "$keyring"
-            $SUDO install -D -m 644 "$TMP/$tool.sources" "$src"
+        rc=0
+        nowhere_write_repo "$tool" "$TMP/$tool.key" "$uris" "$suites" "$comps" || rc=$?
+        [ "$rc" -ne 2 ] || die "$tool: could not write its apt repository under $APT_DIR"
+        if [ "$rc" -eq 0 ]; then
             step "added the $tool apt repository ($src)"
             APT_UPDATED=""
         fi

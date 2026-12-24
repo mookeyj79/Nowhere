@@ -111,22 +111,36 @@ scenario_dev_boot_repos() {
         'kubectl installed without an apt-get update after its repository'
     local fetched1; fetched1=$(bs_fetched)
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "second bootstrap failed: $BS_OUT"
-    assert_eq "$(bs_fetched)" "$fetched1" 'keys fetched again on a bootstrapped machine'
+    assert_eq "$(bs_fetched)" "$fetched1" 'downloaded again on a bootstrapped machine'
     ! grep -q 'added the .* apt repository' <<< "$BS_OUT" || fail 'repositories rewritten on a bootstrapped machine'
-    ! grep -q 'updated the .* apt repository' <<< "$BS_OUT" || fail 'repositories updated on a bootstrapped machine'
+    ! grep -q 'refreshed the .* apt repository' <<< "$BS_OUT" || fail 'repositories updated on a bootstrapped machine'
 }
 scenario_dev_boot_repo_refresh() {
     new_bootstrap_sandbox
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "bootstrap failed: $BS_OUT"
-    local f=$BS_APT_DIR/sources.list.d/nowhere-docker.sources fetched1
-    # an older bootstrap's file: no Architectures line
-    grep -v '^Architectures:' "$f" > "$f.old"; mv "$f.old" "$f"
-    fetched1=$(bs_fetched)
+    local d=$BS_APT_DIR
+    age_docker_repo
     run_bootstrap devbox; assert_eq "$BS_CODE" 0 "second bootstrap failed: $BS_OUT"
-    assert_match "$BS_OUT" 'updated the docker apt repository'
-    assert_line "$(cat "$f")" 'Architectures: amd64'
-    assert_line "$(cat "$f")" "Signed-By: $BS_APT_DIR/keyrings/nowhere-docker.gpg"
-    assert_eq "$(bs_fetched)" "$fetched1" 'key fetched again to refresh a sources file'
+    assert_match "$BS_OUT" 'refreshed the docker apt repository'
+    assert_docker_repo_fresh
+    assert_eq "$(grep -c refreshed <<< "$BS_OUT")" 1 'a repository that was right already was rewritten'
+    run_bootstrap devbox
+    assert_no_match "$BS_OUT" 'refreshed the'
+}
+# age_docker_repo  docker's repository as an older bootstrap left it: an armored
+# .asc key, since expired, and a sources file with no Architectures line
+age_docker_repo() {
+    local f=$BS_APT_DIR/sources.list.d/nowhere-docker.sources
+    rm "$BS_APT_DIR/keyrings/nowhere-docker.gpg"
+    cp "$KEYS/vendor-expired.asc" "$BS_APT_DIR/keyrings/nowhere-docker.asc"
+    sed -i '/^Architectures:/d; s/nowhere-docker\.gpg/nowhere-docker.asc/' "$f"
+}
+assert_docker_repo_fresh() {
+    local f; f=$(cat "$BS_APT_DIR/sources.list.d/nowhere-docker.sources")
+    assert_line "$f" 'Architectures: amd64'
+    assert_line "$f" "Signed-By: $BS_APT_DIR/keyrings/nowhere-docker.gpg"
+    cmp -s "$BS_APT_DIR/keyrings/nowhere-docker.gpg" "$BS_APT_DIR/keyrings/nowhere-gh.gpg" || fail 'the renewed key is not in place'
+    assert_no_file "$BS_APT_DIR/keyrings/nowhere-docker.asc"
 }
 scenario_dev_boot_repo_debian() {
     new_bootstrap_sandbox

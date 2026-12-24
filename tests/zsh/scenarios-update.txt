@@ -14,3 +14,5 @@ update-release-caps|zsh|n/a (bandwhich is Linux only)|a release binary update pu
 update-modules|both|UpdateSystem.Tests: Invoke-NowhereUpdateModules / reports each module by its exit code|each executable in ~/.config/nowhere/update.d runs in name order: 0 done, 100 already latest, 101 not installed; output hidden; non-executables skipped
 update-modules-fail|both|UpdateSystem.Tests: Invoke-NowhereUpdate / a failed update module fails the run|a failed module's output is shown, the rest still run, and update exits non-zero
 update-modules-none|both|UpdateSystem.Tests: Invoke-NowhereUpdateModules / does nothing without a module folder|no module folder: no step and no error
+update-repos|zsh|n/a (vendor apt repositories are Linux only)|every vendor repository Nowhere added gets its renewed key and current sources before apt-get update; the owner's own are untouched
+update-repos-badkey|zsh|n/a (vendor apt repositories are Linux only)|a key that is not pinned or cannot be downloaded is reported, the current one kept, the rest still run, exit is non-zero

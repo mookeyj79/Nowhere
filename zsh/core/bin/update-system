@@ -5,7 +5,10 @@
 #  Refreshes a Debian/Ubuntu Nowhere machine in one word. With bootstrap.sh it
 #  is the only thing that installs or upgrades anything.
 #
-#    1. system: apt-get update, then upgrade with new dependencies (a new
+#    1. system: the vendor apt repositories bootstrap added brought up to date
+#       (bootstrap/lib/apt-repo.sh: renewed signing keys, moved pins; a key that
+#       does not match its pin is reported and the old one kept, ADR 0026), then
+#       apt-get update, then upgrade with new dependencies (a new
 #       kernel or library is installed, never a package removed); via sudo
 #       unless root
 #    2. Flatpak, if installed: system apps (sudo) and the user's
@@ -40,6 +43,8 @@ warn() { echo "update-system: $*" >&2; FAILED=1; }
 
 SUDO=""
 [ "$(id -u)" -eq 0 ] || SUDO=sudo
+# shellcheck source=bootstrap/lib/apt-repo.sh
+. "$REPO_ROOT/bootstrap/lib/apt-repo.sh"
 
 # --- 1. apt -------------------------------------------------------------------
 update_apt() {
@@ -47,6 +52,8 @@ update_apt() {
         echo "apt-get not found, skipping system packages"
         return 0
     fi
+    local p
+    nowhere_refresh_repos || for p in "${REPO_PROBLEMS[@]}"; do warn "$p"; done
     step "apt packages"
     if ! { $SUDO apt-get update && $SUDO apt-get upgrade -y --with-new-pkgs; }; then
         warn "apt step failed"
