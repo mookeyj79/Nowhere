@@ -174,9 +174,9 @@ Describe 'Test-NowhereInteractiveSession' -ForEach @(@{ Cases = $script:SessionC
 }
 
 Describe 'docs' {
-    It 'README states install-profile and uninstall-profile are not used' {
-        $readme = Get-Content (Join-Path $script:RepoRoot 'README.md') -Raw
-        $readme | Should -Match 'install-profile'
-        $readme | Should -Match 'uninstall-profile'
+    It 'the server docs say install-profile and uninstall-profile are not used' {
+        $doc = Get-Content (Join-Path $script:RepoRoot 'docs/servers.md') -Raw
+        $doc | Should -Match 'install-profile'
+        $doc | Should -Match 'uninstall-profile'
     }
 }

@@ -1,243 +1,85 @@
 # Nowhere
 
-[Glossary](GLOSSARY.md) · [Design decisions](docs/adr/) · [Real-machine checklist](docs/real-machine-checklist.md) · [License](LICENSE)
+**One shell that feels the same on every machine: ZSH on Linux, PowerShell on Windows.**
+
+[Commands](docs/commands.md) · [What it installs](docs/tools.md) · [Settings](docs/settings.md) · [Setup in detail](docs/setup.md) · [Design decisions](docs/adr/) · [License](LICENSE)
 
 [![CI](https://github.com/mookeyj79/Nowhere/actions/workflows/gitleaks.yml/badge.svg)](https://github.com/mookeyj79/Nowhere/actions/workflows/gitleaks.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-My personal shell environment: one setup that feels the same on every machine I log into. PowerShell on Windows, ZSH on Linux.
+Nowhere sets up a fast prompt, better versions of everyday tools, and one set of commands that you type the same way everywhere. It shows you everything it will change before it changes anything, and it can put your old shell back.
 
-- [What you get](#what-you-get)
-- [Roles](#roles)
-- [Setup](#setup)
-- [Layout](#layout)
-- [Tool settings](#tool-settings)
-- [Startup file and local override](#startup-file-and-local-override)
-- [Colors](#colors)
-- [Servers and the MOTD](#servers-and-the-motd)
-- [`update-system`](#update-system)
-- [Tests](#tests)
-- [Committing](#committing)
-- [License](#license)
+It runs on Debian 13+, Ubuntu 24.04+, Linux Mint 22+, Windows 10 and 11, and Windows Server.
+
+## See what it would do
+
+This shows every tool it would install and every file it would change, then stops. It downloads Nowhere to `~/.nowhere`, and installs git and jq (PowerShell 7 and git on Windows) if you don't have them.
+
+```sh
+# Linux
+curl -fsSL https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.sh | bash -s -- user --preview
+```
+
+```powershell
+# Windows, from an elevated PowerShell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.ps1))) user -Preview
+```
+
+## Install it
+
+Run the same line without the preview option. It shows the same list, and asks before it goes ahead. Then open a new terminal.
+
+Pick the word that fits the machine:
+
+| | For | Adds |
+| --- | --- | --- |
+| `user` | An everyday computer | The shell, the prompt and the command-line tools |
+| `devbox` | A computer you develop on | VS Code, GitHub's CLI, linters and more. It asks whether you also want the infrastructure tools: Kubernetes, Docker, OpenTofu and Ansible |
+| `server` | A server | A login banner with the machine's state |
 
 ## What you get
 
-The same commands in both shells, on every role:
+- **A prompt** that shows the folder, git state and how the last command went, in your terminal's own colors.
+- **Better everyday tools:** `eza` for `ls`, `bat` for `cat`, `ripgrep` and `fd` to search, `fzf` to find anything, `zoxide` to jump between folders, `btop` to watch the machine.
+- **The same commands everywhere:** `ll`, `gst`, `mkcd`, `extract`, `goto` and [many more](docs/commands.md).
+- **One command to update everything:** [`update-system`](docs/update-system.md) covers the system, your apps and these tools.
+- **Suggestions, syntax colors and tab completion** as you type.
 
-- **Prompt and tools:** a Starship prompt, zoxide, fzf, eza, bat, ripgrep, fd, less, hexyl, btop, nvim, nano, dos2unix, carapace completions, and syntax highlighting with autosuggestions.
-- **Monitoring:** duf (disk space, in the terminal's colors) and gdu (disk usage), and on Linux s-tui (CPU clocks, temperatures, power and a stress test), bandwhich (bandwidth per process and connection, without sudo) and, on a machine with a GPU, nvtop (GPU load, memory and processes; NVIDIA, AMD and Intel).
-- **Profile commands:** `reload`, `editp` (open the clone in `EDITOR`), `aliases [pattern]` and `update-system`.
-- **Navigation:** `goto <bookmark>` (`goto` alone lists them; add your own in the local override), `mkcd <dir>`, and `..` up to `.....`.
-- **Helpers:** `gcl` (git clone and cd), a curl-backed `wget` where the real one is missing, and git and eza aliases such as `gst`, `gco`, `glog`, `ll`, `la` and `lt`, each only when its tool is installed.
-- **Python virtualenvs (uv-backed):** `mkvirtualenv`, `workon`, `lsvirtualenv`, `rmvirtualenv`, `cdvirtualenv`, `seedvenv`, `pipinstall` and `activate` for project-local `.venv` folders.
-- **DevBox only:** gh, VS Code, gitleaks, prek (git hooks from `.pre-commit-config.yaml`), a disk editor (GParted or DiskGenius), and PowerShell 7 on Linux.
-- **Infrastructure tools, if you want them on a DevBox:** kubectl, helm, k9s (the Kubernetes TUI), the Docker CLI, OpenTofu, sops, age and Ansible, with aliases for them (`kgp`, `dcup`, `topl`, ...), each guarded by its tool. PowerShell runs `ansible`, `ansible-playbook` and the other Ansible commands through WSL, so set the WSL distro up as a Linux DevBox too.
+## What it changes
 
-## Roles
+- **Your startup file** (`~/.zshrc` or your PowerShell profile) is replaced by a few lines that load Nowhere. Yours is kept beside it.
+- **Your login shell** becomes zsh, on Linux.
+- **nano, nvim, screen, btop and VS Code** get a few settings. A setting or file of your own always wins.
+- **Programs** are installed with apt or winget, or downloaded and checked against a checksum. [Where each one comes from](docs/setup.md#where-tools-come-from).
 
-Six roles: DevBox, User and Server, each on Windows or Linux. A **core** layer is shared by all six; the **dev layer** is added only on a DevBox. Servers also get the `server-motd` login banner. A User machine is an everyday desktop or laptop that is not a DevBox: core only, no MOTD.
+Your own settings go in `~/.config/nowhere/local.zsh` or `local.ps1`, which Nowhere never changes. [Everything you can set](docs/settings.md).
 
-| Role | Shell | Layers | Setup | `EDITOR` | Notes |
-| --- | --- | --- | --- | --- | --- |
-| Windows DevBox | PowerShell 7 | core + dev | `setup/windows/setup.ps1 devbox` | `code --wait` | kubectl/helm/docker/tofu aliases, Ansible via WSL |
-| Windows User | PowerShell 7 | core | `setup/windows/setup.ps1 user` | `nano` | `update-system` = every step but WSL |
-| Windows Server | PowerShell 7 | core | `setup/windows/setup.ps1 server` | `nano` | `server-motd` at login, `update-system` = Windows Update, winget and pins |
-| Linux DevBox | ZSH | core + dev | `setup/linux/setup.sh devbox` | `code --wait`, or `nano` without VS Code | dev aliases, tools guarded by presence |
-| Linux User | ZSH | core | `setup/linux/setup.sh user` | `nano` | the same `update-system` as every Linux role |
-| Linux Server | ZSH | core | `setup/linux/setup.sh server` | `nano` | `server-motd` via the root `update-motd.d` hook |
-
-The role is set by the startup file (below). A missing or unknown role behaves as `server`. Linux support: Debian 13+, Ubuntu 24.04+ and Linux Mint 22+ (LMDE too).
-
-## Tools it installs
-
-Setup installs these and `update-system` keeps them at their pins (`tools.json`, `powershell/modules.json`, `config/vscode-extensions.txt`). Every role gets the core tools; a DevBox adds the dev tools, and the infrastructure tools if you say yes to them.
-
-**Core (every role)**
-
-| Tool | What it is | Windows | Linux |
-| --- | --- | --- | --- |
-| Starship | The prompt | ✓ | ✓ |
-| zoxide | `z`, a `cd` that learns your folders | ✓ | ✓ |
-| fzf | Fuzzy finder for history, files and folders | ✓ | ✓ |
-| eza | `ls` with colors, icons and git status | ✓ | ✓ |
-| bat | `cat` with syntax highlighting | ✓ | ✓ |
-| carapace | Tab completions for hundreds of commands | ✓ | ✓ |
-| uv | Python and Python tools; Python 3.14 is the default `python` | ✓ | ✓ |
-| git | Version control | ✓ | ✓ |
-| less | Pager | ✓ | ✓ |
-| ripgrep | `rg`, fast text search | ✓ | ✓ |
-| fd | Fast file search | ✓ | ✓ |
-| nano | Text editor (`EDITOR` on User and Server) | ✓ | ✓ |
-| Neovim | Text editor | ✓ | ✓ |
-| hexyl | Hex viewer | ✓ | ✓ |
-| btop | CPU, memory, disk, network and processes | ✓ | ✓ |
-| duf | Free space on every drive | ✓ | ✓ |
-| gdu | Disk usage browser | ✓ | ✓ |
-| dos2unix | Line ending converter | ✓ | ✓ |
-| zsh | The shell |  | ✓ |
-| screen | Terminal multiplexer |  | ✓ |
-| s-tui | CPU clocks, temperatures, power and a stress test |  | ✓ |
-| bandwhich | Bandwidth per process and connection |  | ✓ |
-| nvtop | GPU load, memory and processes (only with a GPU) |  | ✓ |
-| Python 3 with pip, setuptools and wheel | The distro's Python, for apt scripts and Ansible (DevBox and Server) |  | ✓ |
-| FiraCode Nerd Font | The terminal and editor font (not on a server) | ✓ | ✓ |
-| PSReadLine, PSFzf | PowerShell line editing and fzf keys | ✓ |  |
-| PSWindowsUpdate | Windows Update from PowerShell | ✓ |  |
-| server-motd | The login banner (Server only) | ✓ | ✓ |
-
-**Dev (DevBox only)**
-
-| Tool | What it is | Windows | Linux |
-| --- | --- | --- | --- |
-| VS Code | Editor (`EDITOR` on a DevBox), with the extensions below | ✓ | ✓ |
-| gh | GitHub CLI | ✓ | ✓ |
-| gitleaks | Blocks commits that contain secrets | ✓ | ✓ |
-| GParted | Disk partition editor (only with a desktop) |  | ✓ |
-| DiskGenius | Disk partition editor (proprietary, with a free edition) | ✓ |  |
-| prek | Git hooks from `.pre-commit-config.yaml` | ✓ | ✓ |
-| ShellCheck | Shell script linter | ✓ | ✓ |
-| Pester, PSScriptAnalyzer | PowerShell test runner and linter | ✓ | ✓ |
-| bats | Shell test runner; Windows runs it through WSL |  | ✓ |
-| PowerShell 7 | The Windows shell, on Linux too |  | ✓ |
-| Python headers | `python3-dev`, for building Python packages |  | ✓ |
-
-**Infrastructure (a DevBox that said yes)**
-
-Setup asks once and keeps the answer in the startup file. To change it, run setup again with `--infrastructure` or `--no-infrastructure` (`-Infrastructure` or `-NoInfrastructure` on Windows); a no leaves tools that are already installed in place. A DevBox set up before the question existed counts as yes.
-
-| Tool | What it is | Windows | Linux |
-| --- | --- | --- | --- |
-| kubectl, Helm, k9s | Kubernetes CLI, package manager and TUI | ✓ | ✓ |
-| Docker CLI | Containers | ✓ | ✓ |
-| OpenTofu | Infrastructure as code | ✓ | ✓ |
-| sops, age | Encrypted secrets files | ✓ | ✓ |
-| Ansible | `ansible-core`; Windows runs it through WSL |  | ✓ |
-
-VS Code extensions: Python, Ruff, PowerShell, ShellCheck, YAML, Even Better TOML, EditorConfig, Remote - SSH and Remote - WSL (Windows only). With the infrastructure tools: OpenTofu, HCL, Ansible, Container Tools and Kubernetes.
-
-## Setup
-
-On a fresh machine, one line installs git (and PowerShell 7 on Windows) with apt or winget, clones the repo to `~/.nowhere` (set `NOWHERE_DIR` to put it elsewhere, or re-run to fast-forward it), and runs setup for the role. On Linux, setup also makes zsh the login shell (a terminal that is already open keeps its shell; on a desktop, log out and back in).
+## Take it off again
 
 ```sh
-# Linux (Debian, Ubuntu, Linux Mint)
-curl -fsSL https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.sh | bash -s -- devbox   # or: user, server
+bash ~/.nowhere/setup/linux/uninstall.sh                # Linux
 ```
 
 ```powershell
-# Windows (elevated Windows PowerShell 5.1 or PowerShell 7; needs winget)
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.ps1))) devbox   # or: user, server
+pwsh -File ~/.nowhere/setup/windows/uninstall.ps1       # Windows
 ```
 
-Setup shows what it will do and asks before it changes anything else. Add `--preview` to stop there, or `--yes` to skip the question (`-Preview` and `-Yes` on Windows). To take Nowhere off again, run `setup/linux/uninstall.sh` or `setup\windows\uninstall.ps1` from the clone.
+This puts your old startup file, settings and login shell back. The programs stay, and it says which they are.
 
-On a DevBox it asks whether to add the infrastructure tools. To answer ahead, end the Linux line with `devbox --infrastructure` or `devbox --no-infrastructure`, and the Windows line with `devbox -Infrastructure` or `devbox -NoInfrastructure`. With no terminal to ask on, the answer is no.
+## Read the code
 
-To do it by hand, clone the repo anywhere, or copy the folder over from another machine (setup installs git itself), then run the setup for the machine's role. It is idempotent: re-running changes nothing that is already done. On Windows, run it (or the one-liner) from an elevated PowerShell: winget then installs every tool machine-wide (`--scope machine`), where the elevated `update-system` can upgrade it. When a machine-wide install fails (the shell isn't elevated, or the package has only a per-user installer), it warns and installs that tool for the current user instead ([ADR 0017](docs/adr/0017-winget-installs-machine-wide.md)).
+The whole install is a list you can read in a minute: [`setup/linux/setup.sh`](setup/linux/setup.sh) or [`setup/windows/setup.ps1`](setup/windows/setup.ps1). Each line is one file.
 
-```powershell
-# Windows (PowerShell 7, from the clone)
-pwsh -File setup/windows/setup.ps1 devbox     # or: user, server
-```
-
-```sh
-# Linux (Debian, Ubuntu, Linux Mint, from the clone)
-bash setup/linux/setup.sh devbox            # or: user, server
-```
-
-Setup installs tools from `tools.json` (winget on Windows, apt plus checksum-pinned release binaries on Linux: starship, carapace, eza, hexyl and bandwhich, on a devbox gitleaks, and with the infrastructure tools helm, k9s, tofu, sops and age (with age-keygen); core always, dev tools on a devbox). bandwhich gets the capabilities it needs to see traffic with `sudo setcap`, again whenever a new pin or `update-system` replaces the binary, so it runs without sudo. nvtop is installed only when the machine has an NVIDIA, AMD or Intel GPU. A Linux DevBox or Server also gets the distro's own Python packages (`python3`, `python3-pip`, `python3-setuptools`, `python3-wheel`, and on a DevBox `python3-dev`) for system scripts and Ansible; `python3` in your shell is still uv's. On a Linux DevBox, kubectl, docker, gh, PowerShell 7 (`pwsh`; Microsoft publishes none for Ubuntu on arm64, so it is skipped there) and (on a machine with a desktop) code come from their vendors' apt repositories (Kubernetes, Docker, GitHub, Microsoft), which setup adds under `/etc/apt/sources.list.d/nowhere-<tool>.sources` with a signing key pinned by fingerprint, so `update-system` keeps them current, along with the repositories themselves: it fetches each vendor's current key, checks it, and replaces the old one. If the distro's own package of the tool is already installed (`kubernetes-client`, `docker.io`, `docker-cli`), setup keeps it and says so; remove it and re-run setup to switch. If you already added one of those repositories yourself, setup uses yours. apt installs run without prompts: VS Code's question about adding Microsoft's repository is answered no, since setup has already added it. A Linux machine whose default locale isn't a UTF-8 one gets `C.UTF-8`, which the prompt's icons need; any UTF-8 locale stays, and so does the timezone. It installs `uv` with Astral's official installer if absent, then uv's Python 3.14 as the default `python` and `python3` (`~/.local/bin`; `update-system` keeps it on the newest patch), installs pinned PowerShell modules (on Windows, and on a Linux DevBox through `pwsh`) and ZSH plugins, writes the **startup file** and the tool settings (see [Tool settings](#tool-settings)), seeds the **local override**, and on a server installs `server-motd`. The header of each setup script lists its exact steps. Open a new shell afterwards.
-
-To check the install, open a new shell: the Starship prompt appears and no hint to run setup is printed.
-
-Setup stops at the first install that fails, with one exception: a vendor repository whose signing key can't be downloaded, or isn't one of the fingerprints pinned in `tools.json`, skips that tool only. Setup sets up everything else, then prints the reason and exits 1. If the vendor has announced a new key, add its fingerprint there and re-run ([ADR 0026](docs/adr/0026-signing-keys-are-pinned-by-fingerprint.md)). `update-system` reports each failure and carries on.
-
-If a tool, module or plugin is missing, the profile starts silently and prints one hint to run setup. On Linux, setup installs every tool, so the hint clears once it has run.
-
-Windows Server 2022 and older have no winget: setup warns, skips only the core tool install, and carries on; install the listed tools by hand or use a Server 2025 image.
-
-## Layout
-
-| Path | Contents |
+| Path | |
 | --- | --- |
-| `install.sh`, `install.ps1` | The one-line installs: they download Nowhere and run setup |
-| `setup/linux/`, `setup/windows/` | `setup.sh` or `setup.ps1`, the whole install as a list; `steps/`, one file per step, with the same names on both; `helpers/`, what the steps share |
-| `update/` | `update-system` for Linux, `Update-System.ps1` for Windows |
-| `zsh/`, `powershell/` | What your shell loads: a `profile` file, then `core/conf.d/` and, on a DevBox, `dev/conf.d/`, in one filename order |
-| `config/` | Settings for the tools (see [Tool settings](#tool-settings)), the Starship prompt, the server banner's example config, and the few tools the shell needs at startup |
-| `tools.json` | What gets installed. [Its guide](docs/tool-list.md) explains every key |
-| `tests/` | Sandboxed tests for both shells (see [Tests](#tests)) |
-| `docs/` | Design decisions (`adr/`), the tool list's guide, agent docs and the [real-machine checklist](docs/real-machine-checklist.md) |
-| `scripts/` | `check-signing-keys.sh`, which checks the vendors' live signing keys against the tool list |
-| `.githooks/`, `.github/` | The gitleaks commit hook, and CI |
+| `setup/` | The install, for each system: `steps/` in order, and the `helpers/` they share |
+| `tools.json` | What gets installed: [how to read or change it](docs/tool-list.md) |
+| `config/` | The settings for each tool |
+| `zsh/`, `powershell/` | What your shell loads |
+| `update/` | `update-system` |
+| `tests/` | [Tests](docs/tests.md) that run setup and both shells in a sandbox |
 
-conf.d numbering (same on both shells): `00` environment, `05` tool settings, `10` line editor, `20` completions, `30` aliases (one-liners only), `35` helpers (logic), `40` profile commands (`reload`, `editp`, `update-system`, `aliases`), `41` goto, `42` venv helpers, `50` init (zoxide, Starship), `60` MOTD (PowerShell server only), `90` syntax highlighting (ZSH). Dev layer files use the `01`, `31` and `36` slots, plus `43` (Ansible via WSL) on PowerShell.
-
-## Tool settings
-
-Nowhere's settings for the tools it installs live in `config/`. Each tool reads them from the clone, so a pull changes them; your own settings in the tool's usual file still come after Nowhere's and win.
-
-| Tool | Settings | How the tool finds them |
-| --- | --- | --- |
-| bat | `ansi` theme (the terminal's colors), line numbers, git changes, `.tofu` as Terraform | `BAT_CONFIG_PATH` |
-| ripgrep | smart case, hidden files, never `.git/` | `RIPGREP_CONFIG_PATH` |
-| less | smart-case search (`-i`); every file goes through bat for syntax colors | `LESS`, `LESSOPEN` |
-| man | colored by bat (when `col` is installed) | `MANPAGER` |
-| fzf | file and directory lists from fd (hidden files, no `.git`); a bat preview on Ctrl+t, an eza tree on Alt+c; the list reads top-down | `FZF_*` variables; PSFzf on PowerShell |
-| nano | line numbers, 4-space soft tabs, soft wrap, mouse, scroll bar, history and positions kept, the distro's syntax files | a `# >>> nowhere config >>>` block at the top of `~/.nanorc` |
-| nvim | relative numbers, space leader, system clipboard, smart-case search, persistent undo, 4-space indents | `init.lua` (`%LOCALAPPDATA%\nvim` on Windows) runs `config/nvim.lua` |
-| screen (Linux) | like tmux: Ctrl+b prefix, a status bar, `\|`/`%` and `-`/`"` split and open a shell, `hjkl` and `o` move between panes, `x` closes one, `z` keeps only this one, `,` renames, `&` kills, `r` reloads | `~/.screenrc` sources `config/screenrc` |
-| btop | updates every 500 ms | `update_ms` in `btop.conf` |
-| tofu (DevBox) | one shared provider cache | `TF_PLUGIN_CACHE_DIR` |
-| VS Code (DevBox) | the extensions in `vscode-extensions.txt` (a second word limits one to `windows`, `linux` or a DevBox with the `infrastructure` tools) and the settings in `vscode-settings.json`: FiraCode Nerd Font with ligatures in the editor and terminal | extensions installed when missing; each setting added only while `settings.json` lacks it, so a value you set stays |
-| The terminal (DevBox and User, with a desktop) | FiraCode Nerd Font, installed for your user (pinned in `tools.json`) | set by setup in Windows Terminal, GNOME Terminal and Xfce Terminal while they are on their default font (VS Code's come with its settings); a font you chose stays |
-
-Setup writes the nano block, the nvim and screen files and btop's interval, and never replaces a file it did not write: if you already have an `init.lua`, `init.vim` or `.screenrc`, it prints the line to add instead. Re-run setup after a change to `config/nanorc`. Everything else is read live. VS Code and GParted are installed on a Linux DevBox only when the machine has a desktop. WSL counts as having none, as its desktop is the Windows host's; set `export NOWHERE_GUI=0` (or `1`) in `local.zsh` to decide for a machine, so `update-system` agrees with setup.
-
-Both shells also get: history with timestamps, `#` comments at the prompt, Home/End/Delete and Ctrl+arrow keys, Ctrl+x Ctrl+e to edit the line in `$EDITOR`, Esc Esc to put `sudo` in front of the line (or the last command), `extract <archive>`, `copypath [path]` and `copyfile <file>` (the clipboard, or OSC 52 over SSH), and the git aliases `gsw`, `gswc`, `grs`, `grst`, `gcp`, `grv`, `grbc`, `grba` and `glo`. zsh adds case-insensitive grouped completion, `AUTO_CD`, `cd -<Tab>` for recent directories, and the distro's command-not-found hook when it is installed.
-
-## Startup file and local override
-
-- **Startup file**: a few lines at `$PROFILE` (PowerShell) or `~/.zshrc` (ZSH) that set `NOWHERE_ROLE` (`devbox`, `user` or `server`), on a DevBox `NOWHERE_INFRASTRUCTURE` (`1` or `0`), and source the profile from the clone. Setup writes it and backs up a different existing one.
-- **Local override**: `~/.config/nowhere/local.ps1` or `local.zsh`, outside the repo and never committed, sourced before any conf.d file. It holds machine-specific values: `NOWHERE_HOME`, the editor, `goto` bookmarks, the WSL distro, tokens. Every key is optional and read with a default. Setup seeds it from `local.ps1.example` / `local.zsh.example` with owner-only permissions and never overwrites it.
-
-## Colors
-
-Every color Nowhere sets, in the Starship prompt, PSReadLine and zsh-syntax-highlighting, is one of the terminal's sixteen, by name, so the shell takes on whatever scheme the terminal has. Switch the terminal between a dark and a light scheme and the prompt and command line follow. Where both shells color the same kind of token they use the same color; `tests/syntax-colors.txt` records the mapping and both suites check it. (zsh-syntax-highlighting colors a variable only inside double quotes; PSReadLine colors every `$var`.) bat uses its `ansi` theme and duf runs as `duf --theme ansi` in both shells, so they draw in the terminal's colors too, as s-tui, bandwhich and nvtop always do; gdu keeps its own colors, set only in your own `~/.gdu.yaml`.
-
-Nowhere does no theming ([ADR 0019](docs/adr/0019-nowhere-does-no-theming.md)). To give the terminal or a tool a color scheme, follow that theme's own install guide.
-
-## Servers and the MOTD
-
-Servers show `server-motd`, installed from a pinned commit of its repo with `uv tool install "server-motd @ git+https://github.com/mookeyj79/Server-MOTD@<commit>"`. The commit pin is in `tools.json` under `uvTools`, and setup and `update-system` both reinstall when the installed pin differs. Nowhere owns the login hook, so do not run `server-motd install-profile` or `uninstall-profile` on a Nowhere machine. The hook runs it with `config.toml` alone, so the banner is in the terminal's own colors unless that config sets a `[colors]` table. Where the banner runs:
-
-- Windows Server: the PowerShell profile (`60-motd.ps1`) runs it on the `server` role, in interactive login sessions only: `ssh host cmd` (`pwsh -c`), Ansible (`-NonInteractive -EncodedCommand`), `-File` scripts and redirected output never get the banner in their output. Config at `%ProgramData%\server-motd\config.toml`.
-- Linux Server: setup writes `/etc/update-motd.d/50-server-motd`, which runs the binary by absolute path. Config at `/etc/server-motd/config.toml`. The ZSH profile never calls it. `server-motd` is installed system-wide with sudo (`UV_TOOL_DIR=/opt/nowhere/uv-tools`, binary in `/usr/local/bin`, both root-owned). If the binary is missing, the hook exits quietly and the login goes on.
-
-Both configs are seeded from `config/server-motd.toml.example`, mode owner-only, never overwritten. The seed is upstream's example config: the modules that work on every Server (IPs, uptime, CPU, memory, disks, logins, processes) are on, and `load` (Linux only), `updates` (Ubuntu only) and the service modules (Tautulli, qBittorrent, SABnzbd, rTorrent, Sonarr, Radarr, Lidarr) are there commented out. Uncomment what the Server runs, then check it with `server-motd --config <path> check --no-probe`. The keys are documented in Server-MOTD's [configuration reference](https://github.com/mookeyj79/Server-MOTD/blob/master/docs/configuration.md). On Windows, a per-user `%APPDATA%\server-motd\config.toml` takes precedence over the seeded one. DevBoxes and User machines never show the MOTD.
-
-## `update-system`
-
-The one maintenance command on every role: `Update-System` on Windows, `update-system` on Linux. On Windows it needs an elevated session, and runs Windows Update, winget, Microsoft Store apps, Tools (`uv self update`, then pins: uv tools and PowerShell modules), WSL, and disk cleanup. The Store step runs winget's `msstore` source, then the Store's own update agent for the apps winget can't match. A bare run includes it only when the Microsoft Store is installed. winget runs twice: machine-wide packages in the elevated session, then the per-user ones as the user signed in to the desktop, without admin rights, through a short-lived scheduled task, so apps installed for one user update too ([ADR 0023](docs/adr/0023-update-upgrades-winget-in-both-scopes.md)); with no one signed in (SSH) that pass is skipped. Switches (`-Windows`, `-Winget`, `-Store`, `-Tools`, `-WSL`, `-Modules`, `-DiskCleanup`) pick individual steps. On a User machine a bare `update-system` runs every step but WSL. On a server it runs Windows Update, Tools, Modules, and winget where it exists. The steps a bare run skips stay available as explicit switches. `Update-PSProfile` runs only the pins and needs no elevation. Disk cleanup runs Disk Cleanup's safe categories (never Downloads, the Recycle Bin or an old Windows install) and prunes uv's cache. On Linux `update-system` runs `update/update-system`: apt (`upgrade --with-new-pkgs`, so a new kernel installs and nothing is removed), Flatpak (system and user) and Snap when installed, pins (release binaries, uv tools, ZSH plugins, and on a DevBox PowerShell modules), `uv self update`, update modules, then disk cleanup: `apt autoremove --purge` and `apt clean`, unused Flatpak runtimes, the disabled revisions snap keeps, and `uv cache prune`; logs, Downloads and the Trash are left alone. On both systems a step that fails is reported, the rest still run, and `update-system` exits non-zero. It is the only thing besides setup that installs or upgrades, and it never moves anything past its pin.
-
-**Update modules** keep current the tools a machine has that none of those reach, such as a vendor's install script or a `.deb` from a release page ([ADR 0016](docs/adr/0016-update-runs-update-modules.md)). Each is one file in `~/.config/nowhere/update.d/`: an executable on Linux, a `.ps1` on Windows. `update-system` runs them in name order and prints a line for each, named by the file (less `.sh` or `.ps1`): `[*] Updating Rust...done.` A module checks for a newer version itself and answers with its exit code: 0 updated (`done.`), 100 already the latest (`Already latest.`), 101 not installed (`Not installed.`), anything else failed, which prints its output and makes `update-system` exit non-zero. It runs as you, and on Linux calls `sudo` itself when it needs to. Nowhere ships no modules.
-
-## Tests
-
-- `tests/zsh/run.sh`: real `zsh` against a throwaway HOME with a fake apt. Pinned downloads come from a local mirror: `NOWHERE_DOWNLOAD_MIRROR=<dir>` makes every checksum-pinned download read `<dir>/<sha256>` instead of the network, still verified (both setups, pins and the font). A signing key is `<dir>/signer-<sha256 of its URL>`, checked by fingerprint with real gpg; the test keys are in `tests/zsh/keys/`. A fake curl serves only the uv installer, which has no pin. Needs `zsh`, `jq` and `gpg`. Run `bash tests/zsh/run.sh [scenario-id ...]`.
-- `tests/powershell/`: Pester 5.5+ against a real `pwsh` in a throwaway HOME. Run `Invoke-Pester tests/powershell` (slow, several minutes). Pester result files (`testResults.xml`) are git-ignored.
-- `tests/scenarios.txt` (and `tests/zsh/scenarios-*.txt`) lists the scenario ids and their pwsh counterparts. Before running anything, the zsh harness checks that every line is a well-formed record, no id appears twice, and the index and the `scenario_*` functions match in both directions (`tests/zsh/index.sh`). `Parity.Tests.ps1` checks the same records and that every counterpart it names exists.
-- `tests/parity.txt` is the one list **both** suites read (`Parity.Tests.ps1` and `scenarios-parity.sh`): core command names, tool guards, role gating, `EDITOR` defaults, the local override, and missing-tool silence must be identical in pwsh and zsh. Each row picks a role, the tools on PATH (or `core` for a complete install) and a local override, then checks a command, a variable or the hint count. Add a line there to extend the parity contract.
-- `tests/syntax-colors.txt` is the other file both suites read: the color name of each token both shells color (command, string, comment, keyword, variable, error, ghost text), checked against PSReadLine (`Contract.Tests.ps1`) and `ZSH_HIGHLIGHT_STYLES` (`scenarios-line-editor.sh`).
-- `tests/uvtools-smoke.sh`: installs every `uvTools` pin in the install plan with the real `uv` (network), runs its `--help`, validates the seeded `server-motd` config with that pin's `check --no-probe`, and checks that pins recognises it at its pin from the real `uv tool list` output (and does not mistake another pin for it). Needs `uv`, `jq` and `bash` (and `pwsh` on Windows). Run `sh tests/uvtools-smoke.sh`.
-- CI (`.github/workflows/gitleaks.yml`) runs gitleaks, shellcheck, Pester on Windows, the zsh harness on Ubuntu, and the uvTools smoke test on both. `.github/workflows/signing-keys.yml` runs `scripts/check-signing-keys.sh` every Monday, and on pull requests that touch the pins: for each supported distro release, it fails when a vendor's live key is not pinned, can sign for no more than 30 days, or is not the key that signs the repository.
-
-The sandboxes cannot show that a real machine feels right; use [`docs/real-machine-checklist.md`](docs/real-machine-checklist.md) after setting up each role.
-
-## Committing
-
-This is a personal setup, shared for reference: fork it and adapt it rather than sending pull requests.
-
-Turn on the secrets hook in a clone you commit from with `git config core.hooksPath .githooks`; it needs [gitleaks](https://github.com/gitleaks/gitleaks) installed.
+Want it different? Fork it, change `tools.json` and `config/`, and set `NOWHERE_REPO` to your fork's address when you run the install line. Before you commit, turn on the check that keeps secrets out: `git config core.hooksPath .githooks` (it needs [gitleaks](https://github.com/gitleaks/gitleaks)).
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE)

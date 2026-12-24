@@ -1,6 +1,6 @@
 # Nowhere
 
-A personal shell environment: one setup that feels the same on every machine I log into.
+One shell that feels the same on every machine: ZSH on Linux, PowerShell on Windows.
 
 ## Language
 
