@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  update
+#  update-system
 #
 #  Refreshes a Debian/Ubuntu Nowhere machine in one word. With bootstrap.sh it
 #  is the only thing that installs or upgrades anything.
@@ -36,7 +36,7 @@ case "${NOWHERE_ROLE:-}" in devbox | user) ROLE=$NOWHERE_ROLE ;; esac
 FAILED=0
 
 step() { echo "==> $*"; }
-warn() { echo "update: $*" >&2; FAILED=1; }
+warn() { echo "update-system: $*" >&2; FAILED=1; }
 
 SUDO=""
 [ "$(id -u)" -eq 0 ] || SUDO=sudo
@@ -155,5 +155,5 @@ update_uv
 update_modules
 clean_disk
 
-if [ "$FAILED" -eq 0 ]; then step "update complete"; else echo "update: finished with errors" >&2; fi
+if [ "$FAILED" -eq 0 ]; then step "update complete"; else echo "update-system: finished with errors" >&2; fi
 exit "$FAILED"

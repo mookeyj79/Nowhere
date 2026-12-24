@@ -10,7 +10,7 @@
 #
 #    NOWHERE_GUI=1 or 0   decides, before anything is detected. Export it in
 #                         the local override (local.zsh) to make the choice
-#                         stick: update runs from the shell, so it inherits it.
+#                         stick: update-system runs from the shell, so it inherits it.
 #    WSL                  no desktop. WSLg sets DISPLAY and WAYLAND_DISPLAY
 #                         and systemd may boot to graphical.target, but the
 #                         desktop is the Windows host's: VS Code and the font

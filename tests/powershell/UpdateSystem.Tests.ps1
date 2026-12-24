@@ -21,19 +21,19 @@ BeforeAll {
 }
 
 Describe 'Resolve-UpdateSteps' {
-    It 'a bare update on a devbox runs every step, in order' {
+    It 'a bare Update-System on a devbox runs every step, in order' {
         Resolve-UpdateSteps -Role devbox | Should -Be @('Windows', 'Winget', 'Store', 'Tools', 'WSL', 'Modules', 'DiskCleanup')
     }
-    It 'a bare update on a user machine runs every step but WSL' {
+    It 'a bare Update-System on a user machine runs every step but WSL' {
         Resolve-UpdateSteps -Role user | Should -Be @('Windows', 'Winget', 'Store', 'Tools', 'Modules', 'DiskCleanup')
     }
-    It 'a bare update on a server runs Windows Update, winget, Tools and Modules' {
+    It 'a bare Update-System on a server runs Windows Update, winget, Tools and Modules' {
         Resolve-UpdateSteps -Role server -HaveWinget $true -HaveStore $false | Should -Be @('Windows', 'Winget', 'Tools', 'Modules')
     }
     It 'a server without winget skips the winget step' {
         Resolve-UpdateSteps -Role server -HaveWinget $false -HaveStore $false | Should -Be @('Windows', 'Tools', 'Modules')
     }
-    It 'a bare update runs Store only when the Microsoft Store is installed' {
+    It 'a bare Update-System runs Store only when the Microsoft Store is installed' {
         Resolve-UpdateSteps -Role devbox -HaveStore $false | Should -Be @('Windows', 'Winget', 'Tools', 'WSL', 'Modules', 'DiskCleanup')
         Resolve-UpdateSteps -Role user -HaveStore $false | Should -Be @('Windows', 'Winget', 'Tools', 'Modules', 'DiskCleanup')
         Resolve-UpdateSteps -Role server -HaveStore $true | Should -Be @('Windows', 'Winget', 'Store', 'Tools', 'Modules')

@@ -12,12 +12,8 @@ Describe 'dev alias layer' {
     }
 }
 
-Describe 'update' {
-    It 'resolves to Update-System' {
-        $r = Invoke-NowhereSession -Role server -Probe '(Get-Alias update).ResolvedCommand.Name'
-        $r.Output | Should -Contain 'Update-System'
-    }
-    It 'Update-PSProfile brings modules to their pins and never runs winget' {
+Describe 'Update-PSProfile' {
+    It 'brings modules to their pins and never runs winget' {
         $probe = 'function Get-Module { }; function Install-Module { "INSTALL $($args -join '' '')" }; Update-PSProfile'
         $r = Invoke-NowhereSession -Role devbox -Tools winget -Probe $probe
         $r.Errors | Should -BeNullOrEmpty

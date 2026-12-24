@@ -12,7 +12,7 @@
 # NowhereEditor='code --wait'
 
 # Desktop or not, for VS Code and the font (default: detected; WSL never has
-# one). Exported, so update installs by the same answer as bootstrap (ADR 0021).
+# one). Exported, so update-system installs by the same answer as bootstrap (ADR 0021).
 # export NOWHERE_GUI=0
 
 # Extra or overriding `goto` bookmarks (name=path)
