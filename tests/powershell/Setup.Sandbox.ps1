@@ -1,4 +1,4 @@
-# Sandbox seam for bootstrap.ps1: run it in a child pwsh against a throwaway
+# Sandbox seam for setup.ps1: run it in a child pwsh against a throwaway
 # HOME and clone, with a faked winget on PATH, a faked Install-Module, a
 # faked Invoke-RestMethod and a download mirror (NOWHERE_DOWNLOAD_MIRROR, in
 # <bin>/mirror). No network, no admin, no real machine state touched.
@@ -31,13 +31,13 @@ elseif ($args[0] -eq 'tool' -and $args[1] -eq 'list') {
 exit 0
 '@
 
-function Remove-BootstrapSandboxes {
+function Remove-SetupSandboxes {
     foreach ($r in $script:Sandboxes) { Remove-Item $r -Recurse -Force -ErrorAction SilentlyContinue }
     if ($IsWindows) { Remove-Item 'HKCU:\Software\NowhereTest' -Recurse -Force -ErrorAction SilentlyContinue }
     $script:Sandboxes = @()
 }
 
-function New-BootstrapSandbox {
+function New-SetupSandbox {
     param([switch]$WithUv, [switch]$NoWinget, [switch]$NoMachineScope)
     $root = Join-Path ([IO.Path]::GetTempPath()) ('nowhere-bs-' + [guid]::NewGuid().ToString('N'))
     $bin  = Join-Path $root 'fakebin'
@@ -66,8 +66,8 @@ switch ($args[0]) {
     # Fake code: a host VS Code must never install extensions from a test.
     Set-Content (Join-Path $bin 'code.ps1') 'Add-Content (Join-Path $PSScriptRoot ''code.log'') ("code " + ($args -join '' ''))'
 
-    # A minimal clone: the real bootstrap, manifests and example, in a fresh git repo.
-    foreach ($p in 'bootstrap', 'tools.json', 'config', 'powershell/local.ps1.example', 'powershell/modules.json', '.githooks') {
+    # A minimal clone: the real setup, manifests and example, in a fresh git repo.
+    foreach ($p in 'setup/windows', 'tools.json', 'config', 'powershell/local.ps1.example', 'powershell/modules.json') {
         $src = Join-Path $script:RepoRoot $p
         if (Test-Path $src) {
             $dst = Join-Path $clone $p
@@ -102,7 +102,7 @@ switch ($args[0]) {
 }
 
 # The child's PATH: the fake bin, then pwsh's and git's directories. On Linux
-# those are often /usr/bin, which can hold a distro uv that bootstrap would find
+# those are often /usr/bin, which can hold a distro uv that setup would find
 # instead of the fake (skipping the installer, running real `uv tool install`s).
 # A host directory holding a uv is replaced by a mirror of links to its other
 # entries, so the only uv in reach is the fake one.
@@ -113,7 +113,7 @@ function Get-SandboxPath {
     $mirror = Join-Path $Sandbox.Root 'hostbin'
     $dirs = foreach ($d in $hostDirs) {
         if (-not ($script:HostUvNames | Where-Object { Test-Path (Join-Path $d $_) })) { $d; continue }
-        if ($IsWindows) { throw "uv found in $d, which the bootstrap sandbox needs on PATH; it would shadow the fake uv" }
+        if ($IsWindows) { throw "uv found in $d, which the setup sandbox needs on PATH; it would shadow the fake uv" }
         New-Item -ItemType Directory -Path $mirror -Force | Out-Null
         # first link wins on a duplicate name; ln reports it and goes on
         & /bin/sh -c 'ln -s "$1"/* "$2"/ 2> /dev/null; true' sh $d $mirror
@@ -123,9 +123,9 @@ function Get-SandboxPath {
     @($Sandbox.Bin) + @($dirs | Select-Object -Unique) -join [IO.Path]::PathSeparator
 }
 
-# Invoke-Bootstrap <sandbox> [-Role] [-Options]  a devbox answers yes to the
+# Invoke-Setup <sandbox> [-Role] [-Options]  a devbox answers yes to the
 # infrastructure tools unless -Options says otherwise; '' gives no answer.
-function Invoke-Bootstrap {
+function Invoke-Setup {
     param($Sandbox, [string]$Role = 'devbox', [string]$Options = $(if ($Role -eq 'devbox') { '-Infrastructure' }))
     $pwsh = (Get-Process -Id $PID).Path
     $path = Get-SandboxPath $Sandbox
@@ -145,14 +145,15 @@ function Invoke-RestMethod {
     '$null'
 }
 '@
-    $script = Join-Path $Sandbox.Clone 'bootstrap/bootstrap.ps1'
-    $cmd = "$fakes`n& '$script' '$Role' $Options -RepoRoot '$($Sandbox.Clone)' -ProfilePath '$($Sandbox.Profile)' -ConfigDir '$($Sandbox.Config)' -MotdConfigDir '$($Sandbox.MotdConfig)'"
+    $script = Join-Path $Sandbox.Clone 'setup/windows/setup.ps1'
+    $cmd = "$fakes`n& '$script' '$Role' $Options"
     # XDG_CONFIG_HOME and LOCALAPPDATA too: the tool settings step writes under them.
     $vars = @{ PATH = $path; HOME = $Sandbox.Home; USERPROFILE = $Sandbox.Home; FAKE_BIN = $Sandbox.Bin
                XDG_CONFIG_HOME = (Join-Path $Sandbox.Home '.config'); LOCALAPPDATA = (Join-Path $Sandbox.Home 'AppData/Local')
                APPDATA = (Join-Path $Sandbox.Home 'AppData/Roaming'); XDG_DATA_HOME = (Join-Path $Sandbox.Home '.local/share')
                NOWHERE_FONT_REGISTRY = $Sandbox.FontRegistry; NOWHERE_DOWNLOAD_MIRROR = $Sandbox.Mirror
-               NOWHERE_INFRASTRUCTURE = $null; FAKE_MODULES = $modDir; FAKE_UV_BODY = $script:FakeUv; PSModulePath = $modDir }
+               NOWHERE_INFRASTRUCTURE = $null; NOWHERE_ROLE = $null; NOWHERE_TEST_HOME = $Sandbox.Home
+               ProgramData = (Join-Path $Sandbox.Root 'programdata'); FAKE_MODULES = $modDir; FAKE_UV_BODY = $script:FakeUv; PSModulePath = $modDir }
     $saved = @{}
     foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
     try {
@@ -185,12 +186,13 @@ Add-Content (Join-Path $PSScriptRoot 'code.log') ("code " + ($args -join ' '))
 if ($args[0] -eq '--list-extensions') { 'ms-python.python' }
 '@
     $pwsh = (Get-Process -Id $PID).Path
-    $script = Join-Path $Sandbox.Clone 'bootstrap/lib/Configs.ps1'
+    # The tool settings step, and on a devbox the VS Code one, as setup runs them
     $h = $Sandbox.Home
-    $cmd = "& '$script' -Role '$Role' -RepoRoot '$($Sandbox.Clone)' -HomeDir '$h' -NvimDir '$(Join-Path $h '.config/nvim')' -BtopDir '$(Join-Path $h '.config/btop')'"
+    $steps = @('10-tool-settings') + @(if ($Role -eq 'devbox') { '11-vscode' })
+    $cmd = ($steps | ForEach-Object { "& '$(Join-Path $Sandbox.Clone "setup/windows/steps/$_.ps1")'; if (`$LASTEXITCODE) { exit 1 }" }) -join '; '
     # APPDATA too: VS Code's settings live under it on Windows, and a test must never write the real one.
     $vars = @{ PATH = (Get-SandboxPath $Sandbox); HOME = $h; USERPROFILE = $h; XDG_CONFIG_HOME = (Join-Path $h '.config')
-               APPDATA = (Join-Path $h 'AppData/Roaming'); LOCALAPPDATA = (Join-Path $h 'AppData/Local'); NOWHERE_INFRASTRUCTURE = $Infrastructure }
+               APPDATA = (Join-Path $h 'AppData/Roaming'); LOCALAPPDATA = (Join-Path $h 'AppData/Local'); NOWHERE_INFRASTRUCTURE = $Infrastructure; NOWHERE_ROLE = $Role; NOWHERE_TEST_HOME = $h }
     $saved = @{}
     foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
     try {
@@ -211,11 +213,12 @@ function Invoke-Font {
     Set-Content (Join-Path $Sandbox.Bin 'code.ps1') 'Add-Content (Join-Path $PSScriptRoot ''code.log'') ("code " + ($args -join '' ''))'
     $pwsh = (Get-Process -Id $PID).Path
     $h = $Sandbox.Home
-    $cmd = "& '$(Join-Path $Sandbox.Clone 'bootstrap/lib/Font.ps1')' -Role '$Role' -RepoRoot '$($Sandbox.Clone)'"
+    $cmd = "& '$(Join-Path $Sandbox.Clone 'setup/windows/steps/12-font.ps1')'"
     $vars = @{ PATH = (Get-SandboxPath $Sandbox); HOME = $h; USERPROFILE = $h; FAKE_BIN = $Sandbox.Bin
                XDG_CONFIG_HOME = (Join-Path $h '.config'); XDG_DATA_HOME = (Join-Path $h '.local/share')
                LOCALAPPDATA = (Join-Path $h 'AppData/Local'); APPDATA = (Join-Path $h 'AppData/Roaming')
-               NOWHERE_FONT_REGISTRY = $Sandbox.FontRegistry; NOWHERE_DOWNLOAD_MIRROR = $Sandbox.Mirror }
+               NOWHERE_FONT_REGISTRY = $Sandbox.FontRegistry; NOWHERE_DOWNLOAD_MIRROR = $Sandbox.Mirror
+               NOWHERE_ROLE = $Role; NOWHERE_TEST_HOME = $h }
     $saved = @{}
     foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
     try {

@@ -7,7 +7,7 @@
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding           = [System.Text.Encoding]::UTF8
 
-# --- Tool presence and the one-per-session bootstrap hint --------------------
+# --- Tool presence and the one-per-session setup hint --------------------
 #  The profile never installs anything: a missing tool is skipped silently and
 #  50-init prints at most one "run setup" hint per session.
 function Test-NowhereTool {
@@ -97,9 +97,6 @@ $env:LESS  = '-R -F -X -i'   # -R color passthrough, -F quit if one screen, -X n
 # Central virtualenv store — mirrors virtualenvwrapper convention
 # uv venvs go here via mkvirtualenv; project-local .venv dirs are separate
 $env:WORKON_HOME = Join-Path $HOME '.venvs'
-
-# Local bin — scripts that live alongside the profile, available everywhere
-# (core/bin and dev/bin are added to PATH by profile.ps1)
 
 # Cache for generated init scripts and completions
 $global:NowhereCacheDir =

@@ -1,5 +1,5 @@
 # =============================================================================
-#  Fetch.ps1: verified downloads (dot-sourced, never run). fetch.sh is its twin.
+#  download.ps1: verified downloads (dot-sourced, never run). download.sh is its twin.
 #
 #  Get-NowhereVerifiedFile -Url <url> -Sha256 <sha256> -Destination <file>
 #    Downloads <url> to <file> and checks it against the pinned <sha256>.

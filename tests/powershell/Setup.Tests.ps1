@@ -1,15 +1,15 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
 BeforeAll {
-    . (Join-Path $PSScriptRoot 'Bootstrap.Sandbox.ps1')
+    . (Join-Path $PSScriptRoot 'Setup.Sandbox.ps1')
     $script:Manifest = Get-Content (Join-Path $script:RepoRoot 'tools.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
 }
-AfterAll { Remove-BootstrapSandboxes }
+AfterAll { Remove-SetupSandboxes }
 
 Describe 'role argument' {
     It 'rejects an invalid role and changes nothing' {
-        $sb = New-BootstrapSandbox
-        $r = Invoke-Bootstrap $sb -Role laptop
+        $sb = New-SetupSandbox
+        $r = Invoke-Setup $sb -Role laptop
         $r.ExitCode | Should -Not -Be 0
         Test-Path $sb.Profile | Should -BeFalse
         Read-Log $sb 'winget.log' | Should -BeNullOrEmpty
@@ -28,36 +28,36 @@ Describe 'tool manifest' {
 
 Describe 'tool install' {
     It 'devbox installs core and dev tools via winget' {
-        $sb = New-BootstrapSandbox
-        (Invoke-Bootstrap $sb -Role devbox).ExitCode | Should -Be 0
+        $sb = New-SetupSandbox
+        (Invoke-Setup $sb -Role devbox).ExitCode | Should -Be 0
         $installed = Read-Log $sb 'installed.txt'
         foreach ($t in $script:Manifest.tools | Where-Object { $_.packages.winget }) {
             $installed | Should -Contain $t.packages.winget
         }
     }
     It 'installs each tool machine-wide (ADR 0017)' {
-        $sb = New-BootstrapSandbox
-        (Invoke-Bootstrap $sb -Role devbox).ExitCode | Should -Be 0
+        $sb = New-SetupSandbox
+        (Invoke-Setup $sb -Role devbox).ExitCode | Should -Be 0
         $calls = @(Read-Log $sb 'winget.log' | Where-Object { $_ -like 'install *' })
         $calls.Count | Should -BeGreaterThan 0
         foreach ($c in $calls) { $c | Should -Match '--scope machine' }
     }
     It 'falls back to a per-user install when machine-wide fails' {
-        $sb = New-BootstrapSandbox -NoMachineScope
-        (Invoke-Bootstrap $sb -Role server).ExitCode | Should -Be 0
+        $sb = New-SetupSandbox -NoMachineScope
+        (Invoke-Setup $sb -Role server).ExitCode | Should -Be 0
         Read-Log $sb 'installed.txt' | Should -Contain 'Starship.Starship'
         @(Read-Log $sb 'winget.log' | Where-Object { $_ -like 'install --id Starship.Starship*' -and $_ -notmatch '--scope' }).Count | Should -Be 1
     }
     It 'server installs core tools only' {
-        $sb = New-BootstrapSandbox
-        (Invoke-Bootstrap $sb -Role server).ExitCode | Should -Be 0
+        $sb = New-SetupSandbox
+        (Invoke-Setup $sb -Role server).ExitCode | Should -Be 0
         $installed = Read-Log $sb 'installed.txt'
         $installed | Should -Contain 'Starship.Starship'
         $installed | Should -Not -Contain 'Kubernetes.kubectl'
     }
     It 'user installs core tools only and no server-motd' {
-        $sb = New-BootstrapSandbox -WithUv
-        (Invoke-Bootstrap $sb -Role user).ExitCode | Should -Be 0
+        $sb = New-SetupSandbox -WithUv
+        (Invoke-Setup $sb -Role user).ExitCode | Should -Be 0
         $installed = Read-Log $sb 'installed.txt'
         $installed | Should -Contain 'Starship.Starship'
         $installed | Should -Not -Contain 'Kubernetes.kubectl'
@@ -73,8 +73,8 @@ Describe 'pinned modules' {
         foreach ($m in $mods) { $m.version | Should -Match '^\d+(\.\d+){1,3}$' }
     }
     It 'installs each manifest module at its exact version' {
-        $sb = New-BootstrapSandbox
-        (Invoke-Bootstrap $sb).ExitCode | Should -Be 0
+        $sb = New-SetupSandbox
+        (Invoke-Setup $sb).ExitCode | Should -Be 0
         $mods = (Get-Content (Join-Path $sb.Clone 'powershell/modules.json') -Raw | ConvertFrom-Json).modules
         $mods | Should -Not -BeNullOrEmpty
         $log = Read-Log $sb 'modules.log'
@@ -87,26 +87,26 @@ Describe 'pinned modules' {
 
 Describe 'uv' {
     It 'runs the official installer when uv is absent' {
-        $sb = New-BootstrapSandbox
-        (Invoke-Bootstrap $sb).ExitCode | Should -Be 0
+        $sb = New-SetupSandbox
+        (Invoke-Setup $sb).ExitCode | Should -Be 0
         Read-Log $sb 'irm.log' | Should -Be @('https://astral.sh/uv/install.ps1')
     }
     It 'does nothing when uv is already on PATH' {
-        $sb = New-BootstrapSandbox -WithUv
-        (Invoke-Bootstrap $sb).ExitCode | Should -Be 0
+        $sb = New-SetupSandbox -WithUv
+        (Invoke-Setup $sb).ExitCode | Should -Be 0
         Read-Log $sb 'irm.log' | Should -BeNullOrEmpty
     }
     It 'installs the pinned Python as the default python, on every role' {
         $want = (Get-Content (Join-Path $script:RepoRoot 'tools.json') -Raw | ConvertFrom-Json).python
         $want | Should -Match '^\d+\.\d+$'
         foreach ($role in 'devbox', 'user', 'server') {
-            $sb = New-BootstrapSandbox -WithUv
-            (Invoke-Bootstrap $sb -Role $role).ExitCode | Should -Be 0
+            $sb = New-SetupSandbox -WithUv
+            (Invoke-Setup $sb -Role $role).ExitCode | Should -Be 0
             Read-Log $sb 'uv.log' | Should -Contain "python install $want --default --preview-features python-install-default"
         }
     }
     It 'finds no uv outside the fake bin' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         $saved = $env:PATH
         try {
             $env:PATH = Get-SandboxPath $sb
@@ -117,16 +117,16 @@ Describe 'uv' {
 
 Describe 'stub' {
     It 'writes a stub that sets the role and sources the clone profile' {
-        $sb = New-BootstrapSandbox
-        (Invoke-Bootstrap $sb -Role server).ExitCode | Should -Be 0
+        $sb = New-SetupSandbox
+        (Invoke-Setup $sb -Role server).ExitCode | Should -Be 0
         $stub = Get-Content $sb.Profile -Raw
         $stub | Should -Match "NOWHERE_ROLE = 'server'"
         $stub | Should -Match ([regex]::Escape((Join-Path $sb.Clone 'powershell/profile.ps1')))
     }
     It 'backs up a different existing stub instead of overwriting it' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         Set-Content $sb.Profile 'my precious profile'
-        (Invoke-Bootstrap $sb).ExitCode | Should -Be 0
+        (Invoke-Setup $sb).ExitCode | Should -Be 0
         $bak = @(Get-ChildItem (Split-Path $sb.Profile) -Filter 'profile.ps1.bak-*')
         $bak | Should -HaveCount 1
         Get-Content $bak[0].FullName -Raw | Should -Match 'my precious profile'
@@ -136,8 +136,8 @@ Describe 'stub' {
 
 Describe 'local override' {
     It 'seeds from the example when missing, owner-only' {
-        $sb = New-BootstrapSandbox
-        (Invoke-Bootstrap $sb).ExitCode | Should -Be 0
+        $sb = New-SetupSandbox
+        (Invoke-Setup $sb).ExitCode | Should -Be 0
         $f = Join-Path $sb.Config 'local.ps1'
         Get-Content $f -Raw | Should -Be (Get-Content (Join-Path $sb.Clone 'powershell/local.ps1.example') -Raw)
         if ($IsWindows) {
@@ -150,7 +150,7 @@ Describe 'local override' {
         }
     }
     It 'leaves an existing override untouched' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         New-Item -ItemType Directory $sb.Config -Force | Out-Null
         $f = Join-Path $sb.Config 'local.ps1'
         Set-Content $f '$env:MY_TOKEN = "keep"'
@@ -158,7 +158,7 @@ Describe 'local override' {
         # Get-Acl is Windows-only; elsewhere the mode bits stand in for the ACL
         $perms = { if ($IsWindows) { (Get-Acl $f).Sddl } else { & stat -c '%a' $f } }
         $aclBefore = & $perms
-        (Invoke-Bootstrap $sb).ExitCode | Should -Be 0
+        (Invoke-Setup $sb).ExitCode | Should -Be 0
         Get-Content $f -Raw | Should -Match 'keep'
         (Get-Item $f).LastWriteTimeUtc | Should -Be $before
         (& $perms) | Should -Be $aclBefore
@@ -167,27 +167,38 @@ Describe 'local override' {
 
 Describe 'welcome' {
     It 'ends with the welcome line' {
-        $sb = New-BootstrapSandbox
-        $r = Invoke-Bootstrap $sb -Role user
+        $sb = New-SetupSandbox
+        $r = Invoke-Setup $sb -Role user
         $r.ExitCode | Should -Be 0
         $r.Output[-1] | Should -Be 'Welcome to Nowhere.'
     }
 }
 
+Describe 'a failed step' {
+    It 'stops setup, and names the step' {
+        $sb = New-SetupSandbox
+        Set-Content (Join-Path $sb.Bin 'uv.ps1') 'exit 1'
+        $r = Invoke-Setup $sb
+        $r.ExitCode | Should -Not -Be 0
+        ($r.Output -join "`n") | Should -Match 'setup stopped at 06-python'
+        Test-Path $sb.Profile | Should -BeFalse
+    }
+}
+
 Describe 'copied folder' {
     It 'completes without a .git' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         Remove-Item -Recurse -Force (Join-Path $sb.Clone '.git')
-        $r = Invoke-Bootstrap $sb
+        $r = Invoke-Setup $sb
         $r.ExitCode | Should -Be 0
-        ($r.Output -join "`n") | Should -Match 'bootstrap complete'
+        ($r.Output -join "`n") | Should -Match 'setup complete'
     }
 }
 
 Describe 'infrastructure tools' {
     It 'leaves them out with nobody to ask, and says how to add them' {
-        $sb = New-BootstrapSandbox
-        $r = Invoke-Bootstrap $sb -Options ''
+        $sb = New-SetupSandbox
+        $r = Invoke-Setup $sb -Options ''
         $r.ExitCode | Should -Be 0
         ($r.Output -join "`n") | Should -Match 'add them with -Infrastructure'
         Read-Log $sb 'installed.txt' | Should -Not -Contain 'Kubernetes.kubectl'
@@ -195,40 +206,40 @@ Describe 'infrastructure tools' {
         Get-Content $sb.Profile | Should -Contain "`$env:NOWHERE_INFRASTRUCTURE = '0'"
     }
     It 'keeps the saved answer, which a switch changes' {
-        $sb = New-BootstrapSandbox
-        (Invoke-Bootstrap $sb -Options '-NoInfrastructure').ExitCode | Should -Be 0
-        $r = Invoke-Bootstrap $sb -Options ''
+        $sb = New-SetupSandbox
+        (Invoke-Setup $sb -Options '-NoInfrastructure').ExitCode | Should -Be 0
+        $r = Invoke-Setup $sb -Options ''
         $r.ExitCode | Should -Be 0
         ($r.Output -join "`n") | Should -Not -Match 'nobody to ask'
         Get-Content $sb.Profile | Should -Contain "`$env:NOWHERE_INFRASTRUCTURE = '0'"
-        (Invoke-Bootstrap $sb -Options '-Infrastructure').ExitCode | Should -Be 0
+        (Invoke-Setup $sb -Options '-Infrastructure').ExitCode | Should -Be 0
         Read-Log $sb 'installed.txt' | Should -Contain 'Kubernetes.kubectl'
         Get-Content $sb.Profile | Should -Contain "`$env:NOWHERE_INFRASTRUCTURE = '1'"
     }
     It 'counts a devbox with no saved answer as yes' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         Set-Content $sb.Profile "`$env:NOWHERE_ROLE = 'devbox'"
-        (Invoke-Bootstrap $sb -Options '').ExitCode | Should -Be 0
+        (Invoke-Setup $sb -Options '').ExitCode | Should -Be 0
         Get-Content $sb.Profile | Should -Contain "`$env:NOWHERE_INFRASTRUCTURE = '1'"
     }
     It 'is a choice for a devbox only' {
-        $sb = New-BootstrapSandbox
-        (Invoke-Bootstrap $sb -Role server -Options '-Infrastructure').ExitCode | Should -Not -Be 0
+        $sb = New-SetupSandbox
+        (Invoke-Setup $sb -Role server -Options '-Infrastructure').ExitCode | Should -Not -Be 0
         Test-Path $sb.Profile | Should -BeFalse
-        (Invoke-Bootstrap $sb -Role server).ExitCode | Should -Be 0
+        (Invoke-Setup $sb -Role server).ExitCode | Should -Be 0
         Get-Content $sb.Profile -Raw | Should -Not -Match 'INFRASTRUCTURE'
     }
 }
 
 Describe 'idempotence' {
     It 'a second run installs nothing, backs up nothing, rewrites nothing' {
-        $sb = New-BootstrapSandbox
-        (Invoke-Bootstrap $sb).ExitCode | Should -Be 0
+        $sb = New-SetupSandbox
+        (Invoke-Setup $sb).ExitCode | Should -Be 0
         $stubTime = (Get-Item $sb.Profile).LastWriteTimeUtc
         $installs = (Read-Log $sb 'installed.txt').Count
         $modInstalls = (Read-Log $sb 'modules.log').Count
         $installs | Should -BeGreaterThan 0
-        (Invoke-Bootstrap $sb).ExitCode | Should -Be 0
+        (Invoke-Setup $sb).ExitCode | Should -Be 0
         (Read-Log $sb 'installed.txt').Count | Should -Be $installs
         (Read-Log $sb 'modules.log').Count | Should -Be $modInstalls
         Read-Log $sb 'irm.log' | Should -HaveCount 1
@@ -242,7 +253,7 @@ Describe 'tool settings' {
         function Read-Lf($Path) { ([IO.File]::ReadAllText($Path) -replace "\r", '').TrimEnd("`n") }
     }
     It 'wires every tool on a fresh home' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         (Invoke-Configs $sb).ExitCode | Should -Be 0
         $cfg = (Join-Path $sb.Clone 'config') -replace '\\', '/'
         Join-Path $sb.Home '.gitconfig' | Should -Not -Exist
@@ -254,7 +265,7 @@ Describe 'tool settings' {
         Read-Lf (Join-Path $sb.Home '.config/btop/btop.conf') | Should -Be 'update_ms = 500'
     }
     It 'keeps what is already there' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         Set-Content (Join-Path $sb.Home '.nanorc') "set nowrap`n# >>> mine >>>`nset titlecolor red`n# <<< mine <<<`n" -NoNewline
         New-Item -ItemType Directory -Path (Join-Path $sb.Home '.config/nvim'), (Join-Path $sb.Home '.config/btop') -Force | Out-Null
         Set-Content (Join-Path $sb.Home '.config/nvim/init.lua') 'vim.o.number = false'
@@ -272,7 +283,7 @@ Describe 'tool settings' {
         Read-Lf (Join-Path $sb.Home '.config/btop/btop.conf') | Should -Be 'update_ms = 500'
     }
     It 'follows its settings to config/, where they moved' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         $clone = $sb.Clone -replace '\\', '/'
         $init = Join-Path $sb.Home '.config/nvim/init.lua'
         New-Item -ItemType Directory -Path (Split-Path $init) -Force | Out-Null
@@ -281,7 +292,7 @@ Describe 'tool settings' {
         Read-Lf $init | Should -Be "-- mine`ndofile('$clone/config/nvim.lua')"
     }
     It 'a second run changes nothing' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         (Invoke-Configs $sb).ExitCode | Should -Be 0
         # PowerShell keeps its own startup cache under LOCALAPPDATA, which the sandbox puts in its home
         $snap = { Get-ChildItem $sb.Home -Recurse -File | Where-Object FullName -notmatch '[\\/]Microsoft[\\/]PowerShell[\\/]' | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" } }
@@ -292,7 +303,7 @@ Describe 'tool settings' {
         & $snap | Should -Be $before
     }
     It 'installs missing VS Code extensions on a devbox only' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         (Invoke-Configs $sb -Role server).ExitCode | Should -Be 0
         Read-Log $sb 'code.log' | Should -BeNullOrEmpty
         (Invoke-Configs $sb -Role devbox).ExitCode | Should -Be 0
@@ -313,7 +324,7 @@ Describe 'tool settings' {
         $log | Should -Not -Match 'ansible|opentofu|kubernetes|containers|hashicorp'
     }
     It 'adds the VS Code settings that are missing, on a devbox only' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         $vs = Join-Path $sb.Home $(if ($IsWindows) { 'AppData/Roaming/Code/User/settings.json' } else { '.config/Code/User/settings.json' })
         (Invoke-Configs $sb -Role server).ExitCode | Should -Be 0
         $vs | Should -Not -Exist
@@ -344,7 +355,7 @@ Describe 'tool settings' {
 
 Describe 'font' {
     It 'installs the pinned font for the user, once' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         (Invoke-Font $sb).ExitCode | Should -Be 0
         $d = Get-FontDir $sb
         (Get-Content (Join-Path $d 'FiraCodeNerdFont-Regular.ttf')) | Should -Be 'regular'
@@ -359,7 +370,7 @@ Describe 'font' {
         Read-Log $sb 'mirror/fetched.log' | Should -HaveCount 1
     }
     It 'refuses a download that does not match its checksum' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         Add-Content (Join-Path $sb.Mirror $sb.FontSum) 'tampered'
         $r = Invoke-Font $sb
         $r.ExitCode | Should -Not -Be 0
@@ -367,12 +378,12 @@ Describe 'font' {
         Join-Path (Get-FontDir $sb) 'FiraCodeNerdFont-Regular.ttf' | Should -Not -Exist
     }
     It 'skips a server' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         (Invoke-Font $sb -Role server).ExitCode | Should -Be 0
         Read-Log $sb 'mirror/fetched.log' | Should -BeNullOrEmpty
     }
     It 'sets it in the terminals still on their default font' {
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         $vs = Join-Path $sb.Home $(if ($IsWindows) { 'AppData/Roaming/Code/User/settings.json' } else { '.config/Code/User/settings.json' })
         $wt = Join-Path $sb.Home 'AppData/Local/Microsoft/Windows Terminal/settings.json'
         New-Item -ItemType Directory -Path (Split-Path $wt) -Force | Out-Null
@@ -386,7 +397,7 @@ Describe 'font' {
         }
 
         # Chosen by hand: Windows Terminal's own font stays.
-        $sb = New-BootstrapSandbox
+        $sb = New-SetupSandbox
         $wt = Join-Path $sb.Home 'AppData/Local/Microsoft/Windows Terminal/settings.json'
         New-Item -ItemType Directory -Path (Split-Path $wt) -Force | Out-Null
         Set-Content $wt '{ "profiles": { "defaults": { "font": { "face": "Cascadia Code" } }, "list": [] } }'

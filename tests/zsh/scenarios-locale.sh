@@ -9,7 +9,7 @@ locale_run() {
 }
 
 scenario_locale_kept() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     local lang
     for lang in C.UTF-8 en_GB.UTF-8 '"de_DE.UTF-8"' fr_FR.utf8; do
         printf 'LANG=%s\nLC_TIME=en_GB.UTF-8\n' "$lang" > "$BS_ETC/default/locale"
@@ -19,7 +19,7 @@ scenario_locale_kept() {
     done
 }
 scenario_locale_set() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     printf 'LANG=en_US.ISO-8859-1\nLC_TIME=en_GB.UTF-8\n' > "$BS_ETC/default/locale"
     locale_run
     assert_eq "$(cat "$BS_ETC/default/locale")" $'LC_TIME=en_GB.UTF-8\nLANG=C.UTF-8'

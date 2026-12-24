@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016,SC2034
 # Scenarios for setup/linux/steps/10-tool-settings.sh (list: scenarios-configs.txt). Runs the
-# script in the bootstrap sandbox with shims for nvim, screen, btop and code.
+# script in the setup sandbox with shims for nvim, screen, btop and code.
 
-# cfg_sandbox: a bootstrap sandbox with the tool shims on PATH. code logs its
+# cfg_sandbox: a setup sandbox with the tool shims on PATH. code logs its
 # calls to code.log and lists ms-python.python as installed.
 cfg_sandbox() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     local t
     for t in nvim screen btop; do printf '#!/bin/sh\nexit 0\n' > "$BS_BIN/$t"; chmod +x "$BS_BIN/$t"; done
     cat > "$BS_BIN/code" << 'SH'
@@ -191,7 +191,7 @@ FONT_DIR_REL=.local/share/fonts/nowhere-FiraCode-Nerd-Font
 font_run() { local BS_ROLE=${1:-devbox}; bs_run setup/linux/steps/12-font.sh; }
 
 scenario_font_install() {
-    new_bootstrap_sandbox; font_run
+    new_setup_sandbox; font_run
     assert_eq "$BS_CODE" 0 "font.sh failed: $BS_OUT"
     local d=$BS_HOME/$FONT_DIR_REL
     assert_eq "$(cat "$d/FiraCodeNerdFont-Regular.ttf")" regular
@@ -204,7 +204,7 @@ scenario_font_install() {
 }
 
 scenario_font_badsum() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     bs_tamper rel/FiraCode.zip
     font_run
     [ "$BS_CODE" -ne 0 ] || fail 'a mismatched font was accepted'
@@ -213,7 +213,7 @@ scenario_font_badsum() {
 }
 
 scenario_font_skip() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     font_run server; assert_eq "$BS_CODE" 0
     NOWHERE_GUI=0 font_run devbox; assert_eq "$BS_CODE" 0
     NOWHERE_GUI='' BS_WSL=Debian BS_DISPLAY=:0 font_run devbox; assert_eq "$BS_CODE" 0
@@ -222,7 +222,7 @@ scenario_font_skip() {
 }
 
 scenario_font_terminals() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     local schema="org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:abc/"
     printf 'org.gnome.Terminal.ProfilesList default\t'"'"'abc'"'"'\n%s use-system-font\ttrue\n' "$schema" > "$BS_BIN/gsettings.txt"
     printf '#!/bin/sh\nexit 0\n' > "$BS_BIN/xfce4-terminal"; chmod +x "$BS_BIN/xfce4-terminal"
@@ -234,7 +234,7 @@ scenario_font_terminals() {
     assert_no_file "$BS_HOME/.config/Code/User/settings.json" 'font.sh wrote VS Code settings (configs.sh does)'
 
     # Chosen by hand: GNOME on its own font, Xfce with a font set.
-    new_bootstrap_sandbox
+    new_setup_sandbox
     printf 'org.gnome.Terminal.ProfilesList default\t'"'"'abc'"'"'\n%s use-system-font\tfalse\n' "$schema" > "$BS_BIN/gsettings.txt"
     printf '#!/bin/sh\nexit 0\n' > "$BS_BIN/xfce4-terminal"; chmod +x "$BS_BIN/xfce4-terminal"
     printf '/font-name\tMonospace 10\n' > "$BS_BIN/xfconf.txt"

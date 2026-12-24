@@ -1,6 +1,6 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 # install.ps1, the fresh-machine one-liner, in a child pwsh with a fake winget
-# on PATH, a local "remote" (its bootstrap.ps1 only logs the role) to clone, and
+# on PATH, a local "remote" (its setup.ps1 only logs the role) to clone, and
 # no host git until the fake winget "installs" it.
 
 BeforeAll {
@@ -26,7 +26,7 @@ BeforeAll {
             Root = $root; Bin = (Join-Path $root 'fakebin'); Home = (Join-Path $root 'home')
             Remote = (Join-Path $root 'remote'); Host = (Join-Path $root 'host')
         }
-        New-Item -ItemType Directory -Path $sb.Bin, $sb.Home, $sb.Host, (Join-Path $sb.Remote 'bootstrap') | Out-Null
+        New-Item -ItemType Directory -Path $sb.Bin, $sb.Home, $sb.Host, (Join-Path $sb.Remote 'setup/windows') | Out-Null
         # The host's tools minus git and pwsh (Windows: System32 holds neither).
         if (-not $IsWindows) {
             foreach ($f in Get-ChildItem /usr/bin, /bin -ErrorAction SilentlyContinue) {
@@ -39,9 +39,9 @@ BeforeAll {
         New-Shim $sb.Bin 'winget' `
             "echo winget %*>> `"%~dp0winget.log`"`r`nif `"%3`"==`"Git.Git`" echo @`"$script:RealGit`" %%*> `"%~dp0git.cmd`"" `
             "echo winget `"`$*`" >> `"`$(dirname `"`$0`")/winget.log`"`ncase `"`$3`" in Git.Git) printf '#!/bin/sh\nexec $script:RealGit `"`$@`"\n' > `"`$(dirname `"`$0`")/git`"; chmod +x `"`$(dirname `"`$0`")/git`" ;; esac"
-        # The remote's bootstrap only logs its role. (A child pwsh puts its own
+        # The remote's setup only logs its role. (A child pwsh puts its own
         # directory first on PATH, so install.ps1 always finds the real pwsh.)
-        Set-Content (Join-Path $sb.Remote 'bootstrap/bootstrap.ps1') "param(`$Role, [switch]`$Infrastructure, [switch]`$NoInfrastructure) `$answer = if (`$Infrastructure) { ' yes' } elseif (`$NoInfrastructure) { ' no' }; Add-Content '$(Join-Path $sb.Bin 'bootstrap.log')' `"bootstrap `$Role`$answer`""
+        Set-Content (Join-Path $sb.Remote 'setup/windows/setup.ps1') "param(`$Role, [switch]`$Infrastructure, [switch]`$NoInfrastructure) `$answer = if (`$Infrastructure) { ' yes' } elseif (`$NoInfrastructure) { ' no' }; Add-Content '$(Join-Path $sb.Bin 'setup.log')' `"setup `$Role`$answer`""
         & $script:RealGit -C $sb.Remote init -q
         & $script:RealGit -C $sb.Remote add -A
         & $script:RealGit -C $sb.Remote -c user.name=t -c user.email=t@t commit -q -m init
@@ -71,7 +71,7 @@ BeforeAll {
 AfterAll { foreach ($r in $script:Roots) { Remove-Item $r -Recurse -Force -ErrorAction SilentlyContinue } }
 
 Describe 'install.ps1' {
-    It 'on a fresh machine installs Git with winget (PowerShell 7 when missing), clones, and bootstraps the role' {
+    It 'on a fresh machine installs Git with winget (PowerShell 7 when missing), clones, and sets up the role' {
         $sb = New-InstallSandbox
         $r = Invoke-Install $sb devbox
         $r.ExitCode | Should -Be 0 -Because $r.Output
@@ -79,7 +79,7 @@ Describe 'install.ps1' {
         ($log -match 'Microsoft\.PowerShell').Count | Should -Be 0 -Because 'pwsh is already on PATH'
         ($log -match 'Git\.Git').Count | Should -Be 1
         Test-Path (Join-Path $sb.Home '.nowhere/.git') | Should -BeTrue
-        Read-InLog $sb 'bootstrap.log' | Should -Be @('bootstrap devbox')
+        Read-InLog $sb 'setup.log' | Should -Be @('setup devbox')
     }
     It 'on a re-run fast-forwards the clone and installs nothing' {
         $sb = New-InstallSandbox
@@ -92,7 +92,7 @@ Describe 'install.ps1' {
         $r.ExitCode | Should -Be 0 -Because $r.Output
         (& $script:RealGit -C (Join-Path $sb.Home '.nowhere') rev-parse HEAD) | Should -Be (& $script:RealGit -C $sb.Remote rev-parse HEAD)
         Read-InLog $sb 'winget.log' | Should -BeNullOrEmpty
-        (Read-InLog $sb 'bootstrap.log').Count | Should -Be 2
+        (Read-InLog $sb 'setup.log').Count | Should -Be 2
     }
     It 'refuses a bad role or a non-clone directory before installing or cloning anything' {
         $sb = New-InstallSandbox
@@ -104,13 +104,13 @@ Describe 'install.ps1' {
         $r = Invoke-Install $sb server
         $r.ExitCode | Should -Not -Be 0
         $r.Output | Should -Match 'is not a git clone'
-        Read-InLog $sb 'bootstrap.log' | Should -BeNullOrEmpty
+        Read-InLog $sb 'setup.log' | Should -BeNullOrEmpty
     }
-    It 'hands the infrastructure answer to bootstrap, for a devbox only' {
+    It 'hands the infrastructure answer to setup, for a devbox only' {
         $sb = New-InstallSandbox
         $r = Invoke-Install $sb @('devbox', '-NoInfrastructure')
         $r.ExitCode | Should -Be 0 -Because $r.Output
-        Read-InLog $sb 'bootstrap.log' | Should -Be @('bootstrap devbox no')
+        Read-InLog $sb 'setup.log' | Should -Be @('setup devbox no')
         $sb = New-InstallSandbox
         (Invoke-Install $sb @('server', '-Infrastructure')).ExitCode | Should -Not -Be 0
         Test-Path (Join-Path $sb.Home '.nowhere') | Should -BeFalse

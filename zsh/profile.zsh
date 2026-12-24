@@ -1,7 +1,7 @@
 # =============================================================================
 #  profile.zsh  --  Nowhere ZSH entry point
 #
-#  Reached through a few-line stub at ~/.zshrc that sets NOWHERE_ROLE
+#  Reached through a few-line startup file at ~/.zshrc that sets NOWHERE_ROLE
 #  (devbox | user | server) and sources this file from the clone.
 #
 #  Order: local override first (~/.config/nowhere/local.zsh), then core/conf.d

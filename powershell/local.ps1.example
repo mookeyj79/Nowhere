@@ -1,6 +1,6 @@
 # =============================================================================
 #  local.ps1.example
-#  Copy to ~/.config/nowhere/local.ps1 (bootstrap does this, never overwriting).
+#  Copy to ~/.config/nowhere/local.ps1 (setup does this, never overwriting).
 #  Dot-sourced before any conf.d file. Every key is optional: the tracked
 #  profile reads each one with a default. May hold tokens; keep it owner-only.
 # =============================================================================

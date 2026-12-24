@@ -1,7 +1,7 @@
 # =============================================================================
 #  profile.ps1  --  Nowhere PowerShell entry point
 #
-#  Reached through a few-line stub at $PROFILE that sets $env:NOWHERE_ROLE
+#  Reached through a few-line startup file at $PROFILE that sets $env:NOWHERE_ROLE
 #  (devbox | user | server) and dot-sources this file from the clone.
 #
 #  Order: local override first (~/.config/nowhere/local.ps1), then core/conf.d
@@ -24,14 +24,11 @@ if (-not $env:NOWHERE_HOME) { $env:NOWHERE_HOME = $global:NowhereRepoDir }
 $_layers = @('core')
 if ($global:NowhereRole -eq 'devbox') { $_layers += 'dev' }
 
-foreach ($_layer in $_layers) {
-    $_bin = Join-Path $PSScriptRoot "$_layer/bin"
-    if (Test-Path $_bin) { $env:PATH = $_bin + [IO.Path]::PathSeparator + $env:PATH }
-}
+$env:PATH = (Join-Path $global:NowhereRepoDir 'update') + [IO.Path]::PathSeparator + $env:PATH    # Update-System
 
 $_files = foreach ($_layer in $_layers) {
     Get-ChildItem (Join-Path $PSScriptRoot "$_layer/conf.d") -Filter '*.ps1' -File -ErrorAction SilentlyContinue
 }
 foreach ($_file in ($_files | Sort-Object Name)) { . $_file.FullName }
 
-Remove-Variable _localOverride, _layers, _layer, _bin, _files, _file -ErrorAction SilentlyContinue
+Remove-Variable _localOverride, _layers, _layer, _files, _file -ErrorAction SilentlyContinue

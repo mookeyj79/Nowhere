@@ -45,9 +45,9 @@ scenario_plugin_load() {
     assert_eq "$(count_matching "$OUT" 'run setup')" 0 'no hint when plugins present'
 }
 
-# --- bootstrap --------------------------------------------------------------------
+# --- setup --------------------------------------------------------------------
 scenario_boot_reject_role() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup laptop
     [ "$BS_CODE" -ne 0 ] || fail 'invalid role accepted'
     assert_no_file "$BS_HOME/.zshrc"
@@ -68,7 +68,7 @@ scenario_boot_manifest_sane() {
     assert_eq "$(jq '.plugins | length' "$REPO_ROOT/zsh/plugins.json")" 3 'plugin count'
 }
 scenario_boot_tools_devbox() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local installed id
     installed=$(bs_log installed.txt)
@@ -78,7 +78,7 @@ scenario_boot_tools_devbox() {
     assert_line "$installed" gh
 }
 scenario_boot_tools_server() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local installed
     installed=$(bs_log installed.txt)
@@ -86,7 +86,7 @@ scenario_boot_tools_server() {
     assert_no_line "$installed" gh
 }
 scenario_boot_tools_user() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup user; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local installed
     installed=$(bs_log installed.txt)
@@ -98,19 +98,19 @@ scenario_boot_tools_user() {
     assert_match "$(cat "$BS_HOME/.zshrc")" "NOWHERE_ROLE='user'"
 }
 scenario_boot_uv() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_eq "$(bs_log curl.log | grep -c astral.sh)" 1 'uv installer runs once'
     assert_file "$BS_BIN/uv"
 }
 scenario_boot_uv_present() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     printf '#!/bin/sh\n' > "$BS_BIN/uv"; chmod +x "$BS_BIN/uv"
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_eq "$(bs_log curl.log | grep -c astral.sh)" 0 'uv installer skipped'
 }
 scenario_boot_uv_sandboxed() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     printf 'command -v uv || true\n' > "$BS_CLONE/probe-uv.sh"
     bs_run probe-uv.sh
     assert_empty "$BS_OUT" 'uv resolves outside the fake bin'
@@ -119,14 +119,14 @@ scenario_boot_uv_sandboxed() {
     assert_eq "$BS_OUT" "$BS_BIN/uv" 'uv resolves to the fake'
 }
 scenario_boot_stub() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local stub; stub=$(cat "$BS_HOME/.zshrc")
     assert_match "$stub" "NOWHERE_ROLE='server'"
     assert_match "$stub" "source '$BS_CLONE/zsh/profile.zsh'"
 }
 scenario_boot_stub_backup() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     echo 'my precious zshrc' > "$BS_HOME/.zshrc"
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local baks; baks=$(ls -A "$BS_HOME" | grep -c '^\.zshrc\.bak-' || true)
@@ -135,14 +135,14 @@ scenario_boot_stub_backup() {
     assert_match "$(cat "$BS_HOME/.zshrc")" NOWHERE_ROLE
 }
 scenario_boot_local_seed() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local f=$BS_HOME/.config/nowhere/local.zsh
     cmp -s "$f" "$BS_CLONE/zsh/local.zsh.example" || fail 'override differs from example'
     assert_eq "$(stat -c %a "$f")" 600 'override mode'
 }
 scenario_boot_local_keep() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     mkdir -p "$BS_HOME/.config/nowhere"
     local f=$BS_HOME/.config/nowhere/local.zsh
     echo 'export MY_TOKEN=keep' > "$f"; chmod 644 "$f"
@@ -152,20 +152,20 @@ scenario_boot_local_keep() {
     assert_eq "$(stat -c %a "$f")" 644 'override mode touched'
 }
 scenario_boot_welcome() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup user; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_eq "$(tail -n 1 <<< "$BS_OUT")" 'Welcome to Nowhere.'
 }
 scenario_boot_copied() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     rm -rf "$BS_CLONE/.git"
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_match "$BS_OUT" 'setup complete'
 }
-# answer_bootstrap <reply>  bootstrap a devbox on a terminal of its own, typing
+# answer_setup <reply>  setup a devbox on a terminal of its own, typing
 # <reply> at the question. Stdin is closed, as the question must not read it (in
 # the one-line install it is the script). An empty <reply> gives no terminal.
-answer_bootstrap() {
+answer_setup() {
     printf 'exec python3 -I "$1" "$2" bash "$3" devbox < /dev/null\n' > "$BS_CLONE/on-tty.sh"
     cat > "$BS_CLONE/on-tty.py" << 'PY'
 import os, pty, subprocess, sys
@@ -197,33 +197,33 @@ PY
 }
 scenario_boot_infrastructure_ask() {
     local z=.zshrc
-    new_bootstrap_sandbox; answer_bootstrap y
+    new_setup_sandbox; answer_setup y
     assert_match "$BS_OUT" 'Install them on this devbox'
     assert_line "$(cat "$BS_HOME/$z")" "export NOWHERE_INFRASTRUCTURE='1'"
     assert_file "$BS_HOME/.local/bin/helm"
-    new_bootstrap_sandbox; answer_bootstrap n
+    new_setup_sandbox; answer_setup n
     assert_line "$(cat "$BS_HOME/$z")" "export NOWHERE_INFRASTRUCTURE='0'"
     assert_no_file "$BS_HOME/.local/bin/helm"
     assert_no_line "$(bs_log installed.txt)" kubectl
     assert_line "$(bs_log installed.txt)" gh
     # nobody to ask: no, and it says how to add them
-    new_bootstrap_sandbox; answer_bootstrap ''
+    new_setup_sandbox; answer_setup ''
     assert_line "$(cat "$BS_HOME/$z")" "export NOWHERE_INFRASTRUCTURE='0'"
     assert_match "$BS_OUT" 'add them with --infrastructure'
 }
 scenario_boot_infrastructure_saved() {
     local z
-    new_bootstrap_sandbox; z=$BS_HOME/.zshrc
+    new_setup_sandbox; z=$BS_HOME/.zshrc
     run_setup devbox --no-infrastructure; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     # a re-run keeps the saved no without asking; an option changes it
-    answer_bootstrap ''
+    answer_setup ''
     assert_no_match "$BS_OUT" 'no terminal|Install them'
     assert_line "$(cat "$z")" "export NOWHERE_INFRASTRUCTURE='0'"
     run_setup devbox --infrastructure; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_file "$BS_HOME/.local/bin/helm"
     # a devbox from before the question has no answer: it keeps its tools
     sed -i '/INFRASTRUCTURE/d' "$z"
-    answer_bootstrap ''
+    answer_setup ''
     assert_line "$(cat "$z")" "export NOWHERE_INFRASTRUCTURE='1'"
     # the choice is a devbox's alone
     run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
@@ -232,7 +232,7 @@ scenario_boot_infrastructure_saved() {
     assert_eq "$BS_CODE" 2 'accepted on a server'
 }
 scenario_boot_idempotent() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup devbox; assert_eq "$BS_CODE" 0 "first run failed: $BS_OUT"
     local apt1 curl1 fetched1 stub1 over1
     apt1=$(bs_log apt.log); curl1=$(bs_log curl.log); fetched1=$(bs_fetched)
@@ -247,10 +247,10 @@ scenario_boot_idempotent() {
     assert_eq "$(ls -A "$BS_HOME" | grep -c bak- || true)" 0 'backups made'
 }
 scenario_boot_gitleaks_release() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_no_file "$BS_HOME/.local/bin/gitleaks" 'gitleaks on a server'
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local ver; ver=$(jq -r '.tools[] | select(.name == "gitleaks") | .release.version' "$BS_CLONE/tools.json")
     [ -x "$BS_HOME/.local/bin/gitleaks" ] || fail 'gitleaks not installed'
@@ -261,7 +261,7 @@ scenario_boot_gitleaks_release() {
     assert_eq "$(bs_fetched | grep -c gitleaks)" 1 'gitleaks downloaded twice'
 }
 scenario_boot_gitleaks_badsum() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     bs_tamper rel/gitleaks
     run_setup devbox
     [ "$BS_CODE" -ne 0 ] || fail 'bad checksum accepted'
@@ -270,7 +270,7 @@ scenario_boot_gitleaks_badsum() {
     assert_no_file "$BS_HOME/.local/bin/gitleaks"
 }
 scenario_boot_plugins_pinned() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local name sha dir
     while IFS=$'\t' read -r name sha; do
@@ -285,7 +285,7 @@ scenario_boot_plugins_pinned() {
     assert_eq "$(git -C "$dir" rev-parse HEAD)" "$(jq -r '.plugins[0].sha' "$BS_CLONE/zsh/plugins.json")" 'drift not corrected'
 }
 scenario_boot_release_core() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local t ver
     for t in starship carapace eza hexyl bandwhich; do
@@ -300,7 +300,7 @@ scenario_boot_release_core() {
     done
 }
 scenario_boot_release_dev() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local t
     for t in helm k9s tofu sops age age-keygen; do
@@ -311,7 +311,7 @@ scenario_boot_release_dev() {
 }
 scenario_boot_release_caps() {
     # bandwhich gets its capabilities once, and again only when it is replaced
-    new_bootstrap_sandbox
+    new_setup_sandbox
     local bin=$BS_HOME/.local/bin/bandwhich caps
     caps=$(jq -r '.tools[] | select(.name == "bandwhich") | .release.caps' "$BS_CLONE/tools.json")
     assert_match "$caps" '^cap_[a-z_,]+\+ep$'
@@ -343,7 +343,7 @@ scenario_boot_linux_routes() {
     assert_empty "$miss" 'apt repositories incomplete'
 }
 scenario_boot_login_shell() {
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup user; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     local zsh; zsh=$(PATH="$BS_BIN:$(host_bin)" command -v zsh)
     assert_eq "$(bs_log chsh.log)" "chsh -s $zsh $(id -un)" 'login shell set to zsh'
@@ -353,7 +353,7 @@ scenario_boot_login_shell() {
 scenario_boot_python() {
     local want; want=$(jq -r .python "$REPO_ROOT/tools.json")
     assert_match "$want" '^[0-9]+\.[0-9]+$'
-    new_bootstrap_sandbox
+    new_setup_sandbox
     run_setup server; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     assert_line "$(bs_log uv.log)" "uv python install $want --default --preview-features python-install-default"
     assert_match "$("$BS_HOME/.local/bin/python3" --version)" "^Python $want\."

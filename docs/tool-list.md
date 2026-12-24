@@ -8,6 +8,10 @@ To see what a machine gets, without installing anything:
 bash setup/linux/helpers/tool-list.sh devbox     # or: user, server
 ```
 
+```powershell
+. ./setup/windows/helpers/tool-list.ps1; Get-NowhereToolList -Role devbox -RepoRoot . | Format-Table
+```
+
 ## Which machines get a tool
 
 | Key | Meaning |

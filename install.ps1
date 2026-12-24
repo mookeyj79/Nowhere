@@ -9,14 +9,14 @@
 #    1. PowerShell 7 and Git via winget, each only when missing
 #    2. the clone at NOWHERE_DIR (default ~\.nowhere): cloned when absent,
 #       fast-forwarded when it is already a clone
-#    3. bootstrap/bootstrap.ps1 <role> from that clone, run in PowerShell 7:
-#       the winget tools, pins, stub and local override
+#    3. setup/windows/setup.ps1 <role> from that clone, run in PowerShell 7. It
+#       lists everything it does
 #
-#  On a devbox, bootstrap asks whether to add the infrastructure tools
+#  On a devbox, setup asks whether to add the infrastructure tools
 #  (Kubernetes, Docker, OpenTofu...); the switches answer ahead.
 #
 #  Safe to re-run. Needs winget (Windows 10/11, Server 2025); on older servers,
-#  install PowerShell 7 and Git by hand, clone, and run bootstrap.ps1.
+#  install PowerShell 7 and Git by hand, clone, and run setup.ps1.
 #  NOWHERE_REPO points it at another remote (the tests use a local one).
 # =============================================================================
 param(
@@ -47,7 +47,7 @@ if ($need.Count) {
     }
     foreach ($id in $need) {
         Step "installing $id"
-        # Machine-wide when it can be, as bootstrap does (ADR 0017).
+        # Machine-wide when it can be, as setup does (ADR 0017).
         & winget install --id $id --exact --scope machine --silent --accept-package-agreements --accept-source-agreements
         if ($LASTEXITCODE -ne 0) {
             Write-Warning "$id could not be installed machine-wide; installing it for this user"
@@ -78,9 +78,9 @@ else {
     if ($LASTEXITCODE -ne 0) { throw 'git clone failed' }
 }
 
-# --- 3. Bootstrap ------------------------------------------------------------------
+# --- 3. Setup ----------------------------------------------------------------------
 $answer = @(if ($Infrastructure) { '-Infrastructure' } elseif ($NoInfrastructure) { '-NoInfrastructure' })
-& pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'bootstrap/bootstrap.ps1') $Role @answer
-if ($LASTEXITCODE -ne 0) { throw 'bootstrap failed; fix the error above and re-run' }
+& pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'setup/windows/setup.ps1') $Role @answer
+if ($LASTEXITCODE -ne 0) { throw 'setup failed; fix the error above and re-run' }
 
 Step "Nowhere installed ($Role) in $dir; open a new PowerShell 7 terminal"

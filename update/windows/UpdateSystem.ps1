@@ -54,9 +54,9 @@
 #      else a one-line reason taken from its output.
 #
 #    Invoke-NowhereToolsUpdate -Role -RepoRoot
-#      the Tools step: uv self update and uv python upgrade, then the pins
-#      (Invoke-NowhereSyncPins runs bootstrap/lib/Sync-Pins.ps1; its exit 1
-#      fails the step).
+#      the Tools step: uv self update and uv python upgrade, then the steps of
+#      setup that install tools at the version Nowhere names
+#      (Invoke-NowherePinnedTools).
 #
 #    Invoke-NowhereUpdateModules -Dir
 #      the Modules step's runner: each .ps1 in ~/.config/nowhere/update.d, in name
@@ -124,16 +124,25 @@ function Get-WingetFailureReason {
     $out[$first..([Math]::Min($first + 2, $out.Count - 1))] -join ' '
 }
 
-# Sync-Pins.ps1 run leniently: it warns about each pin it could not bring into
-# place and exits 1 at the end. $true when every pin is in place.
-function Invoke-NowhereSyncPins {
+# The tools Nowhere names a version of: the same steps setup runs. Each step
+# reports what it could not do and exits 1. $true when everything is in place.
+function Invoke-NowherePinnedTools {
     param(
         [ValidateSet('devbox', 'user', 'server')] [string]$Role = 'server',
         [Parameter(Mandatory)] [string]$RepoRoot
     )
-    $global:LASTEXITCODE = 0
-    & (Join-Path $RepoRoot 'bootstrap/lib/Sync-Pins.ps1') -Role $Role -RepoRoot $RepoRoot | Out-Host
-    $LASTEXITCODE -eq 0
+    $env:NOWHERE_ROLE = $Role      # how a step knows its role
+    $steps = @('08-powershell-modules')
+    if (Get-Command uv -ErrorAction SilentlyContinue) { $steps = @('06-python') + $steps }
+    else { Write-Host 'uv not found, skipping Python (run setup)' }
+    $ok = $true
+    foreach ($step in $steps) {
+        $global:LASTEXITCODE = 0
+        try { & (Join-Path $RepoRoot "setup/windows/steps/$step.ps1") | Out-Host }
+        catch { Write-Warning "${step}: $_"; $ok = $false }
+        if ($LASTEXITCODE -ne 0) { $ok = $false }
+    }
+    $ok
 }
 
 function Invoke-NowhereToolsUpdate {
@@ -150,7 +159,7 @@ function Invoke-NowhereToolsUpdate {
     } else {
         Write-Host 'uv not found, skipping uv self update (run setup)'
     }
-    if (-not (Invoke-NowhereSyncPins -Role $Role -RepoRoot $RepoRoot)) { $ok = $false }
+    if (-not (Invoke-NowherePinnedTools -Role $Role -RepoRoot $RepoRoot)) { $ok = $false }
     $ok
 }
 

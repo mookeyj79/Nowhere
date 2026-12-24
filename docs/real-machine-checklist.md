@@ -1,26 +1,26 @@
 # Real-machine checklist
 
-The sandboxed suites (`tests/`) prove the files and the shared parity list. They cannot prove a real machine feels right. Run this once per role after bootstrapping, and again after large changes. Tick each box; note failures as issues.
+The sandboxed suites (`tests/`) prove the files and the shared parity list. They cannot prove a real machine feels right. Run this once per role after setupping, and again after large changes. Tick each box; note failures as issues.
 
 ## Every role (do these first)
 
-- [ ] Install with the one-liner (`install.sh` or `install.ps1`, see the README) on one fresh machine per OS; elsewhere, clone the repo and run the role's bootstrap (`bootstrap.ps1` or `bootstrap.sh`, `devbox`, `user` or `server`). It finishes without errors.
-- [ ] Run bootstrap a second time. It reports nothing to do and changes nothing.
-- [ ] Open a new shell. No errors, no warnings, at most the one "run bootstrap" hint (and none if everything is installed).
+- [ ] Install with the one-liner (`install.sh` or `install.ps1`, see the README) on one fresh machine per OS; elsewhere, clone the repo and run the role's setup (`setup.ps1` or `setup.sh`, `devbox`, `user` or `server`). It finishes without errors.
+- [ ] Run setup a second time. It reports nothing to do and changes nothing.
+- [ ] Open a new shell. No errors, no warnings, at most the one "run setup" hint (and none if everything is installed).
 - [ ] Prompt is the segmented Starship prompt, with icons rendering (font set in the terminal). Switching the terminal between a dark and a light color scheme recolors the prompt and the command line.
-- [ ] `~/.config/nowhere/local.ps1` or `local.zsh` exists, owner-only, and was not overwritten by the second bootstrap.
+- [ ] `~/.config/nowhere/local.ps1` or `local.zsh` exists, owner-only, and was not overwritten by the second setup.
 - [ ] Core commands exist: `reload`, `editp`, `aliases`, `update-system`, `goto`, `mkcd`, `gcl`, `workon`, `..` to `.....`. With eza: `ll`, `la`, `lt`. With git: `gst`, `gco`, `glog`.
 - [ ] `echo $EDITOR` (`$env:EDITOR`) matches the role: `code --wait` on a DevBox (`nano` on a Linux DevBox without VS Code), `nano` on a User machine or a Server.
 - [ ] Keybindings: Up/Down search history by prefix, Ctrl+R opens fzf history, Tab shows menu completion, autosuggestions appear in grey.
 - [ ] `z <dir>` (zoxide) jumps after visiting a directory twice.
 - [ ] `reload` re-sources the profile without errors.
 - [ ] `uv --version` works.
-- [ ] On Linux, bootstrap left the timezone alone, and in a new login `locale` shows a UTF-8 `LANG` (the one from before, if it was).
+- [ ] On Linux, setup left the timezone alone, and in a new login `locale` shows a UTF-8 `LANG` (the one from before, if it was).
 - [ ] A local override value takes effect (for example `NowhereEditor='vim'` then `reload`).
 
 ## Windows DevBox
 
-- [ ] PowerShell 7 is the shell; `$PROFILE` stub sets `NOWHERE_ROLE = 'devbox'`.
+- [ ] PowerShell 7 is the shell; `$PROFILE` sets `NOWHERE_ROLE = 'devbox'`.
 - [ ] Pinned modules from `powershell/modules.json` are installed (`Get-Module -ListAvailable`).
 - [ ] The one-line install asks about the infrastructure tools. A yes installs them; a no leaves them and `ansible-playbook` out, and `update-system` doesn't bring them back.
 - [ ] DiskGenius is installed.
@@ -33,7 +33,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 
 ## Windows User
 
-- [ ] `$PROFILE` stub sets `NOWHERE_ROLE = 'user'`; dev aliases (`topl`, `kgp`, `dcup`) and `ansible-playbook` are absent, even with their tools installed.
+- [ ] `$PROFILE` sets `NOWHERE_ROLE = 'user'`; dev aliases (`topl`, `kgp`, `dcup`) and `ansible-playbook` are absent, even with their tools installed.
 - [ ] No dev tools were installed (kubectl, helm, k9s, docker, tofu, sops, age, gh, VS Code) and no `server-motd` (`uv tool list`).
 - [ ] `update-system` (as administrator) runs Windows Update, winget, Microsoft Store apps, `uv self update` plus pins, and disk cleanup, but not WSL; `update-system -WSL` is opt-in.
 - [ ] Signed in as a standard user, `update-system` elevated with the admin account's password still upgrades that user's per-user apps (`Per-user apps for <user>:`), not the admin's.
@@ -41,8 +41,8 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 
 ## Windows Server
 
-- [ ] `$PROFILE` stub sets `NOWHERE_ROLE = 'server'`; dev aliases (`topl`, `kgp`, `dcup`) are absent.
-- [ ] On Server 2022 or older: bootstrap warned about winget, listed the tools to install by hand, and still finished uv, `server-motd`, stub and override.
+- [ ] `$PROFILE` sets `NOWHERE_ROLE = 'server'`; dev aliases (`topl`, `kgp`, `dcup`) are absent.
+- [ ] On Server 2022 or older: setup warned about winget, listed the tools to install by hand, and still finished uv, `server-motd`, startup file and local override.
 - [ ] `server-motd` is on PATH at the pinned version (`uv tool list`). `%ProgramData%\server-motd\config.toml` exists, owner-only.
 - [ ] The MOTD banner prints on login in an interactive session, and not in the output of a non-interactive SSH command (`ssh host Get-Date`).
 - [ ] Over SSH (OpenSSH with PowerShell as DefaultShell) the same banner and prompt appear.
@@ -52,7 +52,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 
 ## Linux DevBox
 
-- [ ] `~/.zshrc` stub sets `NOWHERE_ROLE=devbox`; `echo $SHELL` is zsh (run `chsh -s $(command -v zsh)` if not).
+- [ ] `~/.zshrc` sets `NOWHERE_ROLE=devbox`; `echo $SHELL` is zsh (run `chsh -s $(command -v zsh)` if not).
 - [ ] ZSH plugins exist at the pinned SHAs under `~/.local/share/nowhere/plugins` (autosuggestions, substring search, syntax highlighting).
 - [ ] Syntax highlighting uses the terminal's colors: commands blue, strings green, comments dim; typing an invalid command turns red.
 - [ ] The one-line install (`curl ... | bash`) asks about the infrastructure tools and takes the answer. After a no, `update-system` doesn't add them.
@@ -64,20 +64,20 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 
 ## Linux User
 
-- [ ] `~/.zshrc` stub sets `NOWHERE_ROLE=user`; `echo $SHELL` is zsh; dev aliases are absent.
+- [ ] `~/.zshrc` sets `NOWHERE_ROLE=user`; `echo $SHELL` is zsh; dev aliases are absent.
 - [ ] No dev tools were installed (no helm, k9s, tofu, sops or age in `~/.local/bin`) and no `server-motd`, `/etc/update-motd.d/50-server-motd` or `/etc/server-motd`.
 - [ ] `update-system` runs apt, brings release binaries and plugins to their pins, and runs `uv self update`.
 - [ ] No MOTD banner from Nowhere is shown.
-- [ ] On Linux Mint 22 (Ubuntu 24.04 based): bootstrap devbox and `bash tests/zsh/run.sh` pass, and the docker repository is the ubuntu `noble` one.
+- [ ] On Linux Mint 22 (Ubuntu 24.04 based): setup devbox and `bash tests/zsh/run.sh` pass, and the docker repository is the ubuntu `noble` one.
 
 ## Linux Server
 
-- [ ] `~/.zshrc` stub sets `NOWHERE_ROLE=server`; dev aliases are absent.
+- [ ] `~/.zshrc` sets `NOWHERE_ROLE=server`; dev aliases are absent.
 - [ ] `server-motd` is installed at the pinned version; `/etc/server-motd/config.toml` exists, mode 600.
 - [ ] `/etc/update-motd.d/50-server-motd` exists, root-owned, mode 755, and runs the binary by absolute path. The binary is `/usr/local/bin/server-motd` and is root-owned (not under a user's home); the hook exits silently if it is removed.
 - [ ] A fresh SSH login (PAM session) shows the MOTD exactly once. The ZSH profile prints no second banner.
 - [ ] Non-interactive SSH commands (`ssh host true`) print nothing extra.
-- [ ] Debian 13+, Ubuntu 24.04+ or Linux Mint 22+: the apt installs succeeded, and starship, carapace, eza, hexyl and bandwhich are in `~/.local/bin` from the pinned releases (`eza --version` 0.23.5, `hexyl --version` 0.17.0). A new shell prints no "run bootstrap" hint.
+- [ ] Debian 13+, Ubuntu 24.04+ or Linux Mint 22+: the apt installs succeeded, and starship, carapace, eza, hexyl and bandwhich are in `~/.local/bin` from the pinned releases (`eza --version` 0.23.5, `hexyl --version` 0.17.0). A new shell prints no "run setup" hint.
 - [ ] `update-system` runs apt, the pins (release binaries, server-motd, plugins) and `uv self update`.
 
 ## Tool settings (every role, both shells)

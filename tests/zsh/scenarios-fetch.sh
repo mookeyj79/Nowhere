@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016,SC2034
 # Scenarios for the verified-download module, setup/linux/helpers/download.sh. Sourced by
-# run.sh; ids and pwsh counterparts (tests/powershell/Fetch.Tests.ps1) live in
+# run.sh; ids and pwsh counterparts (tests/powershell/Download.Tests.ps1) live in
 # tests/zsh/scenarios-fetch.txt.
 
 # fetch_sandbox  sets FE_SB, a mirror ($FE_SB/mirror) holding one file, and

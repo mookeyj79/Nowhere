@@ -11,7 +11,7 @@ My personal shell environment: one setup that feels the same on every machine I 
 - [Setup](#setup)
 - [Layout](#layout)
 - [Tool settings](#tool-settings)
-- [Stub and local override](#stub-and-local-override)
+- [Startup file and local override](#startup-file-and-local-override)
 - [Colors](#colors)
 - [Servers and the MOTD](#servers-and-the-motd)
 - [`update-system`](#update-system)
@@ -30,26 +30,26 @@ The same commands in both shells, on every role:
 - **Helpers:** `gcl` (git clone and cd), a curl-backed `wget` where the real one is missing, and git and eza aliases such as `gst`, `gco`, `glog`, `ll`, `la` and `lt`, each only when its tool is installed.
 - **Python virtualenvs (uv-backed):** `mkvirtualenv`, `workon`, `lsvirtualenv`, `rmvirtualenv`, `cdvirtualenv`, `seedvenv`, `pipinstall` and `activate` for project-local `.venv` folders.
 - **DevBox only:** gh, VS Code, gitleaks, prek (git hooks from `.pre-commit-config.yaml`), a disk editor (GParted or DiskGenius), and PowerShell 7 on Linux.
-- **Infrastructure tools, if you want them on a DevBox:** kubectl, helm, k9s (the Kubernetes TUI), the Docker CLI, OpenTofu, sops, age and Ansible, with aliases for them (`kgp`, `dcup`, `topl`, ...), each guarded by its tool. PowerShell runs `ansible`, `ansible-playbook` and the other Ansible commands through WSL, so bootstrap the WSL distro as a Linux DevBox too.
+- **Infrastructure tools, if you want them on a DevBox:** kubectl, helm, k9s (the Kubernetes TUI), the Docker CLI, OpenTofu, sops, age and Ansible, with aliases for them (`kgp`, `dcup`, `topl`, ...), each guarded by its tool. PowerShell runs `ansible`, `ansible-playbook` and the other Ansible commands through WSL, so set the WSL distro up as a Linux DevBox too.
 
 ## Roles
 
 Six roles: DevBox, User and Server, each on Windows or Linux. A **core** layer is shared by all six; the **dev layer** is added only on a DevBox. Servers also get the `server-motd` login banner. A User machine is an everyday desktop or laptop that is not a DevBox: core only, no MOTD.
 
-| Role | Shell | Layers | Bootstrap | `EDITOR` | Notes |
+| Role | Shell | Layers | Setup | `EDITOR` | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Windows DevBox | PowerShell 7 | core + dev | `bootstrap/bootstrap.ps1 devbox` | `code --wait` | kubectl/helm/docker/tofu aliases, Ansible via WSL |
-| Windows User | PowerShell 7 | core | `bootstrap/bootstrap.ps1 user` | `nano` | `update-system` = every step but WSL |
-| Windows Server | PowerShell 7 | core | `bootstrap/bootstrap.ps1 server` | `nano` | `server-motd` at login, `update-system` = Windows Update, winget and pins |
+| Windows DevBox | PowerShell 7 | core + dev | `setup/windows/setup.ps1 devbox` | `code --wait` | kubectl/helm/docker/tofu aliases, Ansible via WSL |
+| Windows User | PowerShell 7 | core | `setup/windows/setup.ps1 user` | `nano` | `update-system` = every step but WSL |
+| Windows Server | PowerShell 7 | core | `setup/windows/setup.ps1 server` | `nano` | `server-motd` at login, `update-system` = Windows Update, winget and pins |
 | Linux DevBox | ZSH | core + dev | `setup/linux/setup.sh devbox` | `code --wait`, or `nano` without VS Code | dev aliases, tools guarded by presence |
 | Linux User | ZSH | core | `setup/linux/setup.sh user` | `nano` | the same `update-system` as every Linux role |
 | Linux Server | ZSH | core | `setup/linux/setup.sh server` | `nano` | `server-motd` via the root `update-motd.d` hook |
 
-The role is set by the stub (below). A missing or unknown role behaves as `server`. Linux support: Debian 13+, Ubuntu 24.04+ and Linux Mint 22+ (LMDE too).
+The role is set by the startup file (below). A missing or unknown role behaves as `server`. Linux support: Debian 13+, Ubuntu 24.04+ and Linux Mint 22+ (LMDE too).
 
 ## Tools it installs
 
-Bootstrap installs these and `update-system` keeps them at their pins (`tools.json`, `powershell/modules.json`, `config/vscode-extensions.txt`). Every role gets the core tools; a DevBox adds the dev tools, and the infrastructure tools if you say yes to them.
+Setup installs these and `update-system` keeps them at their pins (`tools.json`, `powershell/modules.json`, `config/vscode-extensions.txt`). Every role gets the core tools; a DevBox adds the dev tools, and the infrastructure tools if you say yes to them.
 
 **Core (every role)**
 
@@ -102,7 +102,7 @@ Bootstrap installs these and `update-system` keeps them at their pins (`tools.js
 
 **Infrastructure (a DevBox that said yes)**
 
-Bootstrap asks once and keeps the answer in the stub. To change it, run bootstrap again with `--infrastructure` or `--no-infrastructure` (`-Infrastructure` or `-NoInfrastructure` on Windows); a no leaves tools that are already installed in place. A DevBox set up before the question existed counts as yes.
+Setup asks once and keeps the answer in the startup file. To change it, run setup again with `--infrastructure` or `--no-infrastructure` (`-Infrastructure` or `-NoInfrastructure` on Windows); a no leaves tools that are already installed in place. A DevBox set up before the question existed counts as yes.
 
 | Tool | What it is | Windows | Linux |
 | --- | --- | --- | --- |
@@ -116,7 +116,7 @@ VS Code extensions: Python, Ruff, PowerShell, ShellCheck, YAML, Even Better TOML
 
 ## Setup
 
-On a fresh machine, one line installs git (and PowerShell 7 on Windows) with apt or winget, clones the repo to `~/.nowhere` (set `NOWHERE_DIR` to put it elsewhere, or re-run to fast-forward it), and runs bootstrap for the role. On Linux, bootstrap also makes zsh the login shell (a terminal that is already open keeps its shell; on a desktop, log out and back in).
+On a fresh machine, one line installs git (and PowerShell 7 on Windows) with apt or winget, clones the repo to `~/.nowhere` (set `NOWHERE_DIR` to put it elsewhere, or re-run to fast-forward it), and runs setup for the role. On Linux, setup also makes zsh the login shell (a terminal that is already open keeps its shell; on a desktop, log out and back in).
 
 ```sh
 # Linux (Debian, Ubuntu, Linux Mint)
@@ -130,11 +130,11 @@ curl -fsSL https://raw.githubusercontent.com/mookeyj79/Nowhere/main/install.sh |
 
 On a DevBox it asks whether to add the infrastructure tools. To answer ahead, end the Linux line with `devbox --infrastructure` or `devbox --no-infrastructure`, and the Windows line with `devbox -Infrastructure` or `devbox -NoInfrastructure`. With no terminal to ask on, the answer is no.
 
-To do it by hand, clone the repo anywhere, or copy the folder over from another machine (bootstrap installs git itself), then run the bootstrap for the machine's role. It is idempotent: re-running changes nothing that is already done. On Windows, run it (or the one-liner) from an elevated PowerShell: winget then installs every tool machine-wide (`--scope machine`), where the elevated `update-system` can upgrade it. When a machine-wide install fails (the shell isn't elevated, or the package has only a per-user installer), it warns and installs that tool for the current user instead ([ADR 0017](docs/adr/0017-winget-installs-machine-wide.md)).
+To do it by hand, clone the repo anywhere, or copy the folder over from another machine (setup installs git itself), then run the setup for the machine's role. It is idempotent: re-running changes nothing that is already done. On Windows, run it (or the one-liner) from an elevated PowerShell: winget then installs every tool machine-wide (`--scope machine`), where the elevated `update-system` can upgrade it. When a machine-wide install fails (the shell isn't elevated, or the package has only a per-user installer), it warns and installs that tool for the current user instead ([ADR 0017](docs/adr/0017-winget-installs-machine-wide.md)).
 
 ```powershell
 # Windows (PowerShell 7, from the clone)
-pwsh -File bootstrap/bootstrap.ps1 devbox     # or: user, server
+pwsh -File setup/windows/setup.ps1 devbox     # or: user, server
 ```
 
 ```sh
@@ -142,24 +142,23 @@ pwsh -File bootstrap/bootstrap.ps1 devbox     # or: user, server
 bash setup/linux/setup.sh devbox            # or: user, server
 ```
 
-Bootstrap installs tools from `tools.json` (winget on Windows, apt plus checksum-pinned release binaries on Linux: starship, carapace, eza, hexyl and bandwhich, on a devbox gitleaks, and with the infrastructure tools helm, k9s, tofu, sops and age (with age-keygen); core always, dev tools on a devbox). bandwhich gets the capabilities it needs to see traffic with `sudo setcap`, again whenever a new pin or `update-system` replaces the binary, so it runs without sudo. nvtop is installed only when the machine has an NVIDIA, AMD or Intel GPU. A Linux DevBox or Server also gets the distro's own Python packages (`python3`, `python3-pip`, `python3-setuptools`, `python3-wheel`, and on a DevBox `python3-dev`) for system scripts and Ansible; `python3` in your shell is still uv's. On a Linux DevBox, kubectl, docker, gh, PowerShell 7 (`pwsh`; Microsoft publishes none for Ubuntu on arm64, so it is skipped there) and (on a machine with a desktop) code come from their vendors' apt repositories (Kubernetes, Docker, GitHub, Microsoft), which bootstrap adds under `/etc/apt/sources.list.d/nowhere-<tool>.sources` with a signing key pinned by fingerprint, so `update-system` keeps them current, along with the repositories themselves: it fetches each vendor's current key, checks it, and replaces the old one. If the distro's own package of the tool is already installed (`kubernetes-client`, `docker.io`, `docker-cli`), bootstrap keeps it and says so; remove it and re-run bootstrap to switch. If you already added one of those repositories yourself, bootstrap uses yours. apt installs run without prompts: VS Code's question about adding Microsoft's repository is answered no, since bootstrap has already added it. A Linux machine whose default locale isn't a UTF-8 one gets `C.UTF-8`, which the prompt's icons need; any UTF-8 locale stays, and so does the timezone. It installs `uv` with Astral's official installer if absent, then uv's Python 3.14 as the default `python` and `python3` (`~/.local/bin`; `update-system` keeps it on the newest patch), installs pinned PowerShell modules (on Windows, and on a Linux DevBox through `pwsh`) and ZSH plugins, writes the **stub** and the tool settings (see [Tool settings](#tool-settings)), seeds the **local override**, and on a server installs `server-motd`. The header of each bootstrap script lists its exact steps. Open a new shell afterwards.
+Setup installs tools from `tools.json` (winget on Windows, apt plus checksum-pinned release binaries on Linux: starship, carapace, eza, hexyl and bandwhich, on a devbox gitleaks, and with the infrastructure tools helm, k9s, tofu, sops and age (with age-keygen); core always, dev tools on a devbox). bandwhich gets the capabilities it needs to see traffic with `sudo setcap`, again whenever a new pin or `update-system` replaces the binary, so it runs without sudo. nvtop is installed only when the machine has an NVIDIA, AMD or Intel GPU. A Linux DevBox or Server also gets the distro's own Python packages (`python3`, `python3-pip`, `python3-setuptools`, `python3-wheel`, and on a DevBox `python3-dev`) for system scripts and Ansible; `python3` in your shell is still uv's. On a Linux DevBox, kubectl, docker, gh, PowerShell 7 (`pwsh`; Microsoft publishes none for Ubuntu on arm64, so it is skipped there) and (on a machine with a desktop) code come from their vendors' apt repositories (Kubernetes, Docker, GitHub, Microsoft), which setup adds under `/etc/apt/sources.list.d/nowhere-<tool>.sources` with a signing key pinned by fingerprint, so `update-system` keeps them current, along with the repositories themselves: it fetches each vendor's current key, checks it, and replaces the old one. If the distro's own package of the tool is already installed (`kubernetes-client`, `docker.io`, `docker-cli`), setup keeps it and says so; remove it and re-run setup to switch. If you already added one of those repositories yourself, setup uses yours. apt installs run without prompts: VS Code's question about adding Microsoft's repository is answered no, since setup has already added it. A Linux machine whose default locale isn't a UTF-8 one gets `C.UTF-8`, which the prompt's icons need; any UTF-8 locale stays, and so does the timezone. It installs `uv` with Astral's official installer if absent, then uv's Python 3.14 as the default `python` and `python3` (`~/.local/bin`; `update-system` keeps it on the newest patch), installs pinned PowerShell modules (on Windows, and on a Linux DevBox through `pwsh`) and ZSH plugins, writes the **startup file** and the tool settings (see [Tool settings](#tool-settings)), seeds the **local override**, and on a server installs `server-motd`. The header of each setup script lists its exact steps. Open a new shell afterwards.
 
-To check the install, open a new shell: the Starship prompt appears and no hint to run bootstrap is printed.
+To check the install, open a new shell: the Starship prompt appears and no hint to run setup is printed.
 
-Bootstrap stops at the first install that fails, with one exception: a vendor repository whose signing key can't be downloaded, or isn't one of the fingerprints pinned in `tools.json`, skips that tool only. Bootstrap sets up everything else, then prints the reason and exits 1. If the vendor has announced a new key, add its fingerprint there and re-run ([ADR 0026](docs/adr/0026-signing-keys-are-pinned-by-fingerprint.md)). `update-system` reports each failure and carries on.
+Setup stops at the first install that fails, with one exception: a vendor repository whose signing key can't be downloaded, or isn't one of the fingerprints pinned in `tools.json`, skips that tool only. Setup sets up everything else, then prints the reason and exits 1. If the vendor has announced a new key, add its fingerprint there and re-run ([ADR 0026](docs/adr/0026-signing-keys-are-pinned-by-fingerprint.md)). `update-system` reports each failure and carries on.
 
-If a tool, module or plugin is missing, the profile starts silently and prints one hint to run bootstrap. On Linux, bootstrap installs every tool, so the hint clears once it has run.
+If a tool, module or plugin is missing, the profile starts silently and prints one hint to run setup. On Linux, setup installs every tool, so the hint clears once it has run.
 
-Windows Server 2022 and older have no winget: bootstrap warns, skips only the core tool install, and carries on; install the listed tools by hand or use a Server 2025 image.
+Windows Server 2022 and older have no winget: setup warns, skips only the core tool install, and carries on; install the listed tools by hand or use a Server 2025 image.
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
 | `install.sh`, `install.ps1` | The one-line installs: they download Nowhere and run setup |
-| `setup/linux/` | `setup.sh`, the whole install as a list; `steps/`, one file per step; `helpers/`, what the steps share |
-| `bootstrap/` | The Windows setup: `bootstrap.ps1` and `lib/` |
-| `update/` | `update-system` for Linux |
+| `setup/linux/`, `setup/windows/` | `setup.sh` or `setup.ps1`, the whole install as a list; `steps/`, one file per step, with the same names on both; `helpers/`, what the steps share |
+| `update/` | `update-system` for Linux, `Update-System.ps1` for Windows |
 | `zsh/`, `powershell/` | What your shell loads: a `profile` file, then `core/conf.d/` and, on a DevBox, `dev/conf.d/`, in one filename order |
 | `config/` | Settings for the tools (see [Tool settings](#tool-settings)), the Starship prompt, the server banner's example config, and the few tools the shell needs at startup |
 | `tools.json` | What gets installed. [Its guide](docs/tool-list.md) explains every key |
@@ -187,16 +186,16 @@ Nowhere's settings for the tools it installs live in `config/`. Each tool reads 
 | btop | updates every 500 ms | `update_ms` in `btop.conf` |
 | tofu (DevBox) | one shared provider cache | `TF_PLUGIN_CACHE_DIR` |
 | VS Code (DevBox) | the extensions in `vscode-extensions.txt` (a second word limits one to `windows`, `linux` or a DevBox with the `infrastructure` tools) and the settings in `vscode-settings.json`: FiraCode Nerd Font with ligatures in the editor and terminal | extensions installed when missing; each setting added only while `settings.json` lacks it, so a value you set stays |
-| The terminal (DevBox and User, with a desktop) | FiraCode Nerd Font, installed for your user (pinned in `tools.json`) | set by bootstrap in Windows Terminal, GNOME Terminal and Xfce Terminal while they are on their default font (VS Code's come with its settings); a font you chose stays |
+| The terminal (DevBox and User, with a desktop) | FiraCode Nerd Font, installed for your user (pinned in `tools.json`) | set by setup in Windows Terminal, GNOME Terminal and Xfce Terminal while they are on their default font (VS Code's come with its settings); a font you chose stays |
 
-Bootstrap writes the nano block, the stubs and btop's interval, and never replaces a file it did not write: if you already have an `init.lua`, `init.vim` or `.screenrc`, it prints the line to add instead. Re-run bootstrap after a change to `config/nanorc`. Everything else is read live. VS Code and GParted are installed on a Linux DevBox only when the machine has a desktop. WSL counts as having none, as its desktop is the Windows host's; set `export NOWHERE_GUI=0` (or `1`) in `local.zsh` to decide for a machine, so `update-system` agrees with bootstrap.
+Setup writes the nano block, the nvim and screen files and btop's interval, and never replaces a file it did not write: if you already have an `init.lua`, `init.vim` or `.screenrc`, it prints the line to add instead. Re-run setup after a change to `config/nanorc`. Everything else is read live. VS Code and GParted are installed on a Linux DevBox only when the machine has a desktop. WSL counts as having none, as its desktop is the Windows host's; set `export NOWHERE_GUI=0` (or `1`) in `local.zsh` to decide for a machine, so `update-system` agrees with setup.
 
 Both shells also get: history with timestamps, `#` comments at the prompt, Home/End/Delete and Ctrl+arrow keys, Ctrl+x Ctrl+e to edit the line in `$EDITOR`, Esc Esc to put `sudo` in front of the line (or the last command), `extract <archive>`, `copypath [path]` and `copyfile <file>` (the clipboard, or OSC 52 over SSH), and the git aliases `gsw`, `gswc`, `grs`, `grst`, `gcp`, `grv`, `grbc`, `grba` and `glo`. zsh adds case-insensitive grouped completion, `AUTO_CD`, `cd -<Tab>` for recent directories, and the distro's command-not-found hook when it is installed.
 
-## Stub and local override
+## Startup file and local override
 
-- **Stub**: a few lines at `$PROFILE` (PowerShell) or `~/.zshrc` (ZSH) that set `NOWHERE_ROLE` (`devbox`, `user` or `server`), on a DevBox `NOWHERE_INFRASTRUCTURE` (`1` or `0`), and source the profile from the clone. Bootstrap writes it and backs up a different existing one.
-- **Local override**: `~/.config/nowhere/local.ps1` or `local.zsh`, outside the repo and never committed, sourced before any conf.d file. It holds machine-specific values: `NOWHERE_HOME`, the editor, `goto` bookmarks, the WSL distro, tokens. Every key is optional and read with a default. Bootstrap seeds it from `local.ps1.example` / `local.zsh.example` with owner-only permissions and never overwrites it.
+- **Startup file**: a few lines at `$PROFILE` (PowerShell) or `~/.zshrc` (ZSH) that set `NOWHERE_ROLE` (`devbox`, `user` or `server`), on a DevBox `NOWHERE_INFRASTRUCTURE` (`1` or `0`), and source the profile from the clone. Setup writes it and backs up a different existing one.
+- **Local override**: `~/.config/nowhere/local.ps1` or `local.zsh`, outside the repo and never committed, sourced before any conf.d file. It holds machine-specific values: `NOWHERE_HOME`, the editor, `goto` bookmarks, the WSL distro, tokens. Every key is optional and read with a default. Setup seeds it from `local.ps1.example` / `local.zsh.example` with owner-only permissions and never overwrites it.
 
 ## Colors
 
@@ -206,22 +205,22 @@ Nowhere does no theming ([ADR 0019](docs/adr/0019-nowhere-does-no-theming.md)). 
 
 ## Servers and the MOTD
 
-Servers show `server-motd`, installed from a pinned commit of its repo with `uv tool install "server-motd @ git+https://github.com/mookeyj79/Server-MOTD@<commit>"`. The commit pin is in `tools.json` under `uvTools`, and bootstrap and `update-system` both reinstall when the installed pin differs. Nowhere owns the login hook, so do not run `server-motd install-profile` or `uninstall-profile` on a Nowhere machine. The hook runs it with `config.toml` alone, so the banner is in the terminal's own colors unless that config sets a `[colors]` table. Where the banner runs:
+Servers show `server-motd`, installed from a pinned commit of its repo with `uv tool install "server-motd @ git+https://github.com/mookeyj79/Server-MOTD@<commit>"`. The commit pin is in `tools.json` under `uvTools`, and setup and `update-system` both reinstall when the installed pin differs. Nowhere owns the login hook, so do not run `server-motd install-profile` or `uninstall-profile` on a Nowhere machine. The hook runs it with `config.toml` alone, so the banner is in the terminal's own colors unless that config sets a `[colors]` table. Where the banner runs:
 
 - Windows Server: the PowerShell profile (`60-motd.ps1`) runs it on the `server` role, in interactive login sessions only: `ssh host cmd` (`pwsh -c`), Ansible (`-NonInteractive -EncodedCommand`), `-File` scripts and redirected output never get the banner in their output. Config at `%ProgramData%\server-motd\config.toml`.
-- Linux Server: bootstrap writes `/etc/update-motd.d/50-server-motd`, which runs the binary by absolute path. Config at `/etc/server-motd/config.toml`. The ZSH profile never calls it. `server-motd` is installed system-wide with sudo (`UV_TOOL_DIR=/opt/nowhere/uv-tools`, binary in `/usr/local/bin`, both root-owned). If the binary is missing, the hook exits quietly and the login goes on.
+- Linux Server: setup writes `/etc/update-motd.d/50-server-motd`, which runs the binary by absolute path. Config at `/etc/server-motd/config.toml`. The ZSH profile never calls it. `server-motd` is installed system-wide with sudo (`UV_TOOL_DIR=/opt/nowhere/uv-tools`, binary in `/usr/local/bin`, both root-owned). If the binary is missing, the hook exits quietly and the login goes on.
 
 Both configs are seeded from `config/server-motd.toml.example`, mode owner-only, never overwritten. The seed is upstream's example config: the modules that work on every Server (IPs, uptime, CPU, memory, disks, logins, processes) are on, and `load` (Linux only), `updates` (Ubuntu only) and the service modules (Tautulli, qBittorrent, SABnzbd, rTorrent, Sonarr, Radarr, Lidarr) are there commented out. Uncomment what the Server runs, then check it with `server-motd --config <path> check --no-probe`. The keys are documented in Server-MOTD's [configuration reference](https://github.com/mookeyj79/Server-MOTD/blob/master/docs/configuration.md). On Windows, a per-user `%APPDATA%\server-motd\config.toml` takes precedence over the seeded one. DevBoxes and User machines never show the MOTD.
 
 ## `update-system`
 
-The one maintenance command on every role: `Update-System` on Windows, `update-system` on Linux. On Windows it needs an elevated session, and runs Windows Update, winget, Microsoft Store apps, Tools (`uv self update`, then pins: uv tools and PowerShell modules), WSL, and disk cleanup. The Store step runs winget's `msstore` source, then the Store's own update agent for the apps winget can't match. A bare run includes it only when the Microsoft Store is installed. winget runs twice: machine-wide packages in the elevated session, then the per-user ones as the user signed in to the desktop, without admin rights, through a short-lived scheduled task, so apps installed for one user update too ([ADR 0023](docs/adr/0023-update-upgrades-winget-in-both-scopes.md)); with no one signed in (SSH) that pass is skipped. Switches (`-Windows`, `-Winget`, `-Store`, `-Tools`, `-WSL`, `-Modules`, `-DiskCleanup`) pick individual steps. On a User machine a bare `update-system` runs every step but WSL. On a server it runs Windows Update, Tools, Modules, and winget where it exists. The steps a bare run skips stay available as explicit switches. `Update-PSProfile` runs only the pins and needs no elevation. Disk cleanup runs Disk Cleanup's safe categories (never Downloads, the Recycle Bin or an old Windows install) and prunes uv's cache. On Linux `update-system` runs `update/update-system`: apt (`upgrade --with-new-pkgs`, so a new kernel installs and nothing is removed), Flatpak (system and user) and Snap when installed, pins (release binaries, uv tools, ZSH plugins, and on a DevBox PowerShell modules), `uv self update`, update modules, then disk cleanup: `apt autoremove --purge` and `apt clean`, unused Flatpak runtimes, the disabled revisions snap keeps, and `uv cache prune`; logs, Downloads and the Trash are left alone. On both systems a step that fails is reported, the rest still run, and `update-system` exits non-zero. It is the only thing besides bootstrap that installs or upgrades, and it never moves anything past its pin.
+The one maintenance command on every role: `Update-System` on Windows, `update-system` on Linux. On Windows it needs an elevated session, and runs Windows Update, winget, Microsoft Store apps, Tools (`uv self update`, then pins: uv tools and PowerShell modules), WSL, and disk cleanup. The Store step runs winget's `msstore` source, then the Store's own update agent for the apps winget can't match. A bare run includes it only when the Microsoft Store is installed. winget runs twice: machine-wide packages in the elevated session, then the per-user ones as the user signed in to the desktop, without admin rights, through a short-lived scheduled task, so apps installed for one user update too ([ADR 0023](docs/adr/0023-update-upgrades-winget-in-both-scopes.md)); with no one signed in (SSH) that pass is skipped. Switches (`-Windows`, `-Winget`, `-Store`, `-Tools`, `-WSL`, `-Modules`, `-DiskCleanup`) pick individual steps. On a User machine a bare `update-system` runs every step but WSL. On a server it runs Windows Update, Tools, Modules, and winget where it exists. The steps a bare run skips stay available as explicit switches. `Update-PSProfile` runs only the pins and needs no elevation. Disk cleanup runs Disk Cleanup's safe categories (never Downloads, the Recycle Bin or an old Windows install) and prunes uv's cache. On Linux `update-system` runs `update/update-system`: apt (`upgrade --with-new-pkgs`, so a new kernel installs and nothing is removed), Flatpak (system and user) and Snap when installed, pins (release binaries, uv tools, ZSH plugins, and on a DevBox PowerShell modules), `uv self update`, update modules, then disk cleanup: `apt autoremove --purge` and `apt clean`, unused Flatpak runtimes, the disabled revisions snap keeps, and `uv cache prune`; logs, Downloads and the Trash are left alone. On both systems a step that fails is reported, the rest still run, and `update-system` exits non-zero. It is the only thing besides setup that installs or upgrades, and it never moves anything past its pin.
 
 **Update modules** keep current the tools a machine has that none of those reach, such as a vendor's install script or a `.deb` from a release page ([ADR 0016](docs/adr/0016-update-runs-update-modules.md)). Each is one file in `~/.config/nowhere/update.d/`: an executable on Linux, a `.ps1` on Windows. `update-system` runs them in name order and prints a line for each, named by the file (less `.sh` or `.ps1`): `[*] Updating Rust...done.` A module checks for a newer version itself and answers with its exit code: 0 updated (`done.`), 100 already the latest (`Already latest.`), 101 not installed (`Not installed.`), anything else failed, which prints its output and makes `update-system` exit non-zero. It runs as you, and on Linux calls `sudo` itself when it needs to. Nowhere ships no modules.
 
 ## Tests
 
-- `tests/zsh/run.sh`: real `zsh` against a throwaway HOME with a fake apt. Pinned downloads come from a local mirror: `NOWHERE_DOWNLOAD_MIRROR=<dir>` makes every checksum-pinned download read `<dir>/<sha256>` instead of the network, still verified (both bootstraps, pins and the font). A signing key is `<dir>/signer-<sha256 of its URL>`, checked by fingerprint with real gpg; the test keys are in `tests/zsh/keys/`. A fake curl serves only the uv installer, which has no pin. Needs `zsh`, `jq` and `gpg`. Run `bash tests/zsh/run.sh [scenario-id ...]`.
+- `tests/zsh/run.sh`: real `zsh` against a throwaway HOME with a fake apt. Pinned downloads come from a local mirror: `NOWHERE_DOWNLOAD_MIRROR=<dir>` makes every checksum-pinned download read `<dir>/<sha256>` instead of the network, still verified (both setups, pins and the font). A signing key is `<dir>/signer-<sha256 of its URL>`, checked by fingerprint with real gpg; the test keys are in `tests/zsh/keys/`. A fake curl serves only the uv installer, which has no pin. Needs `zsh`, `jq` and `gpg`. Run `bash tests/zsh/run.sh [scenario-id ...]`.
 - `tests/powershell/`: Pester 5.5+ against a real `pwsh` in a throwaway HOME. Run `Invoke-Pester tests/powershell` (slow, several minutes). Pester result files (`testResults.xml`) are git-ignored.
 - `tests/scenarios.txt` (and `tests/zsh/scenarios-*.txt`) lists the scenario ids and their pwsh counterparts. Before running anything, the zsh harness checks that every line is a well-formed record, no id appears twice, and the index and the `scenario_*` functions match in both directions (`tests/zsh/index.sh`). `Parity.Tests.ps1` checks the same records and that every counterpart it names exists.
 - `tests/parity.txt` is the one list **both** suites read (`Parity.Tests.ps1` and `scenarios-parity.sh`): core command names, tool guards, role gating, `EDITOR` defaults, the local override, and missing-tool silence must be identical in pwsh and zsh. Each row picks a role, the tools on PATH (or `core` for a complete install) and a local override, then checks a command, a variable or the hint count. Add a line there to extend the parity contract.
@@ -229,7 +228,7 @@ The one maintenance command on every role: `Update-System` on Windows, `update-s
 - `tests/uvtools-smoke.sh`: installs every `uvTools` pin in the install plan with the real `uv` (network), runs its `--help`, validates the seeded `server-motd` config with that pin's `check --no-probe`, and checks that pins recognises it at its pin from the real `uv tool list` output (and does not mistake another pin for it). Needs `uv`, `jq` and `bash` (and `pwsh` on Windows). Run `sh tests/uvtools-smoke.sh`.
 - CI (`.github/workflows/gitleaks.yml`) runs gitleaks, shellcheck, Pester on Windows, the zsh harness on Ubuntu, and the uvTools smoke test on both. `.github/workflows/signing-keys.yml` runs `scripts/check-signing-keys.sh` every Monday, and on pull requests that touch the pins: for each supported distro release, it fails when a vendor's live key is not pinned, can sign for no more than 30 days, or is not the key that signs the repository.
 
-The sandboxes cannot show that a real machine feels right; use [`docs/real-machine-checklist.md`](docs/real-machine-checklist.md) after bootstrapping each role.
+The sandboxes cannot show that a real machine feels right; use [`docs/real-machine-checklist.md`](docs/real-machine-checklist.md) after setting up each role.
 
 ## Committing
 

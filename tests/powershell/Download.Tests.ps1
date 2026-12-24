@@ -1,10 +1,10 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
-# The verified-download module, bootstrap/lib/Fetch.ps1. The zsh counterparts
+# The verified-download module, setup/windows/helpers/download.ps1. The zsh counterparts
 # are in tests/zsh/scenarios-fetch.sh; the shared index is
 # tests/zsh/scenarios-fetch.txt.
 
 BeforeAll {
-    . (Join-Path $PSScriptRoot '../../bootstrap/lib/Fetch.ps1')
+    . (Join-Path $PSScriptRoot '../../setup/windows/helpers/download.ps1')
     $script:Url = 'https://example.invalid/tool.tar.gz'
     function ConvertTo-FileUrl([string]$Path) { if ($IsWindows) { ([Uri]::new($Path)).AbsoluteUri } else { 'file://' + $Path } }
 }

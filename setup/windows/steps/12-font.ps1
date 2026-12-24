@@ -1,34 +1,13 @@
-# =============================================================================
-#  Font.ps1 -Role <role> -RepoRoot <clone>
-#
-#  Installs the pinned Nerd Font (the 'font' entry of tools.json) for
-#  the current user and makes it the font of the terminals that are still on
-#  their default font. Run by bootstrap.ps1; safe to re-run. Not on a server:
-#  it is reached remotely, where the font that counts is the one on the
-#  machine you connect from. The same rules as font.sh on Linux.
-#
-#    font     the release zip, checked against its sha256; only the 'files'
-#             glob is installed, per user (no admin): into
-#             %LOCALAPPDATA%\Microsoft\Windows\Fonts, each registered under
-#             HKCU\...\Fonts. A .nowhere-<font>.version marker there skips
-#             the download next time.
-#    Windows Terminal  profiles.defaults.font.face in each settings.json
-#             (stable, Preview, unpackaged), when no default font is set. The
-#             file is backed up first: rewriting it drops its comments.
-#
-#  VS Code's fonts are among its settings (Configs.ps1). A terminal whose font
-#  was chosen by hand keeps it.
-#  NOWHERE_FONT_REGISTRY moves the registry key, for the sandbox tests.
-# =============================================================================
-[CmdletBinding()]
-param(
-    [Parameter(Mandatory)] [string]$Role,
-    [Parameter(Mandatory)] [string]$RepoRoot
-)
-$ErrorActionPreference = 'Stop'
-function Step($msg) { Write-Host "==> $msg" }
-. (Join-Path $PSScriptRoot 'Fetch.ps1')
-if ($Role -eq 'server') { return }
+# DevBox and User machines: the font with the prompt's icons (FiraCode Nerd Font,
+# one version and checksum in tools.json), installed for your user without admin
+# rights, and set in Windows Terminal while it is still on its default font. Its
+# settings are backed up first, as rewriting them drops their comments. A font
+# you chose stays.
+. (Join-Path $PSScriptRoot '../helpers/common.ps1')
+. (Join-Path $PSScriptRoot '../helpers/download.ps1')
+
+# A server is reached remotely: the font that counts is on the machine in front of you
+if ($Role -eq 'server') { exit 0 }
 
 $font = (Get-Content -LiteralPath (Join-Path $RepoRoot 'tools.json') -Raw | ConvertFrom-Json).font
 $name = $font.name
@@ -46,10 +25,10 @@ if ($have -ne $font.version) {
     try {
         $zip = Join-Path $tmp 'font.zip'
         try { Get-NowhereVerifiedFile -Url $url -Sha256 $font.sha256 -Destination $zip }
-        catch { throw "font: $name $($font.version) not installed: $($_.Exception.Message)" }
+        catch { throw "$name $($font.version) not installed: $($_.Exception.Message)" }
         Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $tmp 'x') -Force
         $files = @(Get-ChildItem -LiteralPath (Join-Path $tmp 'x') -Filter $font.files -File)
-        if (-not $files) { throw "font: no $($font.files) in $url" }
+        if (-not $files) { throw "no $($font.files) in $url" }
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
         $reg = if ($env:NOWHERE_FONT_REGISTRY) { $env:NOWHERE_FONT_REGISTRY } else { 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts' }
         foreach ($f in $files) {
@@ -101,3 +80,4 @@ if ($IsWindows) {
         Step "Windows Terminal now uses $name ($settings)"
     }
 }
+exit 0

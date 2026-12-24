@@ -1,10 +1,10 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
-# The decisions inside Update-System (powershell/core/lib/UpdateSystem.ps1),
+# The decisions inside Update-System (update/windows/UpdateSystem.ps1),
 # tested without admin rights, a real winget or a real machine.
 
 BeforeAll {
     $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-    . (Join-Path $script:RepoRoot 'powershell/core/lib/UpdateSystem.ps1')
+    . (Join-Path $script:RepoRoot 'update/windows/UpdateSystem.ps1')
 
     # A `winget upgrade` table as winget prints it: spinner redraws joined by
     # carriage returns, columns cut at the header's positions, names with spaces.
@@ -50,11 +50,11 @@ Describe 'StoreUpdate.ps1' {
     It 'parses as Windows PowerShell 5.1 script with no errors' {
         $errors = $null
         [void][System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $script:RepoRoot 'powershell/core/lib/StoreUpdate.ps1'), [ref]$null, [ref]$errors)
+            (Join-Path $script:RepoRoot 'update/windows/StoreUpdate.ps1'), [ref]$null, [ref]$errors)
         $errors | Should -BeNullOrEmpty
     }
     It 'uses no PowerShell 7-only operators' {
-        $text = Get-Content (Join-Path $script:RepoRoot 'powershell/core/lib/StoreUpdate.ps1') -Raw
+        $text = Get-Content (Join-Path $script:RepoRoot 'update/windows/StoreUpdate.ps1') -Raw
         $text | Should -Not -Match '\?\?|\?\.|\s&&\s|\s\|\|\s'
     }
 }
@@ -102,8 +102,8 @@ Describe 'Get-WingetFailureReason' {
 Describe 'Invoke-NowhereToolsUpdate' {
     BeforeEach {
         $script:Fx = Join-Path ([IO.Path]::GetTempPath()) ('nowhere-tools-' + [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path (Join-Path $script:Fx 'powershell'), (Join-Path $script:Fx 'bootstrap') -Force | Out-Null
-        Copy-Item (Join-Path $script:RepoRoot 'bootstrap/lib') (Join-Path $script:Fx 'bootstrap/lib') -Recurse
+        New-Item -ItemType Directory -Path (Join-Path $script:Fx 'powershell'), (Join-Path $script:Fx 'setup') -Force | Out-Null
+        Copy-Item (Join-Path $script:RepoRoot 'setup/windows') (Join-Path $script:Fx 'setup/windows') -Recurse
         Copy-Item (Join-Path $script:RepoRoot 'tools.json') (Join-Path $script:Fx 'tools.json')
         Set-Content (Join-Path $script:Fx 'powershell/modules.json') '{"modules":[]}'
         $script:UvDir = Join-Path $script:Fx 'uvbin'
@@ -114,10 +114,12 @@ Describe 'Invoke-NowhereToolsUpdate' {
             chmod +x (Join-Path $script:UvDir 'uv')
         }
         $script:SavedPath = $env:PATH
+        $script:SavedRole = $env:NOWHERE_ROLE
         $env:PATH = $script:UvDir + [IO.Path]::PathSeparator + $env:PATH
     }
     AfterEach {
         $env:PATH = $script:SavedPath
+        $env:NOWHERE_ROLE = $script:SavedRole
         Remove-Item $script:Fx -Recurse -Force -ErrorAction SilentlyContinue
     }
     It 'runs uv self update, then brings the role''s uv tools to their pins' {
@@ -168,7 +170,7 @@ Describe 'Invoke-NowhereUpdateModules' {
 
 # The whole run, every external command mocked: winget, wsl, Windows
 # PowerShell, PSWindowsUpdate and cleanmgr are stubs here (they need Windows
-# and admin), uv is a fake on PATH and Sync-Pins.ps1 a fake in a fake clone.
+# and admin), uv is a fake on PATH and the setup steps are fakes in a fake clone.
 Describe 'Invoke-NowhereUpdate' {
     BeforeAll {
         # Mock needs a command to replace; these exist only on Windows.
@@ -185,9 +187,10 @@ Describe 'Invoke-NowhereUpdate' {
     }
     BeforeEach {
         $script:Fx = Join-Path ([IO.Path]::GetTempPath()) ('nowhere-update-' + [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path (Join-Path $script:Fx 'bootstrap/lib'), (Join-Path $script:Fx 'uvbin') -Force | Out-Null
-        $script:Pins = Join-Path $script:Fx 'bootstrap/lib/Sync-Pins.ps1'
-        Set-Content $script:Pins 'param($Role, $RepoRoot) exit 0'
+        New-Item -ItemType Directory -Path (Join-Path $script:Fx 'setup/windows/steps'), (Join-Path $script:Fx 'uvbin') -Force | Out-Null
+        $script:Python = Join-Path $script:Fx 'setup/windows/steps/06-python.ps1'
+        $script:Modules = Join-Path $script:Fx 'setup/windows/steps/08-powershell-modules.ps1'
+        Set-Content $script:Python, $script:Modules 'exit 0'
         $script:Mods = Join-Path $script:Fx 'update.d'
         New-Item -ItemType Directory -Path $script:Mods | Out-Null
         Set-Content (Join-Path $script:Mods 'Alpha.ps1') 'exit 0'
@@ -199,6 +202,7 @@ Describe 'Invoke-NowhereUpdate' {
             chmod +x $uv
         }
         $script:SavedPath = $env:PATH
+        $script:SavedRole = $env:NOWHERE_ROLE
         $env:PATH = (Join-Path $script:Fx 'uvbin') + [IO.Path]::PathSeparator + $env:PATH
         $env:FAKE_UV_EXIT = '0'
 
@@ -221,6 +225,7 @@ Describe 'Invoke-NowhereUpdate' {
     }
     AfterEach {
         $env:PATH = $script:SavedPath
+        $env:NOWHERE_ROLE = $script:SavedRole
         Remove-Item Env:FAKE_UV_EXIT -ErrorAction SilentlyContinue
         Remove-Item $script:Fx -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -250,14 +255,14 @@ Describe 'Invoke-NowhereUpdate' {
             Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object Message)
         $warnings | Should -Contain 'Update finished with errors (Windows, WSL)'
     }
-    It 'a pins failure fails the Tools step' {
-        Set-Content $script:Pins 'param($Role, $RepoRoot) Write-Warning "uv tool install server-motd failed"; exit 1'
+    It 'a failed setup step fails the Tools step' {
+        Set-Content $script:Python 'Write-Warning "uv tool install server-motd failed"; exit 1'
         $results = & $script:Run
         & $script:Failed $results | Should -Be @('Tools')
     }
-    It 'a failed uv self update fails the Tools step, and the pins still run' {
+    It 'a failed uv self update fails the Tools step, and the setup steps still run' {
         $env:FAKE_UV_EXIT = '1'
-        Set-Content $script:Pins ('param($Role, $RepoRoot) Set-Content "{0}" ran; exit 0' -f (Join-Path $script:Fx 'pins.ran'))
+        Set-Content $script:Modules ('Set-Content "{0}" ran; exit 0' -f (Join-Path $script:Fx 'pins.ran'))
         & $script:Failed (& $script:Run -Steps 'Tools') | Should -Be @('Tools')
         Join-Path $script:Fx 'pins.ran' | Should -Exist
     }
@@ -402,7 +407,7 @@ Describe 'WingetUserPass.ps1' {
         $script:Bin = Join-Path $script:Dir 'bin'
         $bin = $script:Bin
         New-Item -ItemType Directory -Path $bin | Out-Null
-        Copy-Item (Join-Path $script:RepoRoot 'powershell/core/lib/UpdateSystem.ps1'), (Join-Path $script:RepoRoot 'powershell/core/lib/WingetUserPass.ps1') $script:Dir
+        Copy-Item (Join-Path $script:RepoRoot 'update/windows/UpdateSystem.ps1'), (Join-Path $script:RepoRoot 'update/windows/WingetUserPass.ps1') $script:Dir
         # A winget that logs its arguments: Git is upgradable and fails, the pin list is empty, nothing is installed.
         $fake = @'
 Add-Content $env:FAKE_WINGET_LOG "$args"
@@ -428,9 +433,11 @@ exit 0
                 -Log $script:Log -Done $script:Done -PinIds 'Valve.Steam,Discord.Discord'
         }
         $script:SavedPath = $env:PATH
+        $script:SavedRole = $env:NOWHERE_ROLE
     }
     AfterEach {
         $env:PATH = $script:SavedPath
+        $env:NOWHERE_ROLE = $script:SavedRole
         Remove-Item Env:FAKE_WINGET_LOG -ErrorAction SilentlyContinue
         Remove-Item $script:Dir -Recurse -Force -ErrorAction SilentlyContinue
     }
