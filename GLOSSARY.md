@@ -44,6 +44,10 @@ _Avoid_: required tools, hint list
 The per-machine file, kept outside the repo, holding values that differ on one machine, such as paths, a WSL distro or a token. Never committed; the repo ships only an `.example` of it.
 _Avoid_: local config, env file
 
+**Self-update**:
+Bringing Nowhere's own clone to the latest version, which `update-system` does first, and only when it is run. A clone with its owner's own work, or on another branch or commit, is left alone.
+_Avoid_: auto-update, upgrade
+
 **Update module**:
 One file in `~/.config/nowhere/update.d/` that keeps one of a machine's own tools current, which `update-system` runs after its own steps. It checks for a newer version itself and answers with its exit code. Nowhere ships none.
 _Avoid_: update hook, plugin, extra
@@ -72,5 +76,5 @@ _Avoid_: banner script, motd profile
 
 - A **role** is one of six; it decides which layers load (**core** always, **dev layer** on a DevBox only) and whether the **Server MOTD** shows.
 - **Setup** runs its **steps** in order: they install from the **tool list**, then write the **startup file** and the **local override**. The startup file sets the role.
-- `update-system` runs the **steps** that install **pinned tools** again, then the machine's **update modules**.
+- `update-system` starts with the **self-update**, runs the **steps** that install **pinned tools** again, then the machine's **update modules**.
 - The **parity list** is how the shells are proven to agree on **core**.

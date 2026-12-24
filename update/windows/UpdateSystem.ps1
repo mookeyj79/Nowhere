@@ -17,11 +17,23 @@
 #      editions have none).
 #
 #    Invoke-NowhereUpdate -Steps -Role -RepoRoot [-HaveWinget] [-HaveStore]
-#                         [-PinIds] [-ModuleDir]
+#                         [-PinIds] [-ModuleDir] [-AlreadyFailed]
 #      runs the steps in order and carries on past a failed one, then prints
 #      "[*] Update complete" or warns "Update finished with errors (<steps>)".
 #      Returns one {Step, Ok} per step run; Update-System exits 1 when any
-#      is not Ok, as zsh's update-system does.
+#      is not Ok, as zsh's update-system does. -AlreadyFailed names what failed
+#      before the steps (Nowhere's self-update), so the run fails too.
+#
+#    Update-NowhereClone -RepoRoot
+#      self-update (ADR 0031): fast-forwards the clone to its remote's default
+#      branch. Returns {Ok, From}: From is the old commit when the clone moved,
+#      and Update-System then starts again on the new version. A clone with your
+#      own changes or commits, on another branch or commit, or that isn't a git
+#      clone, is left alone, which is Ok. A failed fetch is not.
+#
+#    Show-NowhereUpdateHint -RepoRoot -From -Role
+#      after a self-update: says to reload, and names the setup command when
+#      setup, its settings or the list of tools changed. It never runs setup.
 #
 #    The steps each print their own [*] header and return $true (ok) or
 #    $false (failed): Invoke-NowhereWindowsUpdate, Invoke-NowhereWingetUpdate,
@@ -186,6 +198,88 @@ function Invoke-NowhereUpdateModules {
         }
     }
     $ok
+}
+
+# --- Nowhere itself -----------------------------------------------------------
+
+# `git fetch` without prompts, given up after 30 seconds. $true when it worked.
+function Invoke-NowhereFetch([string]$RepoRoot) {
+    $prompt = $env:GIT_TERMINAL_PROMPT
+    $git = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+    try {
+        $env:GIT_TERMINAL_PROMPT = '0'
+        $p = Start-Process $git -ArgumentList '-C', "`"$RepoRoot`"", 'fetch', '--quiet', 'origin' -NoNewWindow -PassThru
+        $null = $p.Handle   # without this, ExitCode can come back empty
+        if ($p.WaitForExit(30000)) { return $p.ExitCode -eq 0 }
+        $p.Kill($true)
+        $false
+    } finally { $env:GIT_TERMINAL_PROMPT = $prompt }
+}
+
+function Update-NowhereClone {
+    param([Parameter(Mandatory)] [string]$RepoRoot)
+    $answer = { param($Ok, $From) [pscustomobject]@{ Ok = $Ok; From = $From } }
+    Write-UpdateHeader 'Updating Nowhere...'
+    # the clone itself, not a repository that happens to hold the folder: there,
+    # the prefix is the folder's path inside it
+    $prefix = 'none'
+    if (Get-Command git -CommandType Application -ErrorAction SilentlyContinue) {
+        $prefix = "$(git -C $RepoRoot rev-parse --show-prefix 2> $null)"
+        if ($LASTEXITCODE -ne 0) { $prefix = 'none' }
+    }
+    if ($prefix) {
+        Write-Host "Left as it is: $RepoRoot is not a git clone"
+        return & $answer $true
+    }
+    $upstream = git -C $RepoRoot symbolic-ref --quiet --short refs/remotes/origin/HEAD
+    if (-not $upstream) {
+        Write-Host "Left as it is: $RepoRoot has no default branch to follow"
+        return & $answer $true
+    }
+    $default = $upstream -replace '^origin/', ''
+    if ((git -C $RepoRoot symbolic-ref --quiet --short HEAD) -cne $default) {
+        Write-Host "Left as it is: $RepoRoot is not on $default"
+        return & $answer $true
+    }
+    if (-not (Invoke-NowhereFetch $RepoRoot)) {
+        Write-Warning 'Could not check for a newer Nowhere, so this run uses the one you have'
+        return & $answer $false
+    }
+    $count = [int](git -C $RepoRoot rev-list --count "HEAD..$upstream")
+    if ($count -eq 0) {
+        Write-Host 'Already the latest'
+        return & $answer $true
+    }
+    $ahead = [int](git -C $RepoRoot rev-list --count "$upstream..HEAD")
+    git -C $RepoRoot -c core.fileMode=false diff --quiet HEAD --
+    if ($LASTEXITCODE -ne 0 -or $ahead -gt 0) {
+        Write-Host "Left as it is: there is a newer version, but $RepoRoot has your own changes. To update it: git -C '$RepoRoot' pull"
+        return & $answer $true
+    }
+    $old = git -C $RepoRoot rev-parse HEAD
+    git -C $RepoRoot -c core.fileMode=false merge --ff-only --quiet $upstream | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "Could not update $RepoRoot, so this run uses the version you have"
+        return & $answer $false
+    }
+    $commits = if ($count -eq 1) { '1 commit' } else { "$count commits" }
+    Write-Host "Updated $(git -C $RepoRoot rev-parse --short $old) -> $(git -C $RepoRoot rev-parse --short HEAD) ($commits)"
+    & $answer $true $old
+}
+
+function Show-NowhereUpdateHint {
+    param(
+        [Parameter(Mandatory)] [string]$RepoRoot,
+        [Parameter(Mandatory)] [string]$From,
+        [ValidateSet('devbox', 'user', 'server')] [string]$Role = 'server'
+    )
+    Write-UpdateHeader 'Nowhere was updated: run reload, or open a new terminal'
+    $before = @(((git -C $RepoRoot show "${From}:tools.json") -join "`n" | ConvertFrom-Json).tools.name)
+    $now = @((Get-Content (Join-Path $RepoRoot 'tools.json') -Raw | ConvertFrom-Json).tools.name)
+    git -C $RepoRoot diff --quiet $From HEAD -- setup/windows config
+    if ($LASTEXITCODE -ne 0 -or ($now | Where-Object { $_ -notin $before })) {
+        Write-Host "Its setup changed too. To get what is new: pwsh -File '$(Join-Path $RepoRoot 'setup/windows/setup.ps1')' $Role"
+    }
 }
 
 # --- The steps ----------------------------------------------------------------
@@ -509,7 +603,8 @@ function Invoke-NowhereUpdate {
         [bool]$HaveWinget = $true,
         [bool]$HaveStore = $true,
         [string[]]$PinIds = (Get-WingetPinIds),
-        [string]$ModuleDir = (Join-Path $HOME '.config/nowhere/update.d')
+        [string]$ModuleDir = (Join-Path $HOME '.config/nowhere/update.d'),
+        [AllowEmptyCollection()] [string[]]$AlreadyFailed = @()
     )
     $run = @{
         Windows     = { Invoke-NowhereWindowsUpdate }
@@ -520,7 +615,8 @@ function Invoke-NowhereUpdate {
         Modules     = { Invoke-NowhereModulesStep -Dir $ModuleDir }
         DiskCleanup = { Invoke-NowhereDiskCleanup }
     }
-    $results = foreach ($step in $Steps) {
+    $results = @($AlreadyFailed | ForEach-Object { [pscustomobject]@{ Step = $_; Ok = $false } })
+    $results += foreach ($step in $Steps) {
         # A step answers with one bool; anything else it lets through is shown.
         $ok = $null
         try {

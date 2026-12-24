@@ -3,7 +3,8 @@
 #  update-system
 #
 #  Brings a Nowhere machine on Debian, Ubuntu or Linux Mint up to date. With
-#  setup it is the only thing that installs or upgrades anything.
+#  setup it is the only thing that installs or upgrades anything. Nowhere's own
+#  clone comes first, and the rest then runs on the new version (ADR 0031).
 #
 #  What it does is the list at the bottom. A failing part is reported and the
 #  rest still run; the exit status is then 1.
@@ -26,6 +27,72 @@ SUDO=""
 [ "$(id -u)" -eq 0 ] || SUDO=sudo
 # shellcheck source=setup/linux/helpers/apt-repositories.sh
 . "$SETUP/helpers/apt-repositories.sh"
+
+# --- Nowhere itself ---------------------------------------------------------------
+# Self-update: fast-forward this clone to its remote's default branch, then start
+# again once on the new version. A clone with your own changes or commits, on
+# another branch or commit, or that isn't a git clone, is left alone. A fetch
+# that fails counts as a failure, and the rest runs on the version you have.
+# The second start gets the old commit in NOWHERE_UPDATED_FROM.
+UPDATED_FROM=${NOWHERE_UPDATED_FROM:-}
+unset NOWHERE_UPDATED_FROM
+# A clone that lost its execute bits has no changes of yours.
+clone_git() { git -C "$REPO_ROOT" -c core.fileMode=false "$@"; }
+
+update_nowhere() {
+    [ -z "$UPDATED_FROM" ] || return 0
+    step "Nowhere"
+    local top upstream branch count old commits
+    # the clone itself, not a repository that happens to hold the folder
+    if ! top=$(clone_git rev-parse --show-toplevel 2> /dev/null) || [ ! "$top" -ef "$REPO_ROOT" ]; then
+        echo "left as it is: $REPO_ROOT is not a git clone"
+        return 0
+    fi
+    if ! upstream=$(clone_git symbolic-ref --quiet --short refs/remotes/origin/HEAD); then
+        echo "left as it is: $REPO_ROOT has no default branch to follow"
+        return 0
+    fi
+    branch=$(clone_git symbolic-ref --quiet --short HEAD) || branch=""
+    if [ "$branch" != "${upstream#origin/}" ]; then
+        echo "left as it is: $REPO_ROOT is not on ${upstream#origin/}"
+        return 0
+    fi
+    if ! GIT_TERMINAL_PROMPT=0 timeout 30 git -C "$REPO_ROOT" fetch --quiet origin < /dev/null; then
+        warn "could not check for a newer Nowhere, so this run uses the one you have"
+        return 0
+    fi
+    count=$(clone_git rev-list --count "HEAD..$upstream")
+    if [ "$count" -eq 0 ]; then
+        echo "already the latest"
+        return 0
+    fi
+    if [ "$(clone_git rev-list --count "$upstream..HEAD")" -gt 0 ] || ! clone_git diff --quiet HEAD --; then
+        echo "left as it is: there is a newer version, but $REPO_ROOT has your own changes. To update it: git -C '$REPO_ROOT' pull"
+        return 0
+    fi
+    old=$(clone_git rev-parse HEAD)
+    if ! clone_git merge --ff-only --quiet "$upstream"; then
+        warn "could not update $REPO_ROOT, so this run uses the version you have"
+        return 0
+    fi
+    commits="$count commits"
+    [ "$count" -ne 1 ] || commits="1 commit"
+    echo "updated $(clone_git rev-parse --short "$old") -> $(clone_git rev-parse --short HEAD) ($commits)"
+    NOWHERE_UPDATED_FROM=$old exec bash "$REPO_ROOT/update/update-system"
+}
+
+# After a self-update, what is left for you to do. Setup asks before it changes
+# anything, so it is named here, never run.
+tool_names() { jq -r '.tools[].name' | sort; }
+after_nowhere_update() {
+    [ -n "$UPDATED_FROM" ] || return 0
+    step "Nowhere was updated: run reload, or open a new terminal"
+    local new_tools
+    new_tools=$(comm -13 <(clone_git show "$UPDATED_FROM:tools.json" | tool_names) <(tool_names < "$REPO_ROOT/tools.json"))
+    if [ -n "$new_tools" ] || ! clone_git diff --quiet "$UPDATED_FROM" HEAD -- setup/linux config; then
+        echo "Its setup changed too. To get what is new: bash '$REPO_ROOT/setup/linux/setup.sh' $ROLE"
+    fi
+}
 
 # --- System packages ------------------------------------------------------------
 # The vendor repositories setup added come first: a renewed signing key must be
@@ -146,6 +213,7 @@ clean_disk() {
     fi
 }
 
+update_nowhere          # Nowhere itself, then start again on the new version
 update_apt              # system packages
 update_flatpak          # Flatpak apps, yours and the system's
 update_snap             # snaps
@@ -153,6 +221,7 @@ update_nowhere_tools    # the tools setup installed outside apt
 update_uv               # uv itself, and Python's newest patch
 update_modules          # your own modules in ~/.config/nowhere/update.d
 clean_disk              # what is left over
+after_nowhere_update    # what a new Nowhere leaves for you to do
 
 if [ "$FAILED" -eq 0 ]; then step "update complete"; else echo "update-system: finished with errors" >&2; fi
 exit "$FAILED"

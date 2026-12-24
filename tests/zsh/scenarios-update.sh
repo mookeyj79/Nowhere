@@ -233,3 +233,81 @@ scenario_update_repos_badkey() {
     assert_match "$BS_OUT" 'docker: apt repository not refreshed, its current key kept: download failed'
     assert_docker_repo_fresh
 }
+
+# --- self-update: the sandbox clone follows a bare origin, one commit behind it ---
+clone_git() { git -C "$BS_CLONE" -c user.name=t -c user.email=t@t "$@"; }
+new_self_update_sandbox() {
+    new_update_sandbox
+    clone_git checkout -q -B main
+    clone_git add -A; clone_git commit -q -m one
+    git init -q --bare -b main "$BS_ROOT/origin.git"
+    clone_git remote add origin "$BS_ROOT/origin.git"
+    clone_git push -q origin main
+    clone_git remote set-head origin main
+}
+# publish <message>  commit what changed in the clone to origin, and step the clone back
+publish() {
+    clone_git add -A; clone_git commit -q -m "$1"; clone_git push -q origin main
+    clone_git reset -q --hard HEAD~1
+}
+scenario_update_self() {
+    new_self_update_sandbox
+    local old new
+    old=$(clone_git rev-parse --short HEAD)
+    # shows that the rest ran on the new version
+    sed -i 's/step "apt packages"/step "apt packages, new"/' "$BS_CLONE/update/update-system"
+    publish two
+    new=$(clone_git rev-parse --short origin/main)
+    # lost execute bits are not a change of the owner's
+    chmod -x "$BS_CLONE/setup/linux/setup.sh" "$BS_CLONE/update/update-system"
+    run_update
+    assert_eq "$BS_CODE" 0 "$BS_OUT"
+    assert_line "$BS_OUT" "updated $old -> $new (1 commit)"
+    assert_line "$BS_OUT" '==> apt packages, new'
+    assert_no_line "$BS_OUT" '==> apt packages'
+    assert_eq "$(bs_log apt.log | grep -c 'upgrade -y')" 1 'the rest did not run exactly once'
+    assert_match "$BS_OUT" 'run reload'
+    assert_no_match "$BS_OUT" 'setup changed'
+    run_update
+    assert_line "$BS_OUT" 'already the latest'
+    assert_no_match "$BS_OUT" 'run reload'
+
+    local hint="Its setup changed too. To get what is new: bash '$BS_CLONE/setup/linux/setup.sh' server"
+    echo '# new' >> "$BS_CLONE/config/nanorc"; publish config; run_update
+    assert_line "$BS_OUT" "$hint"
+    jq '.tools += [.tools[1] | .name = "brandnew"]' "$BS_CLONE/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/tools.json"
+    publish tool; run_update
+    assert_line "$BS_OUT" "$hint"
+}
+scenario_update_self_own_work() {
+    new_self_update_sandbox
+    echo two > "$BS_CLONE/two"; publish two
+    local old; old=$(clone_git rev-parse HEAD)
+    left_alone() {
+        run_update
+        assert_eq "$BS_CODE" 0 "$1: $BS_OUT"
+        assert_match "$BS_OUT" "left as it is: .*$2" "$1"
+        assert_line "$(bs_log uv.log)" 'uv self update'
+    }
+    echo mine >> "$BS_CLONE/config/nanorc"
+    left_alone 'local changes' 'has your own changes'
+    assert_line "$(cat "$BS_CLONE/config/nanorc")" mine
+    clone_git commit -q -am mine
+    left_alone 'own commit' 'has your own changes'
+    clone_git reset -q --hard "$old"
+    clone_git checkout -q -b mine
+    left_alone 'another branch' 'is not on main'
+    clone_git checkout -q --detach
+    left_alone 'a fixed commit' 'is not on main'
+    assert_eq "$(clone_git rev-parse HEAD)" "$old" 'the clone moved'
+    rm -rf "$BS_CLONE/.git"
+    left_alone 'a copied folder' 'is not a git clone'
+}
+scenario_update_self_offline() {
+    new_self_update_sandbox
+    rm -rf "$BS_ROOT/origin.git"
+    run_update
+    assert_eq "$BS_CODE" 1 "a failed fetch should fail update: $BS_OUT"
+    assert_match "$BS_OUT" 'could not check for a newer Nowhere'
+    assert_line "$(bs_log uv.log)" 'uv self update'
+}
