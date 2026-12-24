@@ -76,10 +76,10 @@ scenario_core_wget_fallback() {
 }
 scenario_core_profile_cmds() {
     reset_session; SESSION_TOOLS="nano git"
-    session server "$KIND_PROBE"'; for n in reload editp aliases update; do k $n; done
+    session server "$KIND_PROBE"'; for n in reload editp aliases update-system; do k $n; done
         editp; aliases "gp*"'
     assert_empty "$ERR"
-    local n; for n in reload editp aliases update; do assert_line "$OUT" "$n=function"; done
+    local n; for n in reload editp aliases update-system; do assert_line "$OUT" "$n=function"; done
     assert_line "$OUT" "nano $REPO_ROOT"        # editp opens the clone in $EDITOR
     assert_line "$OUT" 'gp -> git push'
     assert_line "$OUT" 'gpf -> git push --force-with-lease'
@@ -92,14 +92,14 @@ scenario_core_reload() {
 }
 scenario_core_update() {
     reset_session; SESSION_TOOLS=""
-    session server 'NowhereProfileDir=$HOME/nowhere-empty; update; echo "code=$?"'
-    assert_line "$OUT" code=1; assert_match "$ERR" 'update'
-    # with the script present (ticket #19 provides it) update runs it, even
+    session server 'NowhereProfileDir=$HOME/nowhere-empty; update-system; echo "code=$?"'
+    assert_line "$OUT" code=1; assert_match "$ERR" 'update-system: .* not found'
+    # with the script present (ticket #19 provides it) update-system runs it, even
     # without the execute bit (a clone with core.fileMode off can lose it)
     reset_session; SESSION_TOOLS=""; SESSION_REAL="mkdir bash"
-    session server 'NowhereProfileDir=$HOME/fake; mkdir -p $NowhereProfileDir/core/bin; f=$NowhereProfileDir/core/bin/update
-        print "#!/bin/sh\necho updated \$*" > $f; update --now; update-system --full'
-    assert_line "$OUT" 'updated --now'; assert_line "$OUT" 'updated --full'
+    session server 'NowhereProfileDir=$HOME/fake; mkdir -p $NowhereProfileDir/core/bin; f=$NowhereProfileDir/core/bin/update-system
+        print "#!/bin/sh\necho updated \$*" > $f; update-system --now --full'
+    assert_line "$OUT" 'updated --now --full'
 }
 scenario_core_goto() {
     reset_session; SESSION_TOOLS=""; SESSION_REAL="mkdir"

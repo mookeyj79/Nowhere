@@ -8,7 +8,7 @@
 #
 # It also asks pins whether each installed tool is at its pin, against the
 # listing the real uv prints: the fakes print the format pins expects, so only
-# this catches a uv whose listing pins would not recognise (every `update`
+# this catches a uv whose listing pins would not recognise (every `update-system`
 # would then reinstall the tool). The rule is uvtool-pin.sh on Linux and
 # UvToolPin.ps1 (through pwsh) on Windows.
 #

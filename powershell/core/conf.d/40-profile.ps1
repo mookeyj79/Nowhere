@@ -20,7 +20,7 @@ function Edit-Profile {
 Set-Alias -Name editp -Value Edit-Profile
 
 # Brings modules and uv tools to their pins without admin rights; never floats
-# anything. `update` (Update-System, elevated) is the full refresh.
+# anything. `Update-System` (elevated) is the full refresh.
 function Update-PSProfile {
     Write-Host 'Bringing modules and uv tools to their pins...' -ForegroundColor Cyan
     & (Join-Path $global:NowhereRepoDir 'bootstrap/lib/Sync-Pins.ps1') -Role $global:NowhereRole -RepoRoot $global:NowhereRepoDir
@@ -36,8 +36,7 @@ function Show-Aliases {
 }
 Set-Alias -Name aliases -Value Show-Aliases
 
-# Update-System is the PowerShell function behind the shared `update` name.
+# zsh has it as update-system. There is no shorter name on either shell (ADR 0025).
 function Update-System {
     & (Join-Path $global:NowhereProfileDir 'core/bin/Update-System.ps1') @args
 }
-Set-Alias -Name update -Value Update-System

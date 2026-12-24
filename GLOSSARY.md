@@ -33,7 +33,7 @@ What the manifests ask for on one role, as a list of actions (an apt or winget p
 _Avoid_: install list, resolved manifest
 
 **Pins**:
-Bringing a machine to every pin in its install plan and leaving what is already there alone (`bootstrap/lib/pins.sh`, `Sync-Pins.ps1`). Bootstrap runs it strictly (stop at the first failure); `update` runs it leniently (report, carry on).
+Bringing a machine to every pin in its install plan and leaving what is already there alone (`bootstrap/lib/pins.sh`, `Sync-Pins.ps1`). Bootstrap runs it strictly (stop at the first failure); `update-system` runs it leniently (report, carry on).
 _Avoid_: sync, reconcile step, upgrade
 
 **Core tools**:
@@ -45,7 +45,7 @@ The per-machine file, kept outside the repo, holding values that differ on one m
 _Avoid_: local config, env file
 
 **Update module**:
-One file in `~/.config/nowhere/update.d/` that keeps one of a machine's own tools current, which `update` runs after its own steps. It checks for a newer version itself and answers with its exit code. Nowhere ships none.
+One file in `~/.config/nowhere/update.d/` that keeps one of a machine's own tools current, which `update-system` runs after its own steps. It checks for a newer version itself and answers with its exit code. Nowhere ships none.
 _Avoid_: update hook, plugin, extra
 
 **Default colors**:
@@ -72,6 +72,6 @@ _Avoid_: banner script, motd profile
 
 - A **role** is one of six; it decides which layers load (**core** always, **dev layer** on a DevBox only) and whether the **Server MOTD** shows.
 - **Bootstrap** installs from a **manifest**, writes the **stub** and seeds the **local override**; the stub sets the role.
-- The **install plan** is read from the **manifests** for a **role**; **pins** apply it, from bootstrap and from `update`.
-- `update` runs the machine's **update modules** after the **pins**.
+- The **install plan** is read from the **manifests** for a **role**; **pins** apply it, from bootstrap and from `update-system`.
+- `update-system` runs the machine's **update modules** after the **pins**.
 - The **parity list** is how the shells are proven to agree on **core**.

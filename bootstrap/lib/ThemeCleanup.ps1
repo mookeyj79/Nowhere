@@ -3,7 +3,7 @@
 #
 #  Removes what Nowhere's old theme script (gone, ADR 0019) left on a machine
 #  where a theme was applied and never taken off with `theme default`. Run by
-#  bootstrap.ps1 and by update's Tools step; safe to re-run, and silent when
+#  bootstrap.ps1 and by Update-System's Tools step; safe to re-run, and silent when
 #  there is nothing to remove. Counterpart of theme-cleanup.sh.
 #
 #  Only what the script itself wrote, found by its markers:

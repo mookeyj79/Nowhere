@@ -21,7 +21,7 @@
 #      runs the steps in order and carries on past a failed one, then prints
 #      "[*] Update complete" or warns "Update finished with errors (<steps>)".
 #      Returns one {Step, Ok} per step run; Update-System exits 1 when any
-#      is not Ok, as zsh's update does.
+#      is not Ok, as zsh's update-system does.
 #
 #    The steps each print their own [*] header and return $true (ok) or
 #    $false (failed): Invoke-NowhereWindowsUpdate, Invoke-NowhereWingetUpdate,

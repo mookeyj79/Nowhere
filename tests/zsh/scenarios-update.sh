@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016,SC2034
-# Scenarios for zsh/core/bin/update (list: scenarios-update.txt).
+# Scenarios for zsh/core/bin/update-system (list: scenarios-update.txt).
 
 # Sandbox: bootstrap sandbox plus the update script and a fake uv, with
 # bootstrap already run so every pin is in place.
@@ -14,7 +14,7 @@ new_update_sandbox() {
     rm -f "$BS_BIN/apt.log" "$BS_BIN/uv.log" "$BS_BIN/curl.log" "$BS_MIRROR/fetched.log"
 }
 
-run_update() { bs_run zsh/core/bin/update; }
+run_update() { bs_run zsh/core/bin/update-system; }
 
 plugin_dir() { echo "$BS_HOME/.local/share/nowhere/plugins/$1"; }
 

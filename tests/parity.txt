@@ -20,7 +20,6 @@
 core-reload|both|server|-|-|cmd|reload|present
 core-editp|both|server|-|-|cmd|editp|present
 core-aliases|both|server|-|-|cmd|aliases|present
-core-update|both|server|-|-|cmd|update|present
 core-update-system|both|server|-|-|cmd|update-system|present
 core-goto|both|server|-|-|cmd|goto|present
 core-mkcd|both|server|-|-|cmd|mkcd|present
@@ -38,6 +37,9 @@ core-up1|both|server|-|-|cmd|..|present
 core-up2|both|server|-|-|cmd|...|present
 core-up3|both|server|-|-|cmd|....|present
 core-up4|both|server|-|-|cmd|.....|present
+# No short name for update-system on either shell (ADR 0025)
+core-no-update|both|server|-|-|cmd|update|absent
+
 # Tool-guarded: absent without the tool, present with it
 guard-git-absent|both|server|-|-|cmd|gst|absent
 guard-eza-absent|both|server|-|-|cmd|ll|absent

@@ -13,7 +13,7 @@
 #              user, through pwsh (module-pin.ps1; a Linux DevBox only)
 #  Anything already at its pin is left alone, so it is safe to run any number
 #  of times. bootstrap.sh runs it with --strict (stop at the first failure);
-#  update runs it without (report each failure, carry on, exit 1 at the end).
+#  update-system runs it without (report each failure, carry on, exit 1 at the end).
 #
 #  uv tools are installed machine-wide and root-owned via sudo: server-motd
 #  runs from a root update-motd.d hook, which must never execute a file the
@@ -113,7 +113,7 @@ pin_uvtool() {
 
 # --- Python -----------------------------------------------------------------------
 # uv's managed Python, linked as python, python3 and python<minor> in ~/.local/bin.
-# Skipped when python3 there already is that minor version; update moves it to
+# Skipped when python3 there already is that minor version; update-system moves it to
 # the newest patch (uv python upgrade). --default is still a uv preview feature,
 # so it is opted into by name instead of printing a warning.
 pin_python() {
