@@ -4,6 +4,7 @@ plan-release|zsh|n/a (release blocks are Linux only)|release lines resolve versi
 plan-uvtools|zsh|Plan.Tests: Get-NowherePlan / uv tool specs|uv tools filtered by role and platform, spec from version or source
 plan-plugins|zsh|n/a (pinned modules instead)|one plugin line per pinned plugin
 plan-real-manifest|zsh|n/a|the shipped manifests plan on every role with no empty field
+plan-signer-release|zsh|n/a (vendor apt repositories are Linux only)|a signer's key for one codename is used there only; PowerShell gets Microsoft's older key on Ubuntu 24.04 and the newer one elsewhere
 plan-distro|zsh|n/a (vendor apt repositories are Linux only)|aptrepo lines resolve the distro family and codename from os-release: Debian, Ubuntu, Mint, LMDE; '-' otherwise
 plan-noarch|zsh|n/a (vendor apt repositories are Linux only)|pwsh comes from Microsoft's repository for the distro and codename, on a devbox only, and is left out where noArch says Microsoft has no package (Ubuntu arm64)
 plan-python|zsh|Plan.Tests: Get-NowherePlan / plans the default Python|one python line with the pinned minor version, on every role

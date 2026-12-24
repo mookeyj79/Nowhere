@@ -32,7 +32,8 @@
 #  aptrepo fields are resolved for --distro and --codename (default: read from
 #  /etc/os-release, or NOWHERE_OS_RELEASE): Ubuntu and Mint publish as ubuntu
 #  and UBUNTU_CODENAME, Debian and LMDE as debian and DEBIAN_CODENAME or
-#  VERSION_CODENAME. An unknown distro gives '-' for key-url and uris.
+#  VERSION_CODENAME. The key is the one the signer has for that codename
+#  (its "releases"), else the signer's own. An unknown distro gives '-' for key-url and uris.
 #  key-fingerprints, components and replaces (comma-separated) and debconf (selections joined
 #  by ';') are '-' when there are none.
 #
@@ -114,10 +115,10 @@ TOOL_PLAN=$(jq -r --argjson dev "$DEV" --argjson gui "$GUI" --argjson gpu "$GPU"
     (.tools[] | select(.layer == "core" or ($dev and .layer == "dev")) | select((.roles // [$role]) | index($role)) | select($gui or (.gui | not)) | select($gpu or (.gpu | not)) |
         (select(.aptRepo | not) | .packages.apt // empty | ["apt", .]),
         (select(.aptRepo and .packages.apt) | select((.aptRepo.noArch[$distro] // []) | index($arch) | not) |
-            .aptRepo as $r | ($r.version // "-") as $v |
+            .aptRepo as $r | ($r.version // "-") as $v | ($r.signer.releases[$codename]? // $r.signer) as $s |
             ["aptrepo", .name, .packages.apt,
-             (if known then ($r.signer.url | repofill($v)) else "-" end),
-             ($r.signer.fingerprints | join(",")),
+             (if known then ($s.url | repofill($v)) else "-" end),
+             ($s.fingerprints | join(",")),
              (if known then ($r.uris | repofill($v)) else "-" end),
              ($r.suites | repofill($v)),
              ($r.components // "-"),
