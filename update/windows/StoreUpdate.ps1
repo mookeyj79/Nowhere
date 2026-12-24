@@ -12,8 +12,8 @@
 #  syntax.
 #
 #  Output, per app, once its update has finished:
-#    [*] <package name>
-#        [!] Error - <reason>      (only when that app fails)
+#    [*] Updating <package name>...done.
+#    [X] Updating <package name>...failed: <reason>
 #  Exit codes: 0 done or nothing to update; 1 one or more apps failed or were
 #  still running at the timeout; 2 the agent could not be reached, so it asked
 #  Windows for an MDM Store update scan instead.
@@ -21,13 +21,9 @@
 param([int]$TimeoutMinutes = 30)
 $ErrorActionPreference = 'Stop'
 
+# Plain lines: Update-System colors and logs them
 function Write-StoreItem([string]$Name, [string]$Reason) {
-    Write-Host -ForegroundColor Green -NoNewline '[*]'
-    Write-Host " $Name"
-    if ($Reason) {
-        Write-Host -ForegroundColor Red -NoNewline '    [!]'
-        Write-Host " Error - $Reason"
-    }
+    if ($Reason) { "[X] Updating $Name...failed: $Reason" } else { "[*] Updating $Name...done." }
 }
 
 try {
@@ -44,18 +40,18 @@ try {
     $items = @($search.Result)
 }
 catch {
-    Write-Host "  Store install agent failed: $($_.Exception.Message)"
+    "[D] Store install agent failed: $($_.Exception.Message)"
     $scan = Get-CimInstance -Namespace 'root\cimv2\mdm\dmmap' -ClassName 'MDM_EnterpriseModernAppManagement_AppManagement01' |
         Invoke-CimMethod -MethodName UpdateScanMethod
-    if ($scan.ReturnValue -ne 0) { Write-Host "  MDM Store update scan returned $($scan.ReturnValue)" }
+    if ($scan.ReturnValue -ne 0) { "[D] MDM Store update scan returned $($scan.ReturnValue)" }
     exit 2
 }
 
 if (-not $items.Count) {
-    Write-Host '  No Store updates found'
+    '[*] Microsoft Store apps...Already latest.'
     exit 0
 }
-Write-Host "  $($items.Count) Store update(s) queued, waiting for them to finish..."
+"[*] Microsoft Store apps with an update: $($items.Count)"
 
 # The agent installs queued updates on its own; wait until each one ends.
 $finished = 'Completed', 'Canceled', 'Error'

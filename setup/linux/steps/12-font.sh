@@ -26,14 +26,14 @@ size=$(jq -r '.size' <<< "$font")
 # --- The font ---------------------------------------------------------------------
 dir=${XDG_DATA_HOME:-$HOME/.local/share}/fonts/nowhere-${name// /-}
 if [ "$(cat "$dir/.version" 2> /dev/null || true)" != "$version" ]; then
-    nowhere_fetch_verified "$url" "$sum" "$TMP/font.zip" || die "$name $version not installed"
+    run "Downloading $name $version" nowhere_fetch_verified "$url" "$sum" "$TMP/font.zip" || exit 1
     mkdir -p "$TMP/x"
     unzip -q -o "$TMP/font.zip" "$files" -d "$TMP/x" || die "no $files in $url"
     rm -rf "$dir"; mkdir -p "$dir"
     cp "$TMP"/x/* "$dir/"
     echo "$version" > "$dir/.version"
     if command -v fc-cache > /dev/null 2>&1; then fc-cache -f "$dir" > /dev/null 2>&1 || true; fi
-    step "installed $name $version ($dir)"
+    say "Installed $name $version ($dir)"
 fi
 
 # --- GNOME Terminal: the default profile, while it uses the system font -------------------
@@ -43,7 +43,7 @@ if command -v gsettings > /dev/null 2>&1 &&
     schema="org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:$id/"
     if [ -n "$id" ] && [ "$(gsettings get "$schema" use-system-font 2> /dev/null || true)" = true ]; then
         gsettings set "$schema" font "$name $size" && gsettings set "$schema" use-system-font false &&
-            step "GNOME Terminal now uses $name"
+            say "GNOME Terminal now uses $name"
     fi
 fi
 
@@ -52,5 +52,5 @@ if command -v xfconf-query > /dev/null 2>&1 && command -v xfce4-terminal > /dev/
     ! xfconf-query -c xfce4-terminal -p /font-name > /dev/null 2>&1; then
     xfconf-query -c xfce4-terminal -p /font-name -n -t string -s "$name $size" &&
         xfconf-query -c xfce4-terminal -p /font-use-system -n -t bool -s false &&
-        step "Xfce Terminal now uses $name"
+        say "Xfce Terminal now uses $name"
 fi

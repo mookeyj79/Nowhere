@@ -1,0 +1,5 @@
+# What the scripts print and log. Format: tests/scenarios.txt
+output-markers|zsh|n/a (Messages.Tests.ps1 covers messages.ps1)|the marker of each kind of line, colored on a terminal only, and never with NO_COLOR
+output-run|zsh|n/a (Messages.Tests.ps1 covers messages.ps1)|a command is one line; its output goes to a private log, and a failure shows the last 10 lines
+output-log-rotates|zsh|n/a (Messages.Tests.ps1 covers messages.ps1)|a full log becomes .1 and five old ones are kept; an unwritable log stops nothing
+output-setup|zsh|n/a (Messages.Tests.ps1 covers messages.ps1)|setup keeps apt's output off the screen, and a second run is one line a step

@@ -41,7 +41,21 @@ Nowhere's settings for the tools it installs live in `config/`. Each tool reads 
 | VS Code (DevBox) | the extensions in `vscode-extensions.txt` (a second word limits one to `windows`, `linux` or a DevBox with the `infrastructure` tools) and the settings in `vscode-settings.json`: FiraCode Nerd Font with ligatures in the editor and terminal | extensions installed when missing; each setting added only while `settings.json` lacks it, so a value you set stays |
 | The terminal (DevBox and User, with a desktop) | FiraCode Nerd Font, installed for your user (pinned in `tools.json`) | set by setup in Windows Terminal, GNOME Terminal and Xfce Terminal while they are on their default font (VS Code's come with its settings); a font you chose stays |
 
-Setup writes the nano block, the nvim and screen files and btop's interval, and never replaces a file it did not write: if you already have an `init.lua`, `init.vim` or `.screenrc`, it prints the line to add instead. Re-run setup after a change to `config/nanorc`. Everything else is read live. VS Code and GParted are installed on a Linux DevBox only when the machine has a desktop. WSL counts as having none, as its desktop is the Windows host's; set `export NOWHERE_GUI=0` (or `1`) in `local.zsh` to decide for a machine, so `update-system` agrees with setup.
+Setup writes the nano block, the nvim and screen files and btop's interval, and never replaces a file it did not write: if you already have an `init.lua`, `init.vim` or `.screenrc`, it says so and leaves it ([the line to add](#a-file-of-your-own)). Re-run setup after a change to `config/nanorc`. Everything else is read live. VS Code and GParted are installed on a Linux DevBox only when the machine has a desktop. WSL counts as having none, as its desktop is the Windows host's; set `export NOWHERE_GUI=0` (or `1`) in `local.zsh` to decide for a machine, so `update-system` agrees with setup.
+
+### A file of your own
+
+Setup never changes these when they are yours. To use Nowhere's settings too, add the line, with the folder Nowhere is in:
+
+| File | Line |
+| --- | --- |
+| `init.lua` | `dofile('/home/you/.nowhere/config/nvim.lua')` |
+| `init.vim` | `lua dofile('/home/you/.nowhere/config/nvim.lua')` |
+| `~/.screenrc` | `source "/home/you/.nowhere/config/screenrc"` |
+| VS Code's `settings.json`, when it has comments | the settings setup named, from `config/vscode-settings.json` |
+| Windows Terminal's `settings.json`, when `profiles` is a list | none: pick FiraCode Nerd Font under Settings > Defaults > Appearance |
+
+### In the shell
 
 Both shells also get: history with timestamps, `#` comments at the prompt, Home/End/Delete and Ctrl+arrow keys, Ctrl+x Ctrl+e to edit the line in `$EDITOR`, Esc Esc to put `sudo` in front of the line (or the last command), `extract <archive>`, `copypath [path]` and `copyfile <file>` (the clipboard, or OSC 52 over SSH), and the git aliases `gsw`, `gswc`, `grs`, `grst`, `gcp`, `grv`, `grbc`, `grba` and `glo`. zsh adds case-insensitive grouped completion, `AUTO_CD`, `cd -<Tab>` for recent directories, and the distro's command-not-found hook when it is installed.
 

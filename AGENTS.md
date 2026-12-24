@@ -10,6 +10,7 @@ The design is decided and built. Before changing a design decision, read why it 
 
 - Keep PowerShell and ZSH command names and behaviour identical; a change to a core command goes into `tests/parity.txt` too.
 - Setup is a list of steps (`docs/adr/0029-setup-is-a-list-of-steps.md`): a new part of the install is a file in `setup/<system>/steps/` and a line in that system's `setup` script. A step never calls another step. A step both systems have gets the same name and number.
+- Everything setup, uninstall and `update-system` print goes through `messages.sh` or `messages.ps1` in `setup/<system>/helpers/`, and follows `docs/adr/0032-output-is-short-and-logged.md`: one line per change, raw command output to the log, instructions in `docs/`.
 - What gets installed is `tools.json`; `docs/tool-list.md` explains it. In a clone you commit from, turn on the gitleaks commit hook: `git config core.hooksPath .githooks`.
 - On Windows, run the zsh tests through WSL: `wsl -d Debian --cd <clone as /mnt/<drive>/...> -- bash tests/zsh/run.sh [scenario-id ...]`, from PowerShell (Git Bash rewrites `/mnt/...` paths; there, prefix `MSYS_NO_PATHCONV=1`). Pester takes several minutes; run it last.
 - Both test sandboxes fake `uv`, so `tests/uvtools-smoke.sh` is the only check of the real `uv tool list` output; run it after changing `uv_pinned` or its PowerShell twin.

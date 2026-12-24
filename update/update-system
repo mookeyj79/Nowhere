@@ -11,7 +11,11 @@
 #
 #  NOWHERE_ROLE and, on a devbox, NOWHERE_INFRASTRUCTURE come from ~/.zshrc and
 #  decide which tools this machine has. With no role it is a server.
+#
+#  What each command prints is in ~/.local/state/nowhere/update.log; --debug
+#  shows it too.
 # =============================================================================
+# shellcheck disable=SC2317,SC2329  # functions that run calls by name
 set -uo pipefail
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -20,8 +24,17 @@ ROLE=server
 case "${NOWHERE_ROLE:-}" in devbox | user) ROLE=$NOWHERE_ROLE ;; esac
 FAILED=0
 
-step() { echo "==> $*"; }
-warn() { echo "update-system: $*" >&2; FAILED=1; }
+# shellcheck source=setup/linux/helpers/messages.sh
+. "$SETUP/helpers/messages.sh"
+case "$*" in
+    "") ;;
+    --debug) export NOWHERE_DEBUG=1 ;;
+    *) echo "usage: update-system [--debug]" >&2; exit 2 ;;
+esac
+# problem: report a failure and carry on; the exit status is then 1
+problem() { error "$*"; FAILED=1; }
+# try <text> <command>...: run, where a failure is not the end
+try() { run "$@" || FAILED=1; }
 
 SUDO=""
 [ "$(id -u)" -eq 0 ] || SUDO=sudo
@@ -41,44 +54,43 @@ clone_git() { git -C "$REPO_ROOT" -c core.fileMode=false "$@"; }
 
 update_nowhere() {
     [ -z "$UPDATED_FROM" ] || return 0
-    step "Nowhere"
     local top upstream branch count old commits
     # the clone itself, not a repository that happens to hold the folder
     if ! top=$(clone_git rev-parse --show-toplevel 2> /dev/null) || [ ! "$top" -ef "$REPO_ROOT" ]; then
-        echo "left as it is: $REPO_ROOT is not a git clone"
+        warn "Nowhere left as it is: $REPO_ROOT is not a git clone"
         return 0
     fi
     if ! upstream=$(clone_git symbolic-ref --quiet --short refs/remotes/origin/HEAD); then
-        echo "left as it is: $REPO_ROOT has no default branch to follow"
+        warn "Nowhere left as it is: $REPO_ROOT has no default branch to follow"
         return 0
     fi
     branch=$(clone_git symbolic-ref --quiet --short HEAD) || branch=""
     if [ "$branch" != "${upstream#origin/}" ]; then
-        echo "left as it is: $REPO_ROOT is not on ${upstream#origin/}"
+        warn "Nowhere left as it is: $REPO_ROOT is not on ${upstream#origin/}"
         return 0
     fi
     if ! GIT_TERMINAL_PROMPT=0 timeout 30 git -C "$REPO_ROOT" fetch --quiet origin < /dev/null; then
-        warn "could not check for a newer Nowhere, so this run uses the one you have"
+        problem "Could not check for a newer Nowhere, so this run uses the one you have"
         return 0
     fi
     count=$(clone_git rev-list --count "HEAD..$upstream")
     if [ "$count" -eq 0 ]; then
-        echo "already the latest"
+        say "Nowhere...Already latest."
         return 0
     fi
     if [ "$(clone_git rev-list --count "$upstream..HEAD")" -gt 0 ] || ! clone_git diff --quiet HEAD --; then
-        echo "left as it is: there is a newer version, but $REPO_ROOT has your own changes. To update it: git -C '$REPO_ROOT' pull"
+        warn "Nowhere left as it is: there is a newer version, but $REPO_ROOT has your own changes"
         return 0
     fi
     old=$(clone_git rev-parse HEAD)
     if ! clone_git merge --ff-only --quiet "$upstream"; then
-        warn "could not update $REPO_ROOT, so this run uses the version you have"
+        problem "Could not update $REPO_ROOT, so this run uses the version you have"
         return 0
     fi
     commits="$count commits"
     [ "$count" -ne 1 ] || commits="1 commit"
-    echo "updated $(clone_git rev-parse --short "$old") -> $(clone_git rev-parse --short HEAD) ($commits)"
-    NOWHERE_UPDATED_FROM=$old exec bash "$REPO_ROOT/update/update-system"
+    say "Updated Nowhere $(clone_git rev-parse --short "$old") -> $(clone_git rev-parse --short HEAD) ($commits)"
+    NOWHERE_UPDATED_FROM=$old exec bash "$REPO_ROOT/update/update-system" "$@"
 }
 
 # After a self-update, what is left for you to do. Setup asks before it changes
@@ -86,11 +98,11 @@ update_nowhere() {
 tool_names() { jq -r '.tools[].name' | sort; }
 after_nowhere_update() {
     [ -n "$UPDATED_FROM" ] || return 0
-    step "Nowhere was updated: run reload, or open a new terminal"
+    say "Nowhere was updated: run reload, or open a new terminal"
     local new_tools
     new_tools=$(comm -13 <(clone_git show "$UPDATED_FROM:tools.json" | tool_names) <(tool_names < "$REPO_ROOT/tools.json"))
     if [ -n "$new_tools" ] || ! clone_git diff --quiet "$UPDATED_FROM" HEAD -- setup/linux config; then
-        echo "Its setup changed too. To get what is new: bash '$REPO_ROOT/setup/linux/setup.sh' $ROLE"
+        say "Its setup changed too. To get what is new: bash '$REPO_ROOT/setup/linux/setup.sh' $ROLE"
     fi
 }
 
@@ -100,55 +112,46 @@ after_nowhere_update() {
 # package is ever removed here.
 update_apt() {
     if ! command -v apt-get > /dev/null 2>&1; then
-        echo "apt-get not found, skipping system packages"
+        warn "apt-get not found, so system packages are skipped"
         return 0
     fi
     local p
-    nowhere_refresh_repos || for p in "${REPO_PROBLEMS[@]}"; do warn "$p"; done
-    step "apt packages"
-    if ! { $SUDO apt-get update && $SUDO apt-get upgrade -y --with-new-pkgs; }; then
-        warn "apt step failed"
-    fi
+    nowhere_refresh_repos || for p in "${REPO_PROBLEMS[@]}"; do problem "$p"; done
+    try "Updating apt packages" upgrade_apt
 }
+upgrade_apt() { $SUDO apt-get update && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --with-new-pkgs; }
 
 # --- Flatpak -----------------------------------------------------------------------
 update_flatpak() {
     command -v flatpak > /dev/null 2>&1 || return 0
-    step "Flatpak apps"
-    $SUDO flatpak update -y --noninteractive --system || warn "flatpak update (system) failed"
-    flatpak update -y --noninteractive --user || warn "flatpak update (user) failed"
+    try "Updating Flatpak apps" $SUDO flatpak update -y --noninteractive --system
+    try "Updating your own Flatpak apps" flatpak update -y --noninteractive --user
 }
 
 # --- Snap --------------------------------------------------------------------------
 update_snap() {
     command -v snap > /dev/null 2>&1 || return 0
-    step "Snap packages"
-    $SUDO snap refresh || warn "snap refresh failed"
+    try "Updating snaps" $SUDO snap refresh
 }
 
 # --- Nowhere's tools ----------------------------------------------------------------
 # The same steps setup runs: each tool goes to the version Nowhere names, and is
 # installed if it is missing. They leave alone what is already right.
 update_nowhere_tools() {
-    step "Nowhere's tools ($ROLE)"
-    run_step 05-downloaded-tools
-    if command -v uv > /dev/null 2>&1; then run_step 06-python; else echo "uv not found, skipping Python (run setup)"; fi
-    run_step 07-zsh-plugins
+    tools_step "Downloaded tools" 05-downloaded-tools
+    if command -v uv > /dev/null 2>&1; then tools_step Python 06-python; else warn "uv not found, so Python is skipped (run setup)"; fi
+    tools_step "zsh plugins" 07-zsh-plugins
     [ "$ROLE" = devbox ] || return 0
-    if command -v pwsh > /dev/null 2>&1; then run_step 08-powershell-modules; else echo "pwsh not found, skipping its modules (run setup)"; fi
+    if command -v pwsh > /dev/null 2>&1; then tools_step "PowerShell modules" 08-powershell-modules; else warn "pwsh not found, so its modules are skipped (run setup)"; fi
 }
-run_step() { bash "$SETUP/steps/$1.sh" || warn "$1: not everything could be brought up to date"; }
+# The step has said what failed
+tools_step() { run_step "$1" "$SETUP/steps/$2.sh" || FAILED=1; }
 
 # --- uv, and the Python it manages -------------------------------------------------
 update_uv() {
-    if ! command -v uv > /dev/null 2>&1; then
-        echo "uv not found, skipping (run setup)"
-        return 0
-    fi
-    step "uv self update"
-    uv self update || warn "uv self update failed"
-    step "uv python upgrade"
-    uv python upgrade || warn "uv python upgrade failed"
+    command -v uv > /dev/null 2>&1 || return 0       # said above
+    try "Updating uv" uv self update
+    try "Updating uv's Python" uv python upgrade
 }
 
 # --- Your own update modules ---------------------------------------------------------
@@ -158,33 +161,14 @@ update_uv() {
 # name, less a .sh extension, is the name shown. It checks for a newer version
 # itself and answers with its exit code:
 #   0 updated   100 already the latest   101 not installed   anything else failed
-# Its output is shown only when it fails. Files that aren't executable are
+# Its output goes to the log, and the end of it is shown when it fails. Files that aren't executable are
 # skipped, so a module folder can hold a shared library next to its modules.
-UPDATE_MODULE_LATEST=100
-UPDATE_MODULE_ABSENT=101
 update_modules() {
-    local dir=$HOME/.config/nowhere/update.d mod name log rc header=0 mark='[*]'
+    local dir=$HOME/.config/nowhere/update.d mod
     [ -d "$dir" ] || return 0
-    [ -t 1 ] && mark=$'\e[32m[*]\e[0m'
     for mod in "$dir"/*; do
         { [ -f "$mod" ] && [ -x "$mod" ]; } || continue
-        [ "$header" -eq 1 ] || { step "update modules"; header=1; }
-        name=$(basename "$mod" .sh)
-        printf '%s Updating %s...' "$mark" "$name"
-        log=$(mktemp)
-        rc=0
-        "$mod" < /dev/null > "$log" 2>&1 || rc=$?
-        case $rc in
-            0) echo "done." ;;
-            "$UPDATE_MODULE_LATEST") echo "Already latest." ;;
-            "$UPDATE_MODULE_ABSENT") echo "Not installed." ;;
-            *)
-                echo "failed (exit $rc)."
-                sed 's/^/    /' "$log"
-                FAILED=1
-                ;;
-        esac
-        rm -f "$log"
+        run_module "Updating $(basename "$mod" .sh)" "$mod" || FAILED=1
     done
 }
 
@@ -192,28 +176,35 @@ update_modules() {
 # Packages nothing needs any more, and what apt, Flatpak, snap and uv keep of old
 # versions. Logs, Downloads and the Trash are never touched.
 clean_disk() {
-    step "cleaning disk"
     if command -v apt-get > /dev/null 2>&1; then
-        $SUDO apt-get autoremove --purge -y || warn "apt autoremove failed"
-        $SUDO apt-get clean || warn "apt clean failed"
+        try "Removing packages nothing needs" $SUDO apt-get autoremove --purge -y
+        try "Clearing apt's downloads" $SUDO apt-get clean
     fi
     if command -v flatpak > /dev/null 2>&1; then
-        $SUDO flatpak uninstall --unused -y --noninteractive --system || warn "flatpak cleanup (system) failed"
-        flatpak uninstall --unused -y --noninteractive --user || warn "flatpak cleanup (user) failed"
+        try "Removing unused Flatpak runtimes" clean_flatpak
     fi
     if command -v snap > /dev/null 2>&1; then
         # snap keeps the previous revisions of each snap, disabled, to roll back to
         local name rev
         while read -r name rev; do
-            $SUDO snap remove "$name" --revision="$rev" || warn "could not remove $name revision $rev"
+            try "Removing $name revision $rev" $SUDO snap remove "$name" --revision="$rev"
         done < <(LANG=C snap list --all 2> /dev/null | awk '/disabled/ { print $1, $3 }')
     fi
     if command -v uv > /dev/null 2>&1; then
-        uv cache prune || warn "uv cache prune failed"
+        try "Clearing uv's old downloads" uv cache prune
     fi
 }
+clean_flatpak() {
+    local rc=0
+    $SUDO flatpak uninstall --unused -y --noninteractive --system || rc=1
+    flatpak uninstall --unused -y --noninteractive --user || rc=1
+    return "$rc"
+}
 
-update_nowhere          # Nowhere itself, then start again on the new version
+log_open update
+sudo_open || exit 1
+
+update_nowhere "$@"     # Nowhere itself, then start again on the new version
 update_apt              # system packages
 update_flatpak          # Flatpak apps, yours and the system's
 update_snap             # snaps
@@ -223,5 +214,5 @@ update_modules          # your own modules in ~/.config/nowhere/update.d
 clean_disk              # what is left over
 after_nowhere_update    # what a new Nowhere leaves for you to do
 
-if [ "$FAILED" -eq 0 ]; then step "update complete"; else echo "update-system: finished with errors" >&2; fi
+if [ "$FAILED" -eq 0 ]; then say "Update complete"; else error "Finished with errors${NOWHERE_LOG:+. Log: $NOWHERE_LOG}"; fi
 exit "$FAILED"

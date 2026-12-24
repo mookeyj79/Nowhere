@@ -235,7 +235,7 @@ Describe 'Invoke-NowhereUpdate' {
         $results = @($all | Where-Object { $_.PSObject.Properties['Step'] })
         $results.Step | Should -Be $script:Every
         & $script:Failed $results | Should -BeNullOrEmpty
-        ($all | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) | Should -BeNullOrEmpty
+        ($all -join '') | Should -Not -Match '\[X\]|\[!\] (?!No one is signed in)'
         ($all | Where-Object { $_ -is [System.Management.Automation.InformationRecord] }) -join '' | Should -Match '\[\*\] Update complete$'
         Should -Invoke Start-Process -Times 1 -Exactly
     }
@@ -248,12 +248,12 @@ Describe 'Invoke-NowhereUpdate' {
         Should -Invoke wsl.exe -Times 1 -Exactly -ParameterFilter { $args -contains 'root' }
         Should -Invoke Start-Process -Times 1 -Exactly
     }
-    It 'warns that the update finished with errors, naming the failed steps' {
+    It 'says that the update finished with errors, naming the failed steps' {
         Mock wsl.exe { $global:LASTEXITCODE = 1 } -ParameterFilter { $args -contains '--update' }
         Mock Install-WindowsUpdate { throw 'service unavailable' }
-        $warnings = @(Invoke-NowhereUpdate -Steps $script:Every -Role server -RepoRoot $script:Fx -ModuleDir $script:Mods 3>&1 6> $null |
-            Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object Message)
-        $warnings | Should -Contain 'Update finished with errors (Windows, WSL)'
+        $text = @(Invoke-NowhereUpdate -Steps $script:Every -Role server -RepoRoot $script:Fx -ModuleDir $script:Mods 6>&1) -join ''
+        $text | Should -Match '\[X\] Updating Windows\.\.\.failed\.\s+service unavailable'
+        $text | Should -Match '\[X\] Update finished with errors \(Windows, WSL\)'
     }
     It 'a failed setup step fails the Tools step' {
         Set-Content $script:Python 'Write-Warning "uv tool install server-motd failed"; exit 1'
@@ -348,7 +348,7 @@ Describe 'Invoke-NowhereUserWingetPass' {
         Mock Register-ScheduledTask { } -RemoveParameterType Action, Principal, Settings   # CimInstance on Windows
         Mock Start-ScheduledTask {
             $dir = (& $script:PassDir)[0].FullName
-            Set-Content (Join-Path $dir 'pass.log') "[*] Spotify`n    [!] Error - Installer failed with exit code: 1603"
+            Set-Content (Join-Path $dir 'pass.log') "[*] Updating Git...done.`n[X] Updating Spotify...failed: Installer failed with exit code: 1603"
             Set-Content (Join-Path $dir 'pass.done') '1'
         }
         Mock Get-ScheduledTask { [pscustomobject]@{ State = 'Ready' } }
@@ -370,7 +370,7 @@ Describe 'Invoke-NowhereUserWingetPass' {
         $all = @(Invoke-NowhereUserWingetPass -User 'PC\kid' -Root $script:Root 6>&1 3> $null)
         $all[-1] | Should -BeFalse
         ($all | Where-Object { $_ -is [System.Management.Automation.InformationRecord] }) -join '' |
-            Should -Be '[*] Spotify    [!] Error - Installer failed with exit code: 1603'
+            Should -Be '[*] Updating Git...done.[X] Updating Spotify...failed: Installer failed with exit code: 1603'
     }
     It 'returns true when the pass succeeded' {
         Mock Start-ScheduledTask { Set-Content (Join-Path (& $script:PassDir)[0].FullName 'pass.done') '0' }
@@ -386,16 +386,15 @@ Describe 'Invoke-NowhereUserWingetPass' {
         Mock Get-Date { [datetime]::new(2026, 1, 1).AddSeconds($script:Tick++ * 20) }
         $script:Tick = 0
         Mock Start-Sleep { }
-        $warnings = @(Invoke-NowhereUserWingetPass -User 'PC\kid' -Root $script:Root 6> $null 3>&1 |
-            Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object Message)
-        $warnings | Should -Match 'ended without a result \(task result 1\)'
+        $text = @(Invoke-NowhereUserWingetPass -User 'PC\kid' -Root $script:Root 6>&1) -join ''
+        $text | Should -Match 'ended without a result \(task result 1\)'
         & $script:PassDir | Should -BeNullOrEmpty
     }
     It 'a task that cannot be registered fails the pass and leaves nothing behind' {
         Mock Register-ScheduledTask { throw 'access denied' } -RemoveParameterType Action, Principal, Settings
-        $all = @(Invoke-NowhereUserWingetPass -User 'PC\kid' -Root $script:Root 6> $null 3>&1)
+        $all = @(Invoke-NowhereUserWingetPass -User 'PC\kid' -Root $script:Root 6>&1)
         $all[-1] | Should -BeFalse
-        ($all | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Message | Should -Match 'access denied'
+        ($all -join '') | Should -Match 'access denied'
         & $script:PassDir | Should -BeNullOrEmpty
     }
 }
@@ -407,7 +406,7 @@ Describe 'WingetUserPass.ps1' {
         $script:Bin = Join-Path $script:Dir 'bin'
         $bin = $script:Bin
         New-Item -ItemType Directory -Path $bin | Out-Null
-        Copy-Item (Join-Path $script:RepoRoot 'update/windows/UpdateSystem.ps1'), (Join-Path $script:RepoRoot 'update/windows/WingetUserPass.ps1') $script:Dir
+        Copy-Item (Join-Path $script:RepoRoot 'update/windows/UpdateSystem.ps1'), (Join-Path $script:RepoRoot 'update/windows/WingetUserPass.ps1'), (Join-Path $script:RepoRoot 'setup/windows/helpers/messages.ps1') $script:Dir
         # A winget that logs its arguments: Git is upgradable and fails, the pin list is empty, nothing is installed.
         $fake = @'
 Add-Content $env:FAKE_WINGET_LOG "$args"
@@ -444,7 +443,7 @@ exit 0
 
     It 'upgrades only per-user packages and logs each app on one line' {
         & $script:Pass
-        Get-Content $script:Log | Should -Be @('[*] Git', '    [!] Error - Installer failed with exit code: 1603')
+        Get-Content $script:Log | Should -Be @('[X] Updating Git...failed: Installer failed with exit code: 1603')
         (Get-Content $script:Done -Raw).Trim() | Should -Be '1'
         $calls = Get-Content (Join-Path $script:Dir 'winget.log')
         $calls | Where-Object { $_ -match '^upgrade' } | ForEach-Object { $_ | Should -Match '--scope user' }
@@ -486,6 +485,9 @@ Describe 'Update-NowhereClone' {
         $script:Origin = Join-Path $script:Fx 'origin.git'
         New-Item -ItemType Directory -Path (Join-Path $script:Clone 'setup/windows/steps'), (Join-Path $script:Clone 'config'), (Join-Path $script:Fx 'bin') -Force | Out-Null
         Copy-Item (Join-Path $script:RepoRoot 'update') $script:Clone -Recurse
+        Copy-Item (Join-Path $script:RepoRoot 'setup/windows/helpers') (Join-Path $script:Clone 'setup/windows/helpers') -Recurse
+        $script:SavedLocal = $env:LOCALAPPDATA
+        $env:LOCALAPPDATA = Join-Path $script:Fx 'local'        # its log
         $entry = Join-Path $script:Clone 'update/Update-System.ps1'
         (Get-Content $entry -Raw) -replace '#Requires -RunAsAdministrator', '' | Set-Content $entry -NoNewline
         Set-Content (Join-Path $script:Clone 'setup/windows/steps/06-python.ps1') 'exit 0'
@@ -503,6 +505,7 @@ Describe 'Update-NowhereClone' {
         $env:PATH = (Join-Path $script:Fx 'bin') + [IO.Path]::PathSeparator + $env:PATH
     }
     AfterEach {
+        $env:LOCALAPPDATA = $script:SavedLocal
         $env:PATH = $script:SavedPath
         Remove-Item $script:Fx -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -514,10 +517,10 @@ Describe 'Update-NowhereClone' {
         $result = & $script:Update
         $result.Ok | Should -BeTrue
         $result.From | Should -Be $old
-        $script:Text | Should -Match 'Updated \w+ -> \w+ \(1 commit\)'
+        $script:Text | Should -Match 'Updated Nowhere \w+ -> \w+ \(1 commit\)'
         Join-Path $script:Clone 'new.txt' | Should -Exist
         (& $script:Update).From | Should -BeNullOrEmpty
-        $script:Text | Should -Match 'Already the latest'
+        $script:Text | Should -Match 'Nowhere\.\.\.Already latest'
     }
     It 'leaves a clone with <Case> alone, and that is no failure' -ForEach @(
         @{ Case = 'local changes'; Do = { Set-Content (Join-Path $script:Clone 'tools.json') 'mine' }; Says = 'has your own changes' }

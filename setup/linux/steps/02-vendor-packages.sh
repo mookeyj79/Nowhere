@@ -40,7 +40,7 @@ while IFS=$'\t' read -r _ tool package key_url fingerprints uris suites componen
     # docker.io, the engine), so it stays.
     distro_package=$(distro_package_of "${replaces#-}")
     if [ -n "$distro_package" ]; then
-        step "$tool: keeping the distro's $distro_package (remove it to switch to $uris)"
+        say "$tool: keeping the distro's $distro_package"
         continue
     fi
     [ "$uris" != - ] || die "$tool: no apt repository for this distro (supported: Debian, Ubuntu, Linux Mint)"
@@ -51,14 +51,14 @@ while IFS=$'\t' read -r _ tool package key_url fingerprints uris suites componen
         command -v gpg > /dev/null 2>&1 || apt_install gpg
         if ! error=$(nowhere_fetch_signer "$key_url" "$fingerprints" "$TMP/$tool.key" 2>&1); then
             skip "$tool" "$tool not installed: $error$(nowhere_signer_hint "$tool" "$error")"
-            step "$tool: no trusted signing key, so it is skipped (details at the end)"
+            warn "$tool: no trusted signing key, so it is skipped"
             continue
         fi
         written=0
         nowhere_write_repo "$tool" "$TMP/$tool.key" "$uris" "$suites" "$components" || written=$?
         [ "$written" -ne 2 ] || die "$tool: could not write its apt repository under $APT_DIR"
         if [ "$written" -eq 0 ]; then
-            step "added the $tool apt repository"
+            say "Added the $tool apt repository"
             rm -f "$RUN_DIR/apt-updated"
         fi
     fi

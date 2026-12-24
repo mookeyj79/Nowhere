@@ -13,7 +13,7 @@ The name is the file name, less `.sh` or `.ps1`. The module does the work, the r
 
 - **The module checks for a newer version itself** and downloads or installs only when there is one. Only it knows where the tool's version lives.
 - **Its exit code is the answer**: 0 updated, 100 already the latest, 101 not installed, anything else failed. 100 and 101 are far from the small codes tools fail with, so a failing installer isn't mistaken for "nothing to do".
-- **Its output is hidden** unless it fails. Then it's printed under the module's line, the other modules still run, and `update` exits non-zero, like any other failed step.
+- **Its output is hidden** unless it fails. Then the end of it is printed under the module's line ([ADR 0032](0032-output-is-short-and-logged.md)), the other modules still run, and `update` exits non-zero, like any other failed step.
 
 Modules run as the user who runs `update`. On Linux they get no stdin and call `sudo` themselves (apt's step has usually just cached the password); on Windows `Update-System` is already elevated. A file that isn't executable is skipped on Linux, so a module folder can keep a shared library beside its modules. This is unlike `update` itself, which the zsh function runs through `bash`, so the entry point works even in a clone that has lost its execute bits.
 

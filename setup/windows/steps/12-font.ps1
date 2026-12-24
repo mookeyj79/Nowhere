@@ -42,7 +42,7 @@ if ($have -ne $font.version) {
             }
         }
         Set-Content -LiteralPath $marker -Value $font.version
-        Step "installed $name $($font.version) ($dir)"
+        Say "Installed $name $($font.version) ($dir)"
     } finally {
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -62,7 +62,7 @@ if ($IsWindows) {
         if ($null -eq $json['profiles']) { $json['profiles'] = @{} }
         $profiles = $json['profiles']
         if ($profiles -isnot [System.Collections.IDictionary]) {
-            Write-Warning "$settings keeps its profiles as a list, so it was left alone; set the font to $name in Windows Terminal's settings"
+            Warn "$settings keeps its profiles as a list, so its font was left alone (docs/settings.md)"
             continue
         }
         if ($null -eq $profiles['defaults']) { $profiles['defaults'] = @{} }
@@ -74,10 +74,10 @@ if ($IsWindows) {
         if (Test-Path -LiteralPath $settings) {
             $bak = "$settings.bak-$(Get-Date -Format 'yyyyMMddHHmmss')"
             Copy-Item -LiteralPath $settings -Destination $bak
-            Step "backed up $settings to $bak"
+            Say "Backed up $settings to $bak"
         }
         Set-Content -LiteralPath $settings -Value ($json | ConvertTo-Json -Depth 64)
-        Step "Windows Terminal now uses $name ($settings)"
+        Say "Windows Terminal now uses $name ($settings)"
     }
 }
 exit 0

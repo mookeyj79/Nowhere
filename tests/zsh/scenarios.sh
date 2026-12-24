@@ -154,13 +154,14 @@ scenario_boot_local_keep() {
 scenario_boot_welcome() {
     new_setup_sandbox
     run_setup user; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
-    assert_eq "$(tail -n 1 <<< "$BS_OUT")" 'Welcome to Nowhere.'
+    assert_eq "$(tail -n 1 <<< "$BS_OUT")" '[*] Open a new terminal to start using it'
+    assert_line "$BS_OUT" '[*] Welcome to Nowhere. This machine is set up (user)'
 }
 scenario_boot_copied() {
     new_setup_sandbox
     rm -rf "$BS_CLONE/.git"
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
-    assert_match "$BS_OUT" 'setup complete'
+    assert_match "$BS_OUT" 'This machine is set up'
 }
 # on_terminal <replies> <script in the clone> [args...]  run it on a terminal of its
 # own, typing the replies (space-separated) at its questions in turn. Stdin is
@@ -217,7 +218,7 @@ scenario_boot_infrastructure_ask() {
     # nobody to ask: no, and it says how to add them
     new_setup_sandbox; answer_setup ''
     assert_line "$(cat "$BS_HOME/$z")" "export NOWHERE_INFRASTRUCTURE='0'"
-    assert_match "$BS_OUT" 'add them with --infrastructure'
+    assert_match "$BS_OUT" '--infrastructure adds them'
 }
 scenario_boot_infrastructure_saved() {
     local z
@@ -255,7 +256,7 @@ scenario_boot_preview() {
     done
     assert_match "$BS_OUT" 'yours is kept beside it'
     assert_match "$BS_OUT" 'zsh your login shell'
-    assert_line "$BS_OUT" 'This was a preview: nothing was changed.'
+    assert_line "$BS_OUT" '[*] This was a preview: nothing was changed'
     # a server's summary has no dev tools, and has the banner
     bs_run setup/linux/setup.sh server --preview; assert_eq "$BS_CODE" 0 "$BS_OUT"
     assert_no_match "$BS_OUT" 'helm|github|PowerShell'
@@ -351,7 +352,7 @@ scenario_boot_gitleaks_badsum() {
     run_setup devbox
     [ "$BS_CODE" -ne 0 ] || fail 'bad checksum accepted'
     assert_match "$BS_OUT" 'sha256 mismatch for https://github.com/gitleaks/'
-    assert_match "$BS_OUT" 'nowhere: gitleaks .* not installed'
+    assert_match "$BS_OUT" '\[X\] Installing gitleaks .*\.\.\.failed'
     assert_no_file "$BS_HOME/.local/bin/gitleaks"
 }
 scenario_boot_plugins_pinned() {

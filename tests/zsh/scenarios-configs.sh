@@ -116,13 +116,13 @@ scenario_cfg_code_settings() {
     assert_eq "$(jq -r '."terminal.integrated.fontFamily"' "$vs")" Hack
     assert_eq "$(jq -r '."editor.fontSize"' "$vs")" 14
     assert_eq "$(jq -r '."editor.fontLigatures"' "$vs")" true
-    assert_match "$BS_OUT" "added editor.fontFamily, .* to VS Code's settings"
+    assert_match "$BS_OUT" "Added editor.fontFamily, .* to VS Code's settings"
     assert_no_match "$BS_OUT" 'terminal.integrated.fontFamily'
     # a settings file with comments is left alone, with the keys to add
     printf '{\n  // mine\n  "editor.fontLigatures": false\n}\n' > "$vs"
     cfg_run devbox
-    assert_match "$BS_OUT" 'has comments or is not plain JSON.*by hand: editor.fontFamily'
-    assert_no_match "$BS_OUT" 'by hand: .*fontLigatures'
+    assert_match "$BS_OUT" 'has comments or is not plain JSON.*Missing: editor.fontFamily'
+    assert_no_match "$BS_OUT" 'Missing: .*fontLigatures'
     assert_eq "$(cat "$vs")" "$(printf '{\n  // mine\n  "editor.fontLigatures": false\n}')"
 }
 

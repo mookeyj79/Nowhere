@@ -21,7 +21,7 @@ echo "apt-get \$*" >> "$IN_BIN/apt.log"
 case " \$* " in *" git "*) ln -sf "$real_git" "$IN_BIN/git"; ln -sf "$(command -v jq)" "$IN_BIN/jq" ;; esac
 exit 0
 EOF
-    printf '#!/bin/sh\nexec "$@"\n' > "$IN_BIN/sudo"
+    printf '#!/bin/sh\n[ "$1" != -n ] || shift\nexec "$@"\n' > "$IN_BIN/sudo"
     printf '#!/bin/sh\necho "$1 $2 $3 $4" >> "%s/chsh.log"\nprintf "%%s\\n" "$2" > "%s/shell"\n' "$IN_BIN" "$IN_BIN" > "$IN_BIN/chsh"
     printf '#!/bin/sh\necho "$2:x:1000:1000::/home/$2:$(cat "%s/shell")"\n' "$IN_BIN" > "$IN_BIN/getent"
     printf '#!/bin/sh\n' > "$IN_BIN/zsh"
@@ -77,10 +77,11 @@ scenario_install_options() {
     new_install_sandbox; run_install devbox --no-infrastructure --yes
     assert_eq "$IN_CODE" 0 "$IN_OUT"
     assert_eq "$(in_log setup.log)" "setup devbox --no-infrastructure --yes"
-    assert_match "$IN_OUT" 'Nowhere installed'
-    # a preview installs nothing, so it does not say it did
+    # setup says how it went, so install.sh doesn't
+    assert_eq "$(tail -n 1 <<< "$IN_OUT")" "[*] Downloading Nowhere to $IN_HOME/.nowhere...done."
+    assert_file "$IN_HOME/.local/state/nowhere/install.log"
     run_install server --preview
-    assert_eq "$IN_CODE" 0 "$IN_OUT"; assert_no_match "$IN_OUT" 'Nowhere installed'
+    assert_eq "$IN_CODE" 0 "$IN_OUT"
     # a no is not a failure
     printf 'exit 3\n' > "$IN_REMOTE/setup/linux/setup.sh"
     git -C "$IN_REMOTE" -c user.name=t -c user.email=t@t commit -qam no

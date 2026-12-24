@@ -22,10 +22,12 @@ Set-Alias -Name editp -Value Edit-Profile
 # Brings PowerShell modules and Python tools to the versions Nowhere names, without
 # admin rights. `Update-System` (elevated) is the full refresh.
 function Update-PSProfile {
-    Write-Host 'Updating PowerShell modules and Python tools...' -ForegroundColor Cyan
     . (Join-Path $global:NowhereRepoDir 'update/windows/UpdateSystem.ps1')
-    Invoke-NowherePinnedTools -Role $global:NowhereRole -RepoRoot $global:NowhereRepoDir | Out-Null
-    Write-Host "Done. Run 'reload' to pick up changes." -ForegroundColor Green
+    $env:NOWHERE_LOG = $null
+    Open-Log update 'Update-PSProfile'
+    try {
+        if (Invoke-NowherePinnedTools -Role $global:NowhereRole -RepoRoot $global:NowhereRepoDir) { Say "Run 'reload' to pick up changes" }
+    } finally { $env:NOWHERE_LOG = $null }
 }
 
 function Show-Aliases {

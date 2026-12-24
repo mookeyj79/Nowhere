@@ -5,6 +5,7 @@
 #
 # A tool already at its version is left alone, so update-system runs this too. A
 # failure is reported and the rest still run; the exit status is then 1.
+# shellcheck disable=SC2317,SC2329  # functions that run calls by name
 set -uo pipefail
 # shellcheck source=setup/linux/helpers/common.sh
 . "$(dirname "$0")/../helpers/common.sh"
@@ -19,21 +20,21 @@ is_at() {
     grep -qE "(^|[^0-9.])${2//./\\.}([^0-9.]|\$)" <<< "$reported"
 }
 
+# Fails with the reason as its output, which run shows.
 # install_tool <name> <version> <url> <sha256> <archive type> <path of the program in it>
 install_tool() {
     local name=$1 version=$2 url=$3 sha256=$4 archive=$5 member=$6
     local file=$TMP/$name.$archive unpacked=$TMP/$name
-    [ "$url" != - ] || { problem "no pinned $name release binary for $(uname -m)"; return 1; }
-    step "installing $name $version (release binary)"
+    [ "$url" != - ] || { echo "no pinned $name release binary for $(uname -m)"; return 1; }
     mkdir -p "$unpacked/$(dirname "$member")" "$BIN_DIR"
-    nowhere_fetch_verified "$url" "$sha256" "$file" || { problem "$name $version not installed"; return 1; }
+    nowhere_fetch_verified "$url" "$sha256" "$file" || return 1
     case "$archive" in
         none) mv "$file" "$unpacked/$member" ;;
         tar.gz) tar -xzf "$file" -C "$unpacked" "$member" ;;
         zip) unzip -oq "$file" "$member" -d "$unpacked" ;;
-        *) problem "unknown archive type $archive for $name"; return 1 ;;
-    esac || { problem "cannot extract $member from the $name download"; return 1; }
-    install -m 755 "$unpacked/$member" "$BIN_DIR/$name" || { problem "cannot install $name into $BIN_DIR"; return 1; }
+        *) echo "unknown archive type $archive for $name"; return 1 ;;
+    esac || { echo "cannot extract $member from the $name download"; return 1; }
+    install -m 755 "$unpacked/$member" "$BIN_DIR/$name" || { echo "cannot install $name into $BIN_DIR"; return 1; }
 }
 
 # grant <name> <capabilities>: let one program do one thing only root can, so it
@@ -43,14 +44,14 @@ grant() {
     apt_install libcap2-bin
     setcap=$(PATH="$PATH:/usr/sbin:/sbin" command -v setcap) || { problem "setcap not found, so $1 cannot get its capabilities"; return; }
     "$setcap" -v "$2" "$BIN_DIR/$1" > /dev/null 2>&1 && return
-    step "granting $1 its capabilities ($2)"
-    $SUDO "$setcap" "$2" "$BIN_DIR/$1" || problem "setcap failed for $1"
+    run "Granting $1 its capabilities" $SUDO "$setcap" "$2" "$BIN_DIR/$1" || FAILED=1
 }
 
 tools=$(tools_from download) || die "cannot read the tool list"
 while IFS=$'\t' read -r _ name version url sha256 archive member version_arguments capabilities; do
     if ! is_at "$name" "$version" "$version_arguments"; then
-        install_tool "$name" "$version" "$url" "$sha256" "$archive" "$member" || continue
+        run "Installing $name $version" install_tool "$name" "$version" "$url" "$sha256" "$archive" "$member" ||
+            { FAILED=1; continue; }
     fi
     [ "$capabilities" = - ] || grant "$name" "$capabilities"
 done <<< "$tools"

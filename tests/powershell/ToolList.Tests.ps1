@@ -182,9 +182,9 @@ Describe 'pinned tool steps' {
     It 'reports a failed install and carries on, exit 1' {
         Mock Get-Module { }
         Mock Install-Module { if ($Name -eq 'HaveIt') { throw 'boom' } }
-        $warn = Run-Step $script:Fx devbox 08-powershell-modules 3>&1 6> $null
+        $warn = Run-Step $script:Fx devbox 08-powershell-modules 6>&1
         $LASTEXITCODE | Should -Be 1
-        "$warn" | Should -Match 'HaveIt'
+        "$warn" | Should -Match '\[X\].*HaveIt'
         Should -Invoke Install-Module -Times 1 -Exactly -ParameterFilter { $Name -eq 'NeedIt' }
     }
     It 'skips the publisher check only for a module that asks for it' {

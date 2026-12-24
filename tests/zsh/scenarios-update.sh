@@ -162,7 +162,7 @@ scenario_update_modules() {
     printf 'shared helpers\n' > "$BS_HOME/.config/nowhere/update.d/lib.sh"
     run_update
     assert_eq "$BS_CODE" 0 "$BS_OUT"
-    assert_eq "$(grep '^\[\*\]' <<< "$BS_OUT")" '[*] Updating Alpha...done.
+    assert_eq "$(grep -E 'Alpha|Bravo|Charlie' <<< "$BS_OUT")" '[*] Updating Alpha...done.
 [*] Updating Bravo...Already latest.
 [*] Updating Charlie...Not installed.'
     assert_no_match "$BS_OUT" 'noise|lib'
@@ -173,14 +173,14 @@ scenario_update_modules_fail() {
     add_module Bravo 100 ''
     run_update
     [ "$BS_CODE" -ne 0 ] || fail "a failed module should fail update: $BS_OUT"
-    assert_line "$BS_OUT" '[*] Updating Able...failed (exit 2).'
+    assert_line "$BS_OUT" '[X] Updating Able...failed (exit 2).'
     assert_line "$BS_OUT" '    download refused'
     assert_line "$BS_OUT" '[*] Updating Bravo...Already latest.'
 }
 scenario_update_modules_none() {
     new_update_sandbox; run_update
     assert_eq "$BS_CODE" 0 "$BS_OUT"
-    assert_no_match "$BS_OUT" 'update modules|\[\*\]'
+    assert_no_match "$BS_OUT" 'update.d'
 }
 # A devbox with its vendor repositories in place, then its logs cleared.
 new_update_repos_sandbox() {
@@ -208,7 +208,7 @@ scenario_update_repos() {
     assert_no_line "$new" "URIs: $old"; assert_match "$new" 'v9\.99'
     assert_eq "$(cat "$own")" 'URIs: https://example.invalid/mine'
     BS_ROLE=devbox run_update
-    assert_no_match "$BS_OUT" 'refreshed the'
+    assert_no_match "$BS_OUT" 'Refreshed the'
     # a no to the infrastructure tools doesn't leave their repositories to go stale
     age_docker_repo
     BS_ROLE=devbox BS_INFRA=0 run_update
@@ -223,7 +223,7 @@ scenario_update_repos_badkey() {
     age_docker_repo
     BS_ROLE=devbox run_update
     assert_eq "$BS_CODE" 1 'update succeeded with an untrusted key'
-    assert_match "$BS_OUT" "update-system: kubectl: apt repository not refreshed, its current key kept: signing key mismatch .*$STRANGER_FPR"
+    assert_match "$BS_OUT" "\[X\] kubectl: apt repository not refreshed, its current key kept: signing key mismatch .*$STRANGER_FPR"
     assert_eq "$(cksum < "$k")" "$before" 'the current key was replaced'
     assert_docker_repo_fresh
     assert_line "$(bs_log apt.log)" 'apt-get upgrade -y --with-new-pkgs'
@@ -255,24 +255,24 @@ scenario_update_self() {
     local old new
     old=$(clone_git rev-parse --short HEAD)
     # shows that the rest ran on the new version
-    sed -i 's/step "apt packages"/step "apt packages, new"/' "$BS_CLONE/update/update-system"
+    sed -i 's/"Updating apt packages"/"Updating apt packages, new"/' "$BS_CLONE/update/update-system"
     publish two
     new=$(clone_git rev-parse --short origin/main)
     # lost execute bits are not a change of the owner's
     chmod -x "$BS_CLONE/setup/linux/setup.sh" "$BS_CLONE/update/update-system"
     run_update
     assert_eq "$BS_CODE" 0 "$BS_OUT"
-    assert_line "$BS_OUT" "updated $old -> $new (1 commit)"
-    assert_line "$BS_OUT" '==> apt packages, new'
-    assert_no_line "$BS_OUT" '==> apt packages'
+    assert_line "$BS_OUT" "[*] Updated Nowhere $old -> $new (1 commit)"
+    assert_line "$BS_OUT" '[*] Updating apt packages, new...done.'
+    assert_no_line "$BS_OUT" '[*] Updating apt packages...done.'
     assert_eq "$(bs_log apt.log | grep -c 'upgrade -y')" 1 'the rest did not run exactly once'
     assert_match "$BS_OUT" 'run reload'
     assert_no_match "$BS_OUT" 'setup changed'
     run_update
-    assert_line "$BS_OUT" 'already the latest'
+    assert_line "$BS_OUT" '[*] Nowhere...Already latest.'
     assert_no_match "$BS_OUT" 'run reload'
 
-    local hint="Its setup changed too. To get what is new: bash '$BS_CLONE/setup/linux/setup.sh' server"
+    local hint="[*] Its setup changed too. To get what is new: bash '$BS_CLONE/setup/linux/setup.sh' server"
     echo '# new' >> "$BS_CLONE/config/nanorc"; publish config; run_update
     assert_line "$BS_OUT" "$hint"
     jq '.tools += [.tools[1] | .name = "brandnew"]' "$BS_CLONE/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/tools.json"
@@ -308,6 +308,6 @@ scenario_update_self_offline() {
     rm -rf "$BS_ROOT/origin.git"
     run_update
     assert_eq "$BS_CODE" 1 "a failed fetch should fail update: $BS_OUT"
-    assert_match "$BS_OUT" 'could not check for a newer Nowhere'
+    assert_match "$BS_OUT" 'Could not check for a newer Nowhere'
     assert_line "$(bs_log uv.log)" 'uv self update'
 }

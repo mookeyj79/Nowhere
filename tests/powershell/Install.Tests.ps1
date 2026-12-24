@@ -54,6 +54,7 @@ BeforeAll {
             PATH = ($Sb.Bin, $(if ($IsWindows) { Join-Path $env:SystemRoot 'System32' } else { $Sb.Host })) -join [IO.Path]::PathSeparator
             HOME = $Sb.Home; USERPROFILE = $Sb.Home; NOWHERE_REPO = $Sb.Remote; NOWHERE_DIR = $null
             GIT_CONFIG_GLOBAL = $(if ($IsWindows) { 'NUL' } else { '/dev/null' }); GIT_CONFIG_NOSYSTEM = '1'
+            LOCALAPPDATA = (Join-Path $Sb.Home 'AppData/Local')
         }
         foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $vars[$k]) }
         try {
@@ -103,7 +104,7 @@ Describe 'install.ps1' {
         Set-Content (Join-Path $sb.Home '.nowhere/notes.txt') 'x'
         $r = Invoke-Install $sb server
         $r.ExitCode | Should -Not -Be 0
-        $r.Output | Should -Match 'is not a git clone'
+        $r.Output | Should -Match '\[X\] .* is not a git clone'
         Read-InLog $sb 'setup.log' | Should -BeNullOrEmpty
     }
     It 'hands its options to setup, and tells an install from a preview and a no' {
@@ -111,9 +112,10 @@ Describe 'install.ps1' {
         $r = Invoke-Install $sb @('devbox', '-NoInfrastructure', '-Yes')
         $r.ExitCode | Should -Be 0 -Because $r.Output
         Read-InLog $sb 'setup.log' | Should -Be @('setup devbox -NoInfrastructure -Yes')
-        $r.Output | Should -Match 'Nowhere installed'
+        # setup says how it went, so install.ps1 doesn't
+        $r.Output.Trim() | Should -Match 'Downloading Nowhere to .*\.nowhere\.\.\.done\.$'
         $r = Invoke-Install $sb @('server', '-Preview')
-        $r.ExitCode | Should -Be 0; $r.Output | Should -Not -Match 'Nowhere installed'
+        $r.ExitCode | Should -Be 0 -Because $r.Output
         Set-Content (Join-Path $sb.Remote 'setup/windows/setup.ps1') 'exit 3'
         & $script:RealGit -C $sb.Remote -c user.name=t -c user.email=t@t commit -qam no
         $r = Invoke-Install $sb server

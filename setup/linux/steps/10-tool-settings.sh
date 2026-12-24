@@ -10,7 +10,8 @@
 #   btop    a refresh every 500 ms, only while btop.conf is missing or on
 #           btop's default
 #
-# With nothing to change it prints nothing.
+# With nothing to change it prints nothing. docs/settings.md has the lines to add to
+# a file of your own.
 set -euo pipefail
 # shellcheck source=setup/linux/helpers/common.sh
 . "$(dirname "$0")/../helpers/common.sh"
@@ -34,27 +35,27 @@ yours=""
 wanted=$block${yours:+$'\n'$yours}
 if [ ! -f "$nanorc" ] || [ "$(cat "$nanorc")" != "$wanted" ]; then
     printf '%s\n' "$wanted" > "$nanorc"
-    step "wrote Nowhere's settings into $nanorc"
+    say "Wrote Nowhere's settings into $nanorc"
 fi
 
 # --- nvim and screen --------------------------------------------------------------
 # point_at <your file> <comment sign> <line>: write a file with the line when
-# there is none; leave any other file alone and say which line to add.
+# there is none; leave any other file alone.
 point_at() {
     local file=$1 comment=$2 line=$3
     if [ ! -e "$file" ]; then
         mkdir -p "$(dirname "$file")"
         printf '%s\n' "$comment Written by Nowhere's setup. Your own settings go below." "$line" > "$file"
-        step "wrote $file"
+        say "Wrote $file"
         return
     fi
     # These settings used to be in shared/config/
     if grep -qF -- "$REPO_ROOT/shared/config/" "$file"; then
         sed -i "s|$REPO_ROOT/shared/config/|$CONFIG/|" "$file"
-        step "updated the path in $file"
+        say "Updated the path in $file"
     fi
     grep -qF -- "$line" "$file" ||
-        echo "nowhere: $file is yours, so it was left alone; add this line to use Nowhere's settings: $line" >&2
+        warn "$file is yours, so it was left alone (docs/settings.md has the line to add)"
 }
 if command -v nvim > /dev/null 2>&1; then
     if [ -e "$XDG/nvim/init.vim" ]; then
@@ -73,9 +74,9 @@ if command -v btop > /dev/null 2>&1; then
     if [ ! -f "$btop" ]; then
         mkdir -p "$(dirname "$btop")"
         echo 'update_ms = 500' > "$btop"
-        step "set btop's update interval to 500 ms ($btop)"
+        say "Set btop's update interval to 500 ms ($btop)"
     elif grep -qE '^update_ms[[:space:]]*=[[:space:]]*2000[[:space:]]*$' "$btop"; then
         sed -i -E 's/^update_ms[[:space:]]*=.*/update_ms = 500/' "$btop"
-        step "set btop's update interval to 500 ms ($btop)"
+        say "Set btop's update interval to 500 ms ($btop)"
     fi
 fi

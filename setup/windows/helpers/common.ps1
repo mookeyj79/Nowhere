@@ -1,4 +1,5 @@
-# What every step shares (dot-sourced, never run): where things are and how to print.
+# What every step shares (dot-sourced, never run): where things are. messages.ps1
+# does the printing.
 #
 #   $Role        devbox, user or server (NOWHERE_ROLE; anything else is server)
 #   $RepoRoot    this clone of Nowhere
@@ -13,7 +14,7 @@ $Config = Join-Path $RepoRoot 'config'
 $Role = if ($env:NOWHERE_ROLE -in 'devbox', 'user') { $env:NOWHERE_ROLE } else { 'server' }
 $HomeDir = if ($env:NOWHERE_TEST_HOME) { $env:NOWHERE_TEST_HOME } else { $HOME }
 
-function Step($Message) { Write-Host "==> $Message" }
+. (Join-Path $PSScriptRoot 'messages.ps1')
 
 # The tools this machine gets from one source (helpers/tool-list.ps1 lists the sources)
 . (Join-Path $PSScriptRoot 'tool-list.ps1')
