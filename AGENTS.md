@@ -2,7 +2,7 @@
 
 ## What belongs here
 
-Nowhere is public, for strangers to install. It holds what they would expect from "a nice shell, the same everywhere": the shell, the prompt, aliases, command-line tools, and what those need to work. Anything that reflects the owner's location, taste, hardware or workflow goes in the owner's own setup repo instead, which is private: never name or link to it here. When in doubt, it goes there. GParted, DiskGenius and WizTree are the owner's exceptions, not a precedent. See `docs/adr/0027-personal-choices-stay-out.md`.
+Nowhere is public, for strangers to install. It holds what they would expect from "a nice shell, the same everywhere": the shell, the prompt, aliases, command-line tools, and what those need to work. Anything that reflects the owner's location, taste, hardware or workflow goes in the owner's own setup repo instead, which is private: never name or link to it here. When in doubt, it goes there. GParted, DiskGenius, WizTree and VeraCrypt are the owner's exceptions, not a precedent. See `docs/adr/0027-personal-choices-stay-out.md`.
 
 ## Working here
 

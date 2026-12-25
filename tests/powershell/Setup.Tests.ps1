@@ -170,7 +170,8 @@ Describe 'welcome' {
         $sb = New-SetupSandbox
         $r = Invoke-Setup $sb -Role user
         $r.ExitCode | Should -Be 0
-        $r.Output[-2] | Should -Match '^\[\*\] Welcome to Nowhere\.'
+        $r.Output[-3] | Should -Match '^\[\*\] Welcome to Nowhere\.'
+        $r.Output[-1] | Should -Match '^\[\*\] Log: .*install\.log$'
     }
 }
 

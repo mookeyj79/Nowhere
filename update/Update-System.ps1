@@ -44,6 +44,7 @@ $haveStore = Test-MicrosoftStore
 $steps = Resolve-UpdateSteps -Role $Role -Requested $requested -HaveWinget $haveWinget -HaveStore $haveStore
 $results = Invoke-NowhereUpdate -Steps $steps -Role $Role -RepoRoot $RepoRoot -HaveWinget $haveWinget -HaveStore $haveStore -AlreadyFailed $failed
 if ($updatedFrom) { Show-NowhereUpdateHint -RepoRoot $RepoRoot -From $updatedFrom -Role $Role }
+Show-Log
 
 if ($results | Where-Object { -not $_.Ok }) { exit 1 }
 exit 0

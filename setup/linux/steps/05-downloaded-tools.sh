@@ -2,6 +2,7 @@
 # Tools downloaded from their makers' release pages into ~/.local/bin: starship,
 # carapace, eza, hexyl, bandwhich, and on a DevBox gitleaks, helm, tofu and more.
 # tools.json names one version of each and the checksum its download must have.
+# Then the ones whose maker offers only a package file (VeraCrypt), through apt.
 #
 # A tool already at its version is left alone, so update-system runs this too. A
 # failure is reported and the rest still run; the exit status is then 1.
@@ -55,4 +56,26 @@ while IFS=$'\t' read -r _ name version url sha256 archive member version_argumen
     fi
     [ "$capabilities" = - ] || grant "$name" "$capabilities"
 done <<< "$tools"
+
+# install_package <name> <version> <url> <sha256>
+install_package() {
+    local file=$TMP/$1-$2.deb
+    nowhere_fetch_verified "$3" "$4" "$file" || return 1
+    # apt reads the file as its own user when it can
+    chmod 755 "$TMP"; chmod 644 "$file"
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "$file"
+}
+packages=$(tools_from package-file) || die "cannot read the tool list"
+while IFS=$'\t' read -r _ name package version url sha256; do
+    [ -n "$name" ] || continue
+    installed=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "$package" 2> /dev/null || true)
+    case "$installed" in "installed "*) installed=${installed#installed } ;; *) installed="" ;; esac
+    # A newer one you installed yourself stays
+    [ -z "$installed" ] || ! dpkg --compare-versions "$installed" ge "$version" || continue
+    if [ ! -e "$RUN_DIR/apt-updated" ]; then
+        run "Refreshing the package list" $SUDO apt-get update || { FAILED=1; continue; }
+        touch "$RUN_DIR/apt-updated"
+    fi
+    run "Installing $name $version" install_package "$name" "$version" "$url" "$sha256" || FAILED=1
+done <<< "$packages"
 exit "$FAILED"

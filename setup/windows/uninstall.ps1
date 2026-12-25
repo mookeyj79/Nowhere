@@ -85,4 +85,5 @@ Write-Host @"
   PowerShell modules, VS Code's extensions and font, and the terminal font
   Nowhere itself:         $RepoRoot
 "@
+Show-Log
 exit 0

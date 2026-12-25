@@ -48,7 +48,7 @@ Pick the word that fits the machine:
 
 - **Your startup file** (`~/.zshrc` or your PowerShell profile) is replaced by a few lines that load Nowhere. Yours is kept beside it.
 - **Your login shell** becomes zsh, on Linux.
-- **nano, nvim, screen, btop and VS Code** get a few settings. A setting or file of your own always wins.
+- **nano, nvim, screen, tmux, btop and VS Code** get a few settings. A setting or file of your own always wins.
 - **Programs** are installed with apt or winget, or downloaded and checked against a checksum. [Where each one comes from](docs/setup.md#where-tools-come-from).
 
 Your own settings go in `~/.config/nowhere/local.zsh` or `local.ps1`, which Nowhere never changes. [Everything you can set](docs/settings.md).

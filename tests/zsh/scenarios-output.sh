@@ -50,5 +50,5 @@ scenario_output_setup() {
     # a second run: one line a step, and nothing else after the summary
     run_setup server; assert_eq "$BS_CODE" 0 "$BS_OUT"
     assert_eq "$(grep -c 'Already latest\.$' <<< "$BS_OUT")" 11 "$BS_OUT"
-    assert_empty "$(grep '^\[' <<< "$BS_OUT" | grep -vE 'Already latest|Welcome|Open a new')" 'a second run reported something'
+    assert_empty "$(grep '^\[' <<< "$BS_OUT" | grep -vE 'Already latest|Welcome|Open a new|Log: ')" 'a second run reported something'
 }

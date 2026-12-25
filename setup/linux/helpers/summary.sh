@@ -35,6 +35,10 @@ while IFS=$'\t' read -r _ tool version _; do
     [ -x "$BIN_DIR/$tool" ] || echo "$tool $version"
 done <<< "$(tools_from download)" | list "Downloaded into ~/.local/bin, each checked against a checksum:"
 
+while IFS=$'\t' read -r _ tool package version _; do
+    [ -z "$tool" ] || installed "$package" || echo "$tool $version"
+done <<< "$(tools_from package-file)" | list "As a package file from its maker, checked against a checksum:"
+
 {
     command -v uv > /dev/null 2>&1 || echo "uv (its maker's installer from astral.sh)"
     [ -x "$BIN_DIR/python3" ] || echo "Python $(tools_from python | cut -f2)"
@@ -67,7 +71,7 @@ else
     echo "  ~/.zshrc                     written"
 fi
 echo "  ~/.nanorc                    a marked block at the top"
-echo "  nvim, screen and btop        a settings file, only where you have none"
+echo "  nvim, screen, tmux and btop  a settings file, only where you have none"
 [ "$ROLE" != devbox ] || echo "  VS Code's settings           the font, unless you set one"
 echo "  ~/.config/nowhere/local.zsh  your own settings, if it isn't there yet"
 [ "$ROLE" != server ] || echo "  /etc/update-motd.d           a login banner"

@@ -26,7 +26,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] PowerShell 7 is the shell; `$PROFILE` sets `NOWHERE_ROLE = 'devbox'`.
 - [ ] Pinned modules from `powershell/modules.json` are installed (`Get-Module -ListAvailable`).
 - [ ] The one-line install asks about the infrastructure tools. A yes installs them; a no leaves them and `ansible-playbook` out, and `update-system` doesn't bring them back.
-- [ ] DiskGenius and WizTree are installed.
+- [ ] DiskGenius, WizTree and VeraCrypt are installed.
 - [ ] Dev layer: `topl` (with tofu), `kgp`, `dcup` exist only when their tools are installed.
 - [ ] `ansible-playbook --version` runs inside the WSL distro named in the override (default `debian`); a Windows path argument is translated.
 - [ ] `update-system` (as administrator) runs Windows Update, winget, Microsoft Store apps, `uv self update` plus pins (uv tools and modules), WSL and disk cleanup and reports each step.
@@ -59,7 +59,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] ZSH plugins exist at the pinned SHAs under `~/.local/share/nowhere/plugins` (autosuggestions, substring search, syntax highlighting).
 - [ ] Syntax highlighting uses the terminal's colors: commands blue, strings green, comments dim; typing an invalid command turns red.
 - [ ] The one-line install (`curl ... | bash`) asks about the infrastructure tools and takes the answer. After a no, `update-system` doesn't add them.
-- [ ] With a desktop, GParted is installed.
+- [ ] With a desktop, GParted and VeraCrypt are installed, and VeraCrypt opens a drive. Without one, `cryptsetup` opens it (docs/tools.md).
 - [ ] Dev layer aliases (`topl`, `kgp`, `dcup`) exist only with their tools; gitleaks, helm, k9s, tofu, sops, age and age-keygen came from the pinned releases (`~/.local/bin`); kubectl, docker, gh and code came from the vendor repositories (`apt policy kubectl docker-ce-cli gh code` shows pkgs.k8s.io, download.docker.com, cli.github.com and packages.microsoft.com).
 - [ ] `bat`/`fd` work even though Debian names them `batcat`/`fdfind`.
 - [ ] `update-system` runs apt, Flatpak and Snap (where installed), brings release binaries and plugins to their pins, runs `uv self update`, then cleans the disk (autoremove, apt cache, unused Flatpak runtimes, disabled snap revisions, uv cache); a failing step does not stop the others.
@@ -90,7 +90,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] Ctrl+t previews files with bat and Alt+c previews directories with eza, in zsh and in PowerShell (PSFzf); Ctrl+r searches history in both.
 - [ ] nano opens with line numbers and the scroll bar, and with no "Mistakes in .nanorc" line.
 - [ ] nvim opens with relative numbers; space is the leader key; a yank flashes.
-- [ ] Linux: `screen` shows the green status bar; Ctrl+b `|` and Ctrl+b `-` split and open a shell, Ctrl+b `h`/`j`/`k`/`l` move between panes.
+- [ ] Linux: `screen` shows the green status bar; Ctrl+b `|` and Ctrl+b `-` split and open a shell, Ctrl+b `h`/`j`/`k`/`l` move between panes. The same keys work in `tmux`.
 - [ ] btop refreshes twice a second.
 - [ ] `duf` and `gdu` run (Windows: from winget). Linux: `s-tui` shows CPU clocks and temperatures; `bandwhich` shows traffic per process without sudo (`getcap ~/.local/bin/bandwhich` lists its capabilities, and still does after `update-system`); `nvtop` is installed only on a machine with an NVIDIA, AMD or Intel GPU.
 - [ ] Esc Esc puts `sudo` in front of the line (or the last command); Ctrl+x Ctrl+e opens the line in the editor.

@@ -31,6 +31,7 @@ bash setup/linux/helpers/tool-list.sh devbox     # or: user, server
 | `packages.apt` | Your distro's apt package, on Linux |
 | `packages.apt` with `aptRepo` | The vendor's own apt repository, on Linux |
 | `release` | A file downloaded from the maker's release page, on Linux |
+| `deb` | A package file downloaded from the maker's release page, on Linux, installed through apt |
 | `installer: "astral"` | uv's own installer |
 
 A tool with no key for a system isn't installed there.
@@ -49,6 +50,18 @@ Used when no distro packages the tool, or only an old version.
 | `member` | Where the program is inside the archive. The default is the tool's name |
 | `versionArgs` | What to pass so it prints its version. The default is `version` |
 | `caps` | Rights the program needs to run without sudo, granted with `setcap`. bandwhich needs them to see network traffic |
+
+### `deb`: a downloaded package file
+
+Used when the maker has no apt repository, only a `.deb` for each distro release (VeraCrypt).
+
+| Key | Meaning |
+| --- | --- |
+| `version` | The version to install. `update-system` upgrades an older one; a newer one stays |
+| `package` | The package's name in apt |
+| `url` | Where it is. `{version}`, `{release}` and `{arch}` are filled in |
+| `arch` | What the maker calls `x64` and `arm64`, when it uses other names |
+| `releases` | For each distro release, by codename: the `name` the maker gives it, and the `sha256` for `x64` and `arm64`. On a release or chip that isn't here, the tool is left out |
 
 ### `aptRepo`: a vendor's apt repository
 
@@ -71,6 +84,6 @@ Used when no distro packages the tool, or only an old version.
 
 ## Adding a tool
 
-1. Add its line to `tools.json`. On Linux, prefer the distro's package, then the vendor's repository, then a download.
+1. Add its line to `tools.json`. On Linux, prefer the distro's package, then the vendor's repository, then a download (`release`, or `deb` when there is only a package file).
 2. If the shell should notice when it's missing, add its name to `config/core-tools.txt`.
 3. Run the tests (`bash tests/zsh/run.sh`): they check that every version and checksum is there.

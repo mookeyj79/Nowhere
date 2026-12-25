@@ -96,7 +96,7 @@ NOWHERE_RUN_DIR=$(mktemp -d)        # what the steps tell each other during this
 export NOWHERE_RUN_DIR
 trap 'rm -rf "$NOWHERE_RUN_DIR"' EXIT
 
-step() { run_step "$2" "$SETUP/steps/$1.sh" || { error "Setup stopped at $1. Fix the error above and run it again"; exit 1; }; }
+step() { run_step "$2" "$SETUP/steps/$1.sh" || { error "Setup stopped at $1. Fix the error above and run it again"; log_show; exit 1; }; }
 only_on() { [ "$ROLE" != "$1" ] || step "$2" "$3"; }
 
 step           01-basics              Basics                # jq, curl, unzip, and a UTF-8 locale
@@ -108,7 +108,7 @@ step           06-python              Python                # Python, and tools 
 step           07-zsh-plugins         "zsh plugins"         # suggestions, history search and syntax colors
 only_on devbox 08-powershell-modules  "PowerShell modules"  # for PowerShell on Linux
 only_on server 09-server-banner       "Login banner"        # the banner you see when you log in
-step           10-tool-settings       "Tool settings"       # nano, nvim, screen and btop
+step           10-tool-settings       "Tool settings"       # nano, nvim, screen, tmux and btop
 only_on devbox 11-vscode              "VS Code"             # VS Code's extensions and font
 step           12-font                Font                  # the font with the prompt's icons, on a desktop
 step           13-shell               Shell                 # ~/.zshrc, your own settings file, and zsh as login shell
@@ -116,7 +116,9 @@ step           13-shell               Shell                 # ~/.zshrc, your own
 if [ -e "$NOWHERE_RUN_DIR/skipped-reasons" ]; then
     error "Not everything could be installed. The rest is set up ($ROLE)"
     sed 's/^/    /' "$NOWHERE_RUN_DIR/skipped-reasons" >&2
+    log_show
     exit 1
 fi
 say "Welcome to Nowhere. This machine is set up ($ROLE)"
 say "Open a new terminal to start using it"
+log_show

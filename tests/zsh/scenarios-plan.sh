@@ -155,6 +155,13 @@ scenario_plan_gui() {
     local out; out=$(NOWHERE_GUI=0 plan devbox --distro debian --codename trixie)
     assert_no_line "$out" $'distro-package\tgparted'
     assert_line "$out" $'distro-package\ttree'
+    # VeraCrypt with a desktop, on a release its maker packages; cryptsetup opens its drives anywhere
+    assert_line "$out" $'distro-package\tcryptsetup'
+    assert_no_match "$out" 'veracrypt'
+    assert_match "$(NOWHERE_GUI=1 plan devbox --arch arm64 --distro ubuntu --codename noble)" \
+        $'package-file\tveracrypt\tveracrypt\t[0-9.]+\thttps://.*-Ubuntu-24.04-arm64.deb\t[0-9a-f]{64}'
+    assert_no_match "$(NOWHERE_GUI=1 plan devbox --distro debian --codename sid)" 'veracrypt'
+    assert_no_match "$(NOWHERE_GUI=1 plan user --distro ubuntu --codename noble)" 'veracrypt'
     ! grep -q $'\tcode\t' <<< "$out" || fail "code planned without a desktop"
     assert_match "$out" $'^vendor-package\tgh\t'
 }

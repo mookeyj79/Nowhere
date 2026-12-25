@@ -135,13 +135,23 @@ new_setup_sandbox() {
     cat > "$BS_BIN/dpkg" << 'EOF'
 #!/bin/sh
 [ "$1" = "--print-architecture" ] && { echo amd64; exit 0; }
+[ "$1" = "--compare-versions" ] && exec /usr/bin/dpkg "$@"
 [ "$1" = "-s" ] && [ -f "$FAKE_BIN/installed.txt" ] && grep -qxF "$2" "$FAKE_BIN/installed.txt"
 EOF
     cat > "$BS_BIN/apt-get" << 'EOF'
 #!/bin/sh
 echo "apt-get $*" >> "$FAKE_BIN/apt.log"
-[ "$1" = "install" ] && for a in "$@"; do case "$a" in -*|install) ;; *) echo "$a" >> "$FAKE_BIN/installed.txt" ;; esac; done
+[ "$1" = "install" ] && for a in "$@"; do case "$a" in -*|install) ;;
+    # a package file, <tool>-<version>.deb: debs.txt has the versions
+    *.deb) f=${a##*/}; f=${f%.deb}; echo "${f%-*}" >> "$FAKE_BIN/installed.txt"; echo "${f%-*} ${f##*-}" >> "$FAKE_BIN/debs.txt" ;;
+    *) echo "$a" >> "$FAKE_BIN/installed.txt" ;; esac; done
 exit 0
+EOF
+    cat > "$BS_BIN/dpkg-query" << 'EOF'
+#!/bin/sh
+for a in "$@"; do package=$a; done
+v=$(awk -v p="$package" '$1 == p { v = $2 } END { print v }' "$FAKE_BIN/debs.txt" 2> /dev/null)
+[ -n "$v" ] && printf 'installed %s' "$v"
 EOF
     printf '#!/bin/sh\n[ "$1" != -n ] || shift\nexec "$@"\n' > "$BS_BIN/sudo"
     # Fake debconf-set-selections: debconf.txt holds every preseeded answer.
@@ -237,7 +247,7 @@ esac
 EOF
     BS_MOTD_DIR=$BS_ROOT/update-motd.d; BS_MOTD_CONF=$BS_ROOT/etc-server-motd
     BS_UVTOOL_DIR=$BS_ROOT/opt-uv-tools; BS_UVTOOL_BIN=$BS_ROOT/usr-local-bin
-    chmod +x "$BS_BIN/dpkg" "$BS_BIN/apt-get" "$BS_BIN/sudo" "$BS_BIN/curl" "$BS_BIN/uv.fake"
+    chmod +x "$BS_BIN/dpkg" "$BS_BIN/dpkg-query" "$BS_BIN/apt-get" "$BS_BIN/sudo" "$BS_BIN/curl" "$BS_BIN/uv.fake"
 
     # The download mirror (NOWHERE_DOWNLOAD_MIRROR): every pinned download as a
     # file named by its sha256, which the clone's manifest pins below. The
@@ -325,6 +335,10 @@ z = zipfile.ZipFile(sys.argv[1], "w")
 for f in sorted(pathlib.Path(sys.argv[2]).iterdir()): z.write(f, f.name)
 z.close()' "$BS_ROOT/rel/FiraCode.zip" "$BS_ROOT/fontsrc"
     jq --arg s "$(bs_mirror "$BS_ROOT/rel/FiraCode.zip")" '.font.sha256 = $s' \
+        "$BS_CLONE/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/tools.json"
+    # Package files: one fake for all, pinned for every distro release and chip
+    echo 'a package' > "$BS_ROOT/rel/package.deb"
+    jq --arg s "$(bs_mirror "$BS_ROOT/rel/package.deb")" '(.tools[] | select(.deb) | .deb.releases[].sha256[]) |= $s' \
         "$BS_CLONE/tools.json" > "$BS_ROOT/t.json" && mv "$BS_ROOT/t.json" "$BS_CLONE/tools.json"
     # Plugins: local one-commit repos instead of GitHub, same names, pinned by real SHA.
     local names n repo sha

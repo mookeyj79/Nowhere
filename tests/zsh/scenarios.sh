@@ -154,7 +154,8 @@ scenario_boot_local_keep() {
 scenario_boot_welcome() {
     new_setup_sandbox
     run_setup user; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
-    assert_eq "$(tail -n 1 <<< "$BS_OUT")" '[*] Open a new terminal to start using it'
+    assert_eq "$(tail -n 2 <<< "$BS_OUT")" "[*] Open a new terminal to start using it
+[*] Log: $BS_HOME/.local/state/nowhere/install.log"
     assert_line "$BS_OUT" '[*] Welcome to Nowhere. This machine is set up (user)'
 }
 scenario_boot_copied() {
@@ -282,7 +283,7 @@ scenario_uninstall() {
     new_setup_sandbox
     printf 'my zshrc\n' > "$BS_HOME/.zshrc"
     printf 'set nowrap\n' > "$BS_HOME/.nanorc"
-    printf '#!/bin/sh\n' > "$BS_BIN/nvim"; printf '#!/bin/sh\n' > "$BS_BIN/screen"; chmod +x "$BS_BIN/nvim" "$BS_BIN/screen"
+    printf '#!/bin/sh\n' > "$BS_BIN/nvim"; printf '#!/bin/sh\n' > "$BS_BIN/screen"; printf '#!/bin/sh\n' > "$BS_BIN/tmux"; chmod +x "$BS_BIN/nvim" "$BS_BIN/screen" "$BS_BIN/tmux"
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
     sleep 1; sed -i '/INFRA/d' "$BS_HOME/.zshrc"      # a second, newer backup, of Nowhere's own file
     run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
@@ -295,6 +296,7 @@ scenario_uninstall() {
     assert_eq "$(cat "$BS_HOME/.nanorc")" 'set nowrap'
     assert_eq "$(cat "$BS_HOME/.config/nvim/init.lua")" 'vim.o.wrap = false'
     assert_no_file "$BS_HOME/.screenrc"
+    assert_no_file "$BS_HOME/.tmux.conf"
     assert_eq "$(bs_log loginshell)" /bin/bash
     assert_no_file "$BS_HOME/.local/share/nowhere/plugins"
     assert_empty "$(find "$BS_APT_DIR" -name 'nowhere-*')" 'apt files left'
@@ -413,6 +415,26 @@ scenario_boot_release_caps() {
     run_setup server; assert_eq "$BS_CODE" 0 "repin run failed: $BS_OUT"
     assert_eq "$(bs_log setcap.log | wc -l)" 2 'replaced binary not granted its capabilities'
 }
+scenario_boot_package_file() {
+    local NOWHERE_GUI=1 version
+    new_setup_sandbox
+    version=$(jq -r '.tools[] | select(.name == "veracrypt") | .deb.version' "$BS_CLONE/tools.json")
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
+    assert_line "$BS_OUT" "[*] Installing veracrypt $version...done."
+    assert_line "$(bs_log debs.txt)" "veracrypt $version"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "rerun failed: $BS_OUT"
+    assert_eq "$(bs_log debs.txt | wc -l)" 1 'installed again'
+    # an older one is brought to the version Nowhere names, a newer one stays
+    echo 'veracrypt 1.0' > "$BS_BIN/debs.txt"
+    run_setup devbox; assert_line "$(bs_log debs.txt)" "veracrypt $version"
+    echo 'veracrypt 99.0' > "$BS_BIN/debs.txt"
+    run_setup devbox; assert_eq "$(bs_log debs.txt)" 'veracrypt 99.0'
+    # a download that isn't the pinned one is never installed
+    rm "$BS_BIN/debs.txt"; bs_tamper rel/package.deb
+    run_setup devbox; assert_eq "$BS_CODE" 1 'a tampered package passed'
+    assert_match "$BS_OUT" 'sha256 mismatch'
+    assert_empty "$(bs_log debs.txt)" 'a tampered package was installed'
+}
 scenario_boot_linux_routes() {
     local m=$REPO_ROOT/tools.json miss
     # Every core tool needs an apt id, a pinned release or an installer on Linux.
@@ -422,8 +444,11 @@ scenario_boot_linux_routes() {
     miss=$(jq -r '.tools[] | select(.release) | select((.release.version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$") | not) or (.release.sha256.x64 | test("^[0-9a-f]{64}$") | not) or (.release.sha256.arm64 | test("^[0-9a-f]{64}$") | not)) | .name' "$m")
     assert_empty "$miss" 'release pins incomplete'
     # every dev tool has a Linux route too, but DiskGenius and WizTree, which are Windows only (Linux gets GParted, and gdu everywhere)
-    miss=$(jq -r '.tools[] | select(.layer == "dev") | select(.name != "diskgenius" and .name != "wiztree") | select((.packages.apt // .release // .installer) | not) | .name' "$m")
+    miss=$(jq -r '.tools[] | select(.layer == "dev") | select(.name != "diskgenius" and .name != "wiztree") | select((.packages.apt // .release // .deb // .installer) | not) | .name' "$m")
     assert_empty "$miss" 'dev tools with no Linux route'
+    # every package file pins a version, and a sha256 for each release it is for
+    miss=$(jq -r '.tools[] | select(.deb) | select((.deb.package and (.deb.version | test("^[0-9.]+$")) and ([.deb.releases[] | .name and (.sha256.x64 | test("^[0-9a-f]{64}$"))] | length > 0 and all)) | not) | .name' "$m")
+    assert_empty "$miss" 'package files incomplete'
     # every vendor repository pins its key and names a package
     miss=$(jq -r '.tools[] | select(.aptRepo) | select(([.aptRepo.signer | ., .releases[]? | (.url and (.fingerprints | length > 0 and all(test("^[0-9A-F]{40}$"))))] | all | not) or (.packages.apt | not) or (.aptRepo.uris | not) or (.aptRepo.suites | not)) | .name' "$m")
     assert_empty "$miss" 'apt repositories incomplete'

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016,SC2034
 # Scenarios for setup/linux/steps/10-tool-settings.sh (list: scenarios-configs.txt). Runs the
-# script in the setup sandbox with shims for nvim, screen, btop and code.
+# script in the setup sandbox with shims for nvim, screen, tmux, btop and code.
 
 # cfg_sandbox: a setup sandbox with the tool shims on PATH. code logs its
 # calls to code.log and lists ms-python.python as installed.
 cfg_sandbox() {
     new_setup_sandbox
     local t
-    for t in nvim screen btop; do printf '#!/bin/sh\nexit 0\n' > "$BS_BIN/$t"; chmod +x "$BS_BIN/$t"; done
+    for t in nvim screen tmux btop; do printf '#!/bin/sh\nexit 0\n' > "$BS_BIN/$t"; chmod +x "$BS_BIN/$t"; done
     cat > "$BS_BIN/code" << 'SH'
 #!/bin/sh
 echo "code $*" >> "$FAKE_BIN/code.log"
@@ -37,6 +37,7 @@ scenario_cfg_write() {
     assert_eq "$(tail -n 1 <<< "$nano")" '# <<< nowhere config <<<'
     assert_line "$(cat "$BS_HOME/.config/nvim/init.lua")" "dofile('$cfg/nvim.lua')"
     assert_line "$(cat "$BS_HOME/.screenrc")" "source \"$cfg/screenrc\""
+    assert_line "$(cat "$BS_HOME/.tmux.conf")" "source-file \"$cfg/tmux.conf\""
     assert_eq "$(cat "$BS_HOME/.config/btop/btop.conf")" 'update_ms = 500'
 }
 
@@ -46,6 +47,7 @@ scenario_cfg_keep() {
     mkdir -p "$BS_HOME/.config/nvim" "$BS_HOME/.config/btop"
     echo 'vim.o.number = false' > "$BS_HOME/.config/nvim/init.lua"
     echo 'my screen' > "$BS_HOME/.screenrc"
+    mkdir -p "$BS_HOME/.config/tmux"; echo 'my tmux' > "$BS_HOME/.config/tmux/tmux.conf"
     printf 'color_theme = "x"\nupdate_ms = 1000\n' > "$BS_HOME/.config/btop/btop.conf"
     cfg_run
     local nano; nano=$(cat "$BS_HOME/.nanorc")
@@ -55,6 +57,8 @@ scenario_cfg_keep() {
     assert_eq "$(cat "$BS_HOME/.config/nvim/init.lua")" 'vim.o.number = false'
     assert_match "$BS_OUT" 'init.lua is yours, so it was left alone'
     assert_eq "$(cat "$BS_HOME/.screenrc")" 'my screen'
+    assert_eq "$(cat "$BS_HOME/.config/tmux/tmux.conf")" 'my tmux'
+    assert_no_file "$BS_HOME/.tmux.conf" 'a file that hides the one in ~/.config/tmux'
     assert_line "$(cat "$BS_HOME/.config/btop/btop.conf")" 'update_ms = 1000'
     printf 'update_ms = 2000\n' > "$BS_HOME/.config/btop/btop.conf"
     cfg_run

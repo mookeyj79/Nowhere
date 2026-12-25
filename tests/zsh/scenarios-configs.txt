@@ -1,5 +1,5 @@
 # Scenarios for the tool settings setup wires in (setup/linux/steps/10-tool-settings.sh; same format as ../scenarios.txt).
-cfg-write|both|Setup.Tests: tool settings / wires every tool on a fresh home|nano block, nvim stub, btop at 500 ms; screen stub on Linux
+cfg-write|both|Setup.Tests: tool settings / wires every tool on a fresh home|nano block, nvim stub, btop at 500 ms; screen and tmux stubs on Linux
 cfg-keep|both|Setup.Tests: tool settings / keeps what is already there|the user's nanorc lines and another marked nano block stay; a user's init.lua is left alone with a note; btop's own interval stays, its default becomes 500
 cfg-old-path|both|Setup.Tests: tool settings / follows its settings to config/|an init.lua or .screenrc that names the old shared/config/ is updated in place, the owner's lines kept
 cfg-rerun|both|Setup.Tests: tool settings / a second run changes nothing|every file is byte-for-byte the same and nothing is reported

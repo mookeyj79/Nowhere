@@ -31,6 +31,7 @@
     { "name": "dos2unix", "layer": "core", "packages": { "winget": "waterlan.dos2unix", "apt": "dos2unix" } },
     { "name": "zsh", "layer": "core", "packages": { "apt": "zsh" } },
     { "name": "screen", "layer": "core", "packages": { "apt": "screen" } },
+    { "name": "tmux", "layer": "core", "packages": { "apt": "tmux" } },
     { "name": "python3",            "layer": "core", "roles": ["devbox", "server"], "packages": { "apt": "python3" } },
     { "name": "python3-pip",        "layer": "core", "roles": ["devbox", "server"], "packages": { "apt": "python3-pip" } },
     { "name": "python3-setuptools", "layer": "core", "roles": ["devbox", "server"], "packages": { "apt": "python3-setuptools" } },
@@ -63,6 +64,13 @@
     { "name": "gparted",   "layer": "dev", "gui": true, "packages": { "apt": "gparted" } },
     { "name": "diskgenius", "layer": "dev", "packages": { "winget": "Eassos.DiskGenius" } },
     { "name": "wiztree",   "layer": "dev", "packages": { "winget": "AntibodySoftware.WizTree" } },
+    { "name": "veracrypt", "layer": "dev", "gui": true, "packages": { "winget": "IDRIX.VeraCrypt" },
+      "deb": { "version": "1.26.31", "package": "veracrypt", "url": "https://github.com/veracrypt/VeraCrypt/releases/download/VeraCrypt_{version}/veracrypt-{version}-{release}-{arch}.deb", "arch": { "x64": "amd64" }, "releases": {
+        "noble": { "name": "Ubuntu-24.04", "sha256": { "x64": "3892504464054312b255698e1034e6374315a9cd8046006fde046830995466c6", "arm64": "76c33e3f54ae70743d957a57d1a8c76bafa485475d6c8fcbc0e5bf3b82e85fae" } },
+        "resolute": { "name": "Ubuntu-26.04", "sha256": { "x64": "54a8f210d3e698f3928973c58743308ca451a8d4909daea592077124927f1c50", "arm64": "d2bb8747c6be48ba8f141c0883af4a8ff1aa99c89f8cc087a94ce9856663fa2a" } },
+        "stonking": { "name": "Ubuntu-26.10", "sha256": { "x64": "03059e82d263d7e0c007fb08ad857889bf547187f6c418413e7a93ea4f352e36" } },
+        "trixie": { "name": "Debian-13", "sha256": { "x64": "ebd9e3c969ea2c9e3536ba00aeeb1ba1fb9c7564bb7901b176535e9ecc38657d", "arm64": "349ea09f25a9634154f50c5a22521c86417902153ef73ee9179d72e62455eae6" } } } } },
+    { "name": "cryptsetup", "layer": "dev", "packages": { "apt": "cryptsetup" } },
     { "name": "tree",      "layer": "dev", "packages": { "apt": "tree" } },
     { "name": "code",      "layer": "dev", "gui": true, "packages": { "winget": "Microsoft.VisualStudioCode", "apt": "code" },
       "aptRepo": { "signer": { "url": "https://packages.microsoft.com/keys/microsoft.asc", "fingerprints": ["BC528686B50D79E339D3721CEB3E94ADBE1229CF"] }, "uris": "https://packages.microsoft.com/repos/code", "suites": "stable", "components": "main", "debconf": ["code code/add-microsoft-repo boolean false"] } }
