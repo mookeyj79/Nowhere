@@ -17,4 +17,6 @@ Nowhere holds what a stranger would expect from "a nice shell, the same everywhe
 
 ## Exceptions
 
-GParted and DiskGenius are on a DevBox because the owner chose to have them there, though a disk editor isn't part of a shell and DiskGenius is proprietary. WizTree, also proprietary and free only for personal use, joined them later the same way, though gdu already shows what fills a drive. They are not a precedent.
+GParted and DiskGenius are on a DevBox because the owner chose to have them there, though a disk editor isn't part of a shell and DiskGenius is proprietary. WizTree, also proprietary and free only for personal use, joined them later the same way, though gdu already shows what fills a drive. VeraCrypt followed, to open the owner's encrypted drives on any DevBox. They are not a precedent.
+
+VeraCrypt has no apt repository, only a `.deb` for each distro release, so `tools.json` gained the `deb` source: pinned by version and checksum, as downloads are, but installed through apt, which brings its dependencies and menu entry. The AppImage would have fit the existing `release` source, but has neither. `cryptsetup`, which opens the same drives from the command line, goes on every Linux DevBox, since one without a desktop doesn't get VeraCrypt.

@@ -1,5 +1,6 @@
-# Nowhere's screen setup, made to feel like tmux. ~/.screenrc is a short file that
-# sources this file from the clone; add your own lines to that file after it.
+# Nowhere's screen setup, with the same keys as its tmux one (config/tmux.conf).
+# ~/.screenrc is a short file that sources this file from the clone; add your own
+# lines to that file after it.
 
 # --- General ---------------------------------------------------------------
 startup_message off

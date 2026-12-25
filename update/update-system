@@ -214,5 +214,6 @@ update_modules          # your own modules in ~/.config/nowhere/update.d
 clean_disk              # what is left over
 after_nowhere_update    # what a new Nowhere leaves for you to do
 
-if [ "$FAILED" -eq 0 ]; then say "Update complete"; else error "Finished with errors${NOWHERE_LOG:+. Log: $NOWHERE_LOG}"; fi
+if [ "$FAILED" -eq 0 ]; then say "Update complete"; else error "Finished with errors"; fi
+log_show
 exit "$FAILED"

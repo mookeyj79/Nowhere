@@ -27,7 +27,8 @@ cat << SUMMARY
 This takes Nowhere off this machine:
   ~/.zshrc                     your own from before Nowhere is put back, if there was one
   login shell                  the one you had before
-  ~/.nanorc, nvim, screen      Nowhere's lines are taken out; yours stay
+  ~/.nanorc, nvim, screen, tmux
+                               Nowhere's lines are taken out; yours stay
   ~/.config/nowhere/local.zsh  kept, renamed to local.zsh.old
   zsh plugins                  removed
   apt                          the repositories Nowhere added are removed
@@ -83,10 +84,11 @@ without() {
     say "Took Nowhere's lines out of $file"
 }
 without ~/.nanorc '/^# >>> nowhere config >>>$/ { skip = 1 } !skip; /^# <<< nowhere config <<<$/ { skip = 0 }'
-ours='!/^(--|#|") (Nowhere stub|Written by Nowhere)/ && !/\/config\/(nvim\.lua|screenrc)/'
+ours='!/^(--|#|") (Nowhere stub|Written by Nowhere)/ && !/\/config\/(nvim\.lua|screenrc|tmux\.conf)/'
 without "$XDG/nvim/init.lua" "$ours"
 without "$XDG/nvim/init.vim" "$ours"
 without ~/.screenrc "$ours"
+without ~/.tmux.conf "$ours"
 # from versions that had git settings
 for path in "$REPO_ROOT/shared/config/gitconfig" "$REPO_ROOT/config/gitconfig"; do
     git config --global --fixed-value --unset-all include.path "$path" 2> /dev/null || true
@@ -116,4 +118,5 @@ echo "  apt packages:      sudo apt-get remove <name>"
 echo "  Python tools:      ${NOWHERE_UVTOOL_DIR:-/opt/nowhere/uv-tools}"
 echo "  VS Code's extensions and font, btop's refresh rate, and the terminal font"
 echo "  Nowhere itself:    $REPO_ROOT"
+log_show
 exit "$FAILED"

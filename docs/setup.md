@@ -28,7 +28,7 @@ A DevBox is asked about the infrastructure tools once, and the answer is kept in
 
 One line for each thing it installs or changes, and one for a step with nothing to do. `[*]` is progress, `[!]` is worth knowing, `[X]` failed, `[?]` waits for you, and `[D]` is detail that only `--debug` shows. The colors are your terminal's own; set `NO_COLOR` to turn them off.
 
-What each command printed is in a log that only you can read: `~/.local/state/nowhere/install.log` on Linux, `%LOCALAPPDATA%\nowhere\install.log` on Windows. Each run adds to it. At 5 MB it becomes `install.log.1`, and the last five are kept. Your answers are never logged.
+The last line of a run says where its log is. What each command printed is in there, and only you can read it: `~/.local/state/nowhere/install.log` on Linux, `%LOCALAPPDATA%\nowhere\install.log` on Windows. Each run adds to it. At 5 MB it becomes `install.log.1`, and the last five are kept. Your answers are never logged.
 
 On Linux setup asks for your `sudo` password once, after you say yes, and keeps `sudo` active until it ends. The one-line install asks sooner when it has to install git or jq first.
 
@@ -60,7 +60,7 @@ pwsh -File setup/windows/setup.ps1 devbox     # or: user, server
 - **Your `~/.zshrc` or PowerShell profile** is backed up beside the new one, and uninstall puts it back.
 - **The distro's own package** of a vendor tool (`kubernetes-client`, `docker.io`, `docker-cli`) stays, and setup says so. To switch to the vendor's, remove it and run setup again.
 - **A vendor's repository you added yourself** is used as it is.
-- **Your `init.lua`, `init.vim` or `.screenrc`** is left alone, and setup says so. [Settings](settings.md#a-file-of-your-own) has the line that loads Nowhere's.
+- **Your `init.lua`, `init.vim`, `.screenrc` or `tmux.conf`** is left alone, and setup says so. [Settings](settings.md#a-file-of-your-own) has the line that loads Nowhere's.
 - **Your locale** stays when it is a UTF-8 one. Otherwise it becomes `C.UTF-8`, which the prompt's icons need. The timezone is never touched.
 
 ## When something fails

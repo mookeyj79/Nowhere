@@ -4,6 +4,8 @@ Amended by [ADR 0027](0027-personal-choices-stay-out.md): Nowhere no longer sets
 
 Amended by [ADR 0019](0019-nowhere-does-no-theming.md): there is no theme script or theme any more, so the lines below about a theme winning over these settings no longer apply. The rest stands.
 
+Amended: tmux is no longer turned down. It is installed beside screen on every Linux machine, and `config/tmux.conf` gives it the same keys, because the owner uses both. `~/.tmux.conf` is a stub like `~/.screenrc`.
+
 Until now Nowhere installed its tools and set up only the shell, the prompt and their environment. Every tool ran on its upstream defaults unless its owner configured it by hand on each machine. Nowhere now ships settings for the tools it installs, in `shared/config/`, and points each tool at them in the least intrusive way that tool allows:
 
 1. **A variable the profile sets** (`conf.d/05-tools`), naming a file in the clone: `BAT_CONFIG_PATH`, `RIPGREP_CONFIG_PATH`, the fzf variables, `LESS`, `LESSOPEN` and `MANPAGER`. A pull changes these at the next shell, and nothing outside the clone is written.
@@ -26,7 +28,7 @@ This reaches into the terminal, which ADR 0005 keeps the theme script out of. Th
 - **Oh My Zsh.** Turned down again, as in the ZSH architecture decision (issue #8): its aliases' flags differ from the PowerShell set, and it brings a framework where Nowhere pins three plugins. The parts worth having are built in, on both shells where the shell allows: history timestamps, comments at the prompt, `AUTO_CD` and the directory stack, case-insensitive completion with groups, Home/End/Delete and Ctrl+arrow keys, Ctrl+x Ctrl+e to edit the line, Esc Esc for sudo, `extract`, `copypath`, `copyfile`, colored man pages through bat, the command-not-found hook where the distro ships it, and more git aliases (`gsw`, `gswc`, `grs`, `grst`, `gcp`, `grv`, `grbc`, `grba`, `glo`). `gm` is left out: in PowerShell it is `Get-Member`.
 - **Copying config files into place** (`~/.config/bat/config` and the rest). Turned down: a copy drifts from the clone, and overwriting it would take the owner's edits with it.
 - **Helix.** Not installed: nvim is already installed and themed, and one modal editor is enough.
-- **tmux.** screen was asked for, made to feel like tmux: Ctrl+b prefix, a status bar, `|` and `-` splits that open a shell, `hjkl` between panes. Debian and Ubuntu ship screen 4.9, so there is no truecolor.
+- **tmux** (since added, see the top). screen was asked for, made to feel like tmux: Ctrl+b prefix, a status bar, `|` and `-` splits that open a shell, `hjkl` between panes. Debian and Ubuntu ship screen 4.9, so there is no truecolor.
 
 ## Consequences
 

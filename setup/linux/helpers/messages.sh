@@ -25,6 +25,8 @@
 #                      and export NOWHERE_LOG, which the steps then share. At 5 MB
 #                      the log becomes <name>.log.1; .1 to .5 are kept.
 #
+#    log_show          The last line of every run: where its log is.
+#
 #  Only the marker has a color, one of the terminal's own sixteen. Without a
 #  terminal, or with NO_COLOR set, there is none. A log that can't be written
 #  never stops anything.
@@ -80,6 +82,8 @@ log_open() {
     _log ""
     _log "=== $(date '+%Y-%m-%d %H:%M:%S') ${2:-$1} ==="
 }
+
+log_show() { [ -z "${NOWHERE_LOG:-}" ] || say "Log: $NOWHERE_LOG"; }
 
 run() {
     local text=$1 out rc=0 live="" result="done." sign=X color=31

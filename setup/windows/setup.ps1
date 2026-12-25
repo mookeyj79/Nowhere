@@ -79,7 +79,7 @@ Open-Log install "setup $Role"
 function Step([string]$Name, [string]$Title) {
     try { Invoke-Step $Title (Join-Path $PSScriptRoot "steps/$Name.ps1"); $ok = $LASTEXITCODE -eq 0 }
     catch { Fail "$_"; $ok = $false }
-    if (-not $ok) { Fail "Setup stopped at $Name. Fix the error above and run it again"; exit 1 }
+    if (-not $ok) { Fail "Setup stopped at $Name. Fix the error above and run it again"; Show-Log; exit 1 }
 }
 function Only-On([string]$OneRole, [string]$Name, [string]$Title) { if ($Role -eq $OneRole) { Step $Name $Title } }
 
@@ -97,3 +97,4 @@ Step           13-shell               Shell                 # your PowerShell pr
 
 Say "Welcome to Nowhere. This machine is set up ($Role)"
 Say 'Open a new PowerShell 7 terminal to start using it'
+Show-Log

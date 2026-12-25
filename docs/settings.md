@@ -36,12 +36,13 @@ Nowhere's settings for the tools it installs live in `config/`. Each tool reads 
 | nano | line numbers, 4-space soft tabs, soft wrap, mouse, scroll bar, history and positions kept, the distro's syntax files | a `# >>> nowhere config >>>` block at the top of `~/.nanorc` |
 | nvim | relative numbers, space leader, system clipboard, smart-case search, persistent undo, 4-space indents | `init.lua` (`%LOCALAPPDATA%\nvim` on Windows) runs `config/nvim.lua` |
 | screen (Linux) | like tmux: Ctrl+b prefix, a status bar, `\|`/`%` and `-`/`"` split and open a shell, `hjkl` and `o` move between panes, `x` closes one, `z` keeps only this one, `,` renames, `&` kills, `r` reloads | `~/.screenrc` sources `config/screenrc` |
+| tmux (Linux) | the same keys as screen: `\|`/`%` and `-`/`"` split and open a shell in the same folder, `hjkl` move between panes, `r` reloads; mouse on, 10,000 lines of scrollback, host and time in the status bar | `~/.tmux.conf` loads `config/tmux.conf` |
 | btop | updates every 500 ms | `update_ms` in `btop.conf` |
 | tofu (DevBox) | one shared provider cache | `TF_PLUGIN_CACHE_DIR` |
 | VS Code (DevBox) | the extensions in `vscode-extensions.txt` (a second word limits one to `windows`, `linux` or a DevBox with the `infrastructure` tools) and the settings in `vscode-settings.json`: FiraCode Nerd Font with ligatures in the editor and terminal | extensions installed when missing; each setting added only while `settings.json` lacks it, so a value you set stays |
 | The terminal (DevBox and User, with a desktop) | FiraCode Nerd Font, installed for your user (pinned in `tools.json`) | set by setup in Windows Terminal, GNOME Terminal and Xfce Terminal while they are on their default font (VS Code's come with its settings); a font you chose stays |
 
-Setup writes the nano block, the nvim and screen files and btop's interval, and never replaces a file it did not write: if you already have an `init.lua`, `init.vim` or `.screenrc`, it says so and leaves it ([the line to add](#a-file-of-your-own)). Re-run setup after a change to `config/nanorc`. Everything else is read live. VS Code and GParted are installed on a Linux DevBox only when the machine has a desktop. WSL counts as having none, as its desktop is the Windows host's; set `export NOWHERE_GUI=0` (or `1`) in `local.zsh` to decide for a machine, so `update-system` agrees with setup.
+Setup writes the nano block, the nvim, screen and tmux files and btop's interval, and never replaces a file it did not write: if you already have an `init.lua`, `init.vim`, `.screenrc` or `tmux.conf`, it says so and leaves it ([the line to add](#a-file-of-your-own)). Re-run setup after a change to `config/nanorc`. Everything else is read live. VS Code, GParted and VeraCrypt are installed on a Linux DevBox only when the machine has a desktop. WSL counts as having none, as its desktop is the Windows host's; set `export NOWHERE_GUI=0` (or `1`) in `local.zsh` to decide for a machine, so `update-system` agrees with setup.
 
 ### A file of your own
 
@@ -52,6 +53,7 @@ Setup never changes these when they are yours. To use Nowhere's settings too, ad
 | `init.lua` | `dofile('/home/you/.nowhere/config/nvim.lua')` |
 | `init.vim` | `lua dofile('/home/you/.nowhere/config/nvim.lua')` |
 | `~/.screenrc` | `source "/home/you/.nowhere/config/screenrc"` |
+| `~/.tmux.conf` or `~/.config/tmux/tmux.conf` | `source-file "/home/you/.nowhere/config/tmux.conf"` |
 | VS Code's `settings.json`, when it has comments | the settings setup named, from `config/vscode-settings.json` |
 | Windows Terminal's `settings.json`, when `profiles` is a list | none: pick FiraCode Nerd Font under Settings > Defaults > Appearance |
 

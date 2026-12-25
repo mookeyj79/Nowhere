@@ -7,6 +7,8 @@
 #   nvim    ~/.config/nvim/init.lua, a line that runs config/nvim.lua, only when
 #           you have no init.lua or init.vim
 #   screen  ~/.screenrc, a line that reads config/screenrc, only when you have none
+#   tmux    ~/.tmux.conf, a line that reads config/tmux.conf, only when you have no
+#           file of your own there or in ~/.config/tmux
 #   btop    a refresh every 500 ms, only while btop.conf is missing or on
 #           btop's default
 #
@@ -38,7 +40,7 @@ if [ ! -f "$nanorc" ] || [ "$(cat "$nanorc")" != "$wanted" ]; then
     say "Wrote Nowhere's settings into $nanorc"
 fi
 
-# --- nvim and screen --------------------------------------------------------------
+# --- nvim, screen and tmux --------------------------------------------------------
 # point_at <your file> <comment sign> <line>: write a file with the line when
 # there is none; leave any other file alone.
 point_at() {
@@ -66,6 +68,15 @@ if command -v nvim > /dev/null 2>&1; then
 fi
 if command -v screen > /dev/null 2>&1; then
     point_at "$HOME/.screenrc" '#' "source \"$CONFIG/screenrc\""
+fi
+
+if command -v tmux > /dev/null 2>&1; then
+    # tmux reads one of the two, so a new ~/.tmux.conf could hide yours
+    if [ -e "$XDG/tmux/tmux.conf" ] && [ ! -e "$HOME/.tmux.conf" ]; then
+        point_at "$XDG/tmux/tmux.conf" '#' "source-file \"$CONFIG/tmux.conf\""
+    else
+        point_at "$HOME/.tmux.conf" '#' "source-file \"$CONFIG/tmux.conf\""
+    fi
 fi
 
 # --- btop -----------------------------------------------------------------------------

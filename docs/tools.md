@@ -25,7 +25,7 @@ Setup installs these, and `update-system` keeps them current. A tool that Nowher
 | gdu | Disk usage browser | ✓ | ✓ |
 | dos2unix | Line ending converter | ✓ | ✓ |
 | zsh | The shell |  | ✓ |
-| screen | Terminal multiplexer |  | ✓ |
+| screen, tmux | Terminal multiplexers, set up with the same keys |  | ✓ |
 | s-tui | CPU clocks, temperatures, power and a stress test |  | ✓ |
 | bandwhich | Bandwidth per process and connection |  | ✓ |
 | nvtop | GPU load, memory and processes (only with a GPU) |  | ✓ |
@@ -45,6 +45,8 @@ Setup installs these, and `update-system` keeps them current. A tool that Nowher
 | GParted | Disk partition editor (only with a desktop) |  | ✓ |
 | DiskGenius | Disk partition editor (proprietary, with a free edition) | ✓ |  |
 | WizTree | Shows what fills a drive, as a list and a map (proprietary; free for personal use only) | ✓ |  |
+| VeraCrypt | Opens and makes encrypted drives and files (on Linux, only with a desktop) | ✓ | ✓ |
+| cryptsetup | Opens encrypted drives, VeraCrypt's too, from the command line ([how](#open-a-veracrypt-drive)) |  | ✓ |
 | tree | Prints a folder and what's in it as a tree |  | ✓ |
 | prek | Git hooks from `.pre-commit-config.yaml` | ✓ | ✓ |
 | ShellCheck | Shell script linter | ✓ | ✓ |
@@ -66,3 +68,24 @@ Setup asks once and keeps the answer in the startup file. To change it, run setu
 | Ansible | `ansible-core`; Windows runs it through WSL |  | ✓ |
 
 VS Code extensions: Python, Ruff, PowerShell, ShellCheck, YAML, Even Better TOML, EditorConfig, Remote - SSH and Remote - WSL (Windows only). With the infrastructure tools: OpenTofu, HCL, Ansible, Container Tools and Kubernetes.
+
+## Open a VeraCrypt drive
+
+**With VeraCrypt** (Windows, or Linux with a desktop): open the app, pick a slot, choose **Select Device** or **Select File**, then **Mount**.
+
+**With cryptsetup** (a Linux DevBox without a desktop). Find the drive with `lsblk`; here it is `/dev/sdb1`:
+
+```sh
+sudo cryptsetup open --type tcrypt --veracrypt /dev/sdb1 vault    # asks for the password
+sudo mkdir -p /mnt/vault
+sudo mount /dev/mapper/vault /mnt/vault
+```
+
+When you are done:
+
+```sh
+sudo umount /mnt/vault
+sudo cryptsetup close vault
+```
+
+A file container works the same way: give its path instead of `/dev/sdb1`. Add `--veracrypt-query-pim` if you set a PIM, `--key-file <file>` for a keyfile, and `--tcrypt-hidden` for a hidden volume. In WSL, Windows has to hand the drive over first (`wsl --mount`, or usbipd for a USB stick), so opening it in VeraCrypt on Windows is easier.

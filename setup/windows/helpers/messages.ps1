@@ -155,6 +155,9 @@ function Invoke-Logged {
     $false
 }
 
+# The last line of every run: where its log is
+function Show-Log { if ($env:NOWHERE_LOG) { Say "Log: $env:NOWHERE_LOG" } }
+
 function Invoke-Step([string]$Title, [string]$Script) {
     $global:NowhereSaid = $false
     $global:LASTEXITCODE = 0

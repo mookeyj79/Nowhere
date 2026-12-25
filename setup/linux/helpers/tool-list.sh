@@ -14,6 +14,7 @@
 #    installer          <tool> <installer>
 #    download           <tool> <version> <url> <sha256> <archive type> <path in the archive>
 #                       <arguments that print its version> <capabilities>
+#    package-file       <tool> <package> <version> <url> <sha256>
 #    python             <version>
 #    python-tool        <tool> <name==version, or name @ source>
 #    zsh-plugin         <name> <repository> <commit>
@@ -143,6 +144,16 @@ TOOL_LIST=$(jq -r \
            ($release.versionArgs // "version"),
            ($release.caps // "-")];
 
+    # Only on a distro release and chip the maker has a package for
+    def package_file:
+        .name as $name
+        | .deb as $deb
+        | $deb.releases[$codename] as $release
+        | select($release.sha256[$arch])
+        | ["package-file", $name, $deb.package, $deb.version,
+           ($deb.url | fill("version"; $deb.version) | fill("release"; $release.name) | fill("arch"; $deb.arch[$arch] // $arch)),
+           $release.sha256[$arch]];
+
     def python_tool:
         ["python-tool", .name, (if .source then "\(.name) @ \(.source)" else "\(.name)==\(.version)" end)];
 
@@ -150,7 +161,8 @@ TOOL_LIST=$(jq -r \
         | (select(.packages.apt and (.aptRepo | not)) | distro_package),
           (select(.packages.apt and .aptRepo) | vendor_package),
           (select(.installer) | ["installer", .name, .installer]),
-          (select(.release) | download)),
+          (select(.release) | download),
+          (select(.deb) | package_file)),
     (.python // empty | ["python", .]),
     (.uvTools[]? | select(wanted) | python_tool)
     | @tsv' "$TOOLS")
