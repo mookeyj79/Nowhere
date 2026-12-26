@@ -33,7 +33,7 @@ Nowhere's settings for the tools it installs live in `config/`. Each tool reads 
 | less | smart-case search (`-i`); every file goes through bat for syntax colors | `LESS`, `LESSOPEN` |
 | man | colored by bat (when `col` is installed) | `MANPAGER` |
 | fzf | file and directory lists from fd (hidden files, no `.git`); a bat preview on Ctrl+t, an eza tree on Alt+c; the list reads top-down | `FZF_*` variables; PSFzf on PowerShell |
-| nano | line numbers, 4-space soft tabs, soft wrap, mouse, scroll bar, history and positions kept, the distro's syntax files | a `# >>> nowhere config >>>` block at the top of `~/.nanorc` |
+| nano | line numbers, 4-space soft tabs, soft wrap, scroll bar, history and positions kept, the distro's syntax files; the mouse is left to the terminal, so selecting and right-click work as usual | a `# >>> nowhere config >>>` block at the top of `~/.nanorc` |
 | nvim | relative numbers, space leader, system clipboard, smart-case search, persistent undo, 4-space indents | `init.lua` (`%LOCALAPPDATA%\nvim` on Windows) runs `config/nvim.lua` |
 | screen (Linux) | like tmux: Ctrl+b prefix, a status bar, `\|`/`%` and `-`/`"` split and open a shell, `hjkl` and `o` move between panes, `x` closes one, `z` keeps only this one, `,` renames, `&` kills, `r` reloads | `~/.screenrc` sources `config/screenrc` |
 | tmux (Linux) | the same keys as screen: `\|`/`%` and `-`/`"` split and open a shell in the same folder, `hjkl` move between panes, `r` reloads; mouse on, 10,000 lines of scrollback, host and time in the status bar | `~/.tmux.conf` loads `config/tmux.conf` |
