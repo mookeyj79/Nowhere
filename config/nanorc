@@ -5,7 +5,6 @@ set tabstospaces
 set softwrap
 set atblanks
 set smarthome
-set mouse
 set zap
 set afterends
 set constantshow
