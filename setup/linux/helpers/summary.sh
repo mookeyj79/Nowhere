@@ -6,6 +6,8 @@ set -euo pipefail
 . "$(dirname "$0")/common.sh"
 # shellcheck source=setup/linux/helpers/desktop.sh
 . "$HELPERS/desktop.sh"
+# shellcheck source=setup/linux/helpers/apt-repositories.sh
+. "$HELPERS/apt-repositories.sh"
 
 installed() { dpkg -s "$1" > /dev/null 2>&1; }
 # list <heading>: the lines on stdin as one wrapped, indented list. Nothing when empty.
@@ -26,9 +28,9 @@ for package in jq curl ca-certificates unzip $(tools_from distro-package | cut -
     installed "$package" || echo "$package"
 done | sort -u | list "From your distro's packages:"
 
-while IFS=$'\t' read -r _ tool package _ _ address _; do
+while IFS=$'\t' read -r _ tool package _ _ address _ _ _ _ upgrades; do
     [ -n "$tool" ] || continue
-    installed "$package" || { address=${address#https://}; echo "$tool (${address%%/*})"; }
+    nowhere_vendor_done "$tool" "$package" "$address" "$upgrades" || { address=${address#https://}; echo "$tool (${address%%/*})"; }
 done <<< "$(tools_from vendor-package)" | list "From their vendors' own apt repositories, which it adds:"
 
 while IFS=$'\t' read -r _ tool version _; do

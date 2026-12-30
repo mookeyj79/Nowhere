@@ -72,6 +72,7 @@ Used when the maker has no apt repository, only a `.deb` for each distro release
 | `version` | Fills in `{version}` |
 | `noArch` | Chips the vendor has no package for, by distro. The tool is left out there |
 | `replaces` | The distro's own packages of the tool. If you have one, it stays and the vendor's isn't installed |
+| `upgrades` | The vendor's package takes over from the distro's, which is too old, on these `roles` and distro `codenames` only. Anywhere else the tool is the distro's package (git, [ADR 0033](adr/0033-git-from-its-own-ppa-on-ubuntu-24-04.md)) |
 | `debconf` | Answers to questions the package would ask while installing |
 
 ## The rest of the file

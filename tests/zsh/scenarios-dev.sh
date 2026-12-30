@@ -165,6 +165,36 @@ scenario_dev_boot_repo_existing() {
     assert_no_file "$BS_APT_DIR/sources.list.d/nowhere-docker.sources"
     assert_line "$(bs_log installed.txt)" docker-ce-cli
 }
+scenario_dev_boot_repo_upgrades() {
+    # git is there already, as on every machine that cloned Nowhere, and is upgraded once
+    local src
+    new_setup_sandbox
+    echo git > "$BS_BIN/installed.txt"
+    bs_run setup/linux/setup.sh devbox --infrastructure --preview
+    assert_match "$BS_OUT" 'git \(ppa.launchpadcontent.net\)'
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
+    src=$(cat "$BS_APT_DIR/sources.list.d/nowhere-git.sources")
+    assert_line "$src" 'URIs: https://ppa.launchpadcontent.net/git-core/ppa/ubuntu'; assert_line "$src" 'Suites: noble'
+    assert_match "$BS_OUT" 'Upgrading git...done'
+    assert_eq "$(grep -B1 -xF 'apt-get install -y git' "$BS_BIN/apt.log" | head -n 1)" 'apt-get update' 'git upgraded before its repository was read'
+    run_setup devbox; assert_eq "$BS_CODE" 0 "second setup failed: $BS_OUT"
+    assert_eq "$(grep -cxF 'apt-get install -y git' "$BS_BIN/apt.log")" 1 'git upgraded again'
+    bs_run setup/linux/setup.sh devbox --infrastructure --preview
+    assert_no_match "$BS_OUT" 'launchpad'
+    # the repository added by hand is used as it is
+    new_setup_sandbox
+    echo git > "$BS_BIN/installed.txt"
+    echo 'deb https://ppa.launchpadcontent.net/git-core/ppa/ubuntu noble main' > "$BS_APT_DIR/sources.list.d/git.list"
+    run_setup devbox; assert_eq "$BS_CODE" 0 "setup failed: $BS_OUT"
+    assert_no_file "$BS_APT_DIR/sources.list.d/nowhere-git.sources"
+    # a key that is not pinned: the distro's git, not none
+    new_setup_sandbox
+    bs_signer git "$KEYS/stranger.asc"
+    run_setup devbox; assert_eq "$BS_CODE" 1 'setup succeeded with an untrusted key'
+    assert_match "$BS_OUT" "git stays at the distro's version: signing key mismatch"
+    assert_no_file "$BS_APT_DIR/sources.list.d/nowhere-git.sources"
+    assert_line "$(bs_log installed.txt)" git
+}
 # keyring_fprs <keyring>: its primary keys' fingerprints, space-separated
 keyring_fprs() {
     # shellcheck source=setup/linux/helpers/signing-keys.sh

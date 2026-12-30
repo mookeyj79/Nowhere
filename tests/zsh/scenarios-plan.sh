@@ -119,7 +119,7 @@ scenario_plan_distro() {
     assert_eq "$(distro_of 'ID=fedora\nVERSION_ID=41\n')" '- -' 'Fedora'
     # kubectl's repository is one flat suite, the same on every distro
     assert_line "$(NOWHERE_OS_RELEASE=$d/os-release plan devbox --distro ubuntu --codename noble)" \
-        "$(printf 'vendor-package\tkubectl\tkubectl\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key\t%s\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/\t/\t-\tkubernetes-client\t-' \
+        "$(printf 'vendor-package\tkubectl\tkubectl\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/Release.key\t%s\thttps://pkgs.k8s.io/core:/stable:/v1.37/deb/\t/\t-\tkubernetes-client\t-\t-' \
             "$(jq -r '.tools[] | select(.name == "kubectl") | .aptRepo.signer.fingerprints | join(",")' "$REPO_ROOT/tools.json")")"
 }
 scenario_plan_signer_release() {
@@ -138,6 +138,21 @@ scenario_plan_noarch() {
     assert_eq "$(pwsh_of ubuntu noble x64)" "powershell $ms-ubuntu-noble-prod noble"
     assert_empty "$(pwsh_of ubuntu noble arm64)" 'pwsh planned where Microsoft has no package'
     assert_empty "$(plan server --distro debian --codename trixie | awk -F'\t' '$2 == "pwsh"')" 'pwsh on a server'
+}
+scenario_plan_vendor_upgrades() {
+    # git: the Git project's PPA on an Ubuntu 24.04 devbox, the distro's package anywhere else
+    local role release
+    assert_eq "$(plan devbox --distro ubuntu --codename noble | awk -F'\t' '$3 == "git" { print $1, $6, $7, $11 }')" \
+        'vendor-package https://ppa.launchpadcontent.net/git-core/ppa/ubuntu noble yes'
+    assert_no_line "$(plan devbox --distro ubuntu --codename noble)" $'distro-package\tgit'
+    for role in user server; do
+        assert_line "$(plan "$role" --distro ubuntu --codename noble)" $'distro-package\tgit'
+        assert_no_match "$(plan "$role" --distro ubuntu --codename noble)" 'git-core'
+    done
+    for release in 'ubuntu resolute' 'debian trixie'; do
+        assert_line "$(plan devbox --distro "${release% *}" --codename "${release#* }")" $'distro-package\tgit'
+        assert_no_match "$(plan devbox --distro "${release% *}" --codename "${release#* }")" 'git-core'
+    done
 }
 scenario_plan_python() {
     local d role; d=$(plan_fixture)

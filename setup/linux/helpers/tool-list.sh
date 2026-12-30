@@ -11,6 +11,7 @@
 #    distro-package     <package>
 #    vendor-package     <tool> <package> <key url> <key fingerprints> <repository url>
 #                       <suites> <components> <distro packages it replaces> <debconf answers>
+#                       <upgrades: yes when it takes over from the distro's package>
 #    installer          <tool> <installer>
 #    download           <tool> <version> <url> <sha256> <archive type> <path in the archive>
 #                       <arguments that print its version> <capabilities>
@@ -112,6 +113,11 @@ TOOL_LIST=$(jq -r \
     def fill($name; $value): gsub("\\{\($name)\\}"; $value);
     def or_dash($separator): (. // []) | if length == 0 then "-" else join($separator) end;
 
+    # A vendor repository that only upgrades an old distro package (git) is used
+    # where it says; anywhere else the tool is the distro package.
+    def from_vendor:
+        .aptRepo and (.aptRepo.upgrades | . == null or ((.roles | index($role)) and (.codenames | index($codename))));
+
     def distro_package: ["distro-package", .packages.apt];
 
     def vendor_package:
@@ -128,7 +134,8 @@ TOOL_LIST=$(jq -r \
            ($repo.suites | here),
            ($repo.components // "-"),
            ($repo.replaces | or_dash(",")),
-           ($repo.debconf | or_dash(";"))];
+           ($repo.debconf | or_dash(";")),
+           (if $repo.upgrades then "yes" else "-" end)];
 
     def download:
         .name as $name
@@ -158,8 +165,8 @@ TOOL_LIST=$(jq -r \
         ["python-tool", .name, (if .source then "\(.name) @ \(.source)" else "\(.name)==\(.version)" end)];
 
     (.tools[] | select(wanted)
-        | (select(.packages.apt and (.aptRepo | not)) | distro_package),
-          (select(.packages.apt and .aptRepo) | vendor_package),
+        | (select(.packages.apt and (from_vendor | not)) | distro_package),
+          (select(.packages.apt and from_vendor) | vendor_package),
           (select(.installer) | ["installer", .name, .installer]),
           (select(.release) | download),
           (select(.deb) | package_file)),
