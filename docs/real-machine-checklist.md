@@ -49,7 +49,7 @@ The sandboxed suites (`tests/`) prove the files and the shared parity list. They
 - [ ] `server-motd` is on PATH at the pinned version (`uv tool list`). `%ProgramData%\server-motd\config.toml` exists, owner-only.
 - [ ] The MOTD banner prints on login in an interactive session, and not in the output of a non-interactive SSH command (`ssh host Get-Date`).
 - [ ] Over SSH (OpenSSH with PowerShell as DefaultShell) the same banner and prompt appear.
-- [ ] `update-system` runs Windows Update, winget (if present) and the pins (server-motd at its pin) only; `update-system -WSL` and `-DiskCleanup` are opt-in.
+- [ ] `update-system` runs Windows Update, winget (if present), uv, the pins (server-motd at its pin) and your update modules only; `update-system -WSL` and `-DiskCleanup` are opt-in.
 - [ ] Over SSH, `update-system -Winget` says it is skipping per-user apps and does not fail.
 - [ ] `server-motd install-profile` was not run, and the profile contains exactly one MOTD hook (no double banner).
 
