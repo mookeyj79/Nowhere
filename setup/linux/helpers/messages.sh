@@ -146,7 +146,9 @@ sudo_open() {
     [ -z "$SUDO_OPEN" ] || return 0
     [ "$(id -u)" -ne 0 ] && command -v sudo > /dev/null 2>&1 || return 0
     if ! sudo -n true 2> /dev/null; then
-        sudo -v -p "$(_marker TTY 35 '?') Password for sudo: " || { error "sudo is needed to go on"; return 1; }
+        # Our own question and an empty one from sudo: sudo-rs puts any -p text inside its own
+        ask "Password for sudo:"
+        sudo -v -p '' || { error "sudo is needed to go on"; return 1; }
     fi
     SUDO_OPEN=1
     # Ends by itself when this script does

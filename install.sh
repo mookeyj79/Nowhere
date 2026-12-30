@@ -81,7 +81,9 @@ command -v git > /dev/null 2>&1 || missing+=(git ca-certificates)
 command -v jq > /dev/null 2>&1 || missing+=(jq)
 if [ "${#missing[@]}" -gt 0 ]; then
     if [ -n "$SUDO" ] && ! sudo -n true 2> /dev/null; then
-        sudo -v -p "$(marker 35 '?') Password for sudo: " || die "sudo is needed to install ${missing[*]}"
+        # Our own question and an empty one from sudo: sudo-rs puts any -p text inside its own
+        { printf '%s Password for sudo: ' "$(marker 35 '?')" > /dev/tty; } 2> /dev/null || true
+        sudo -v -p '' || die "sudo is needed to install ${missing[*]}"
     fi
     run "Refreshing the package list" $SUDO apt-get update || exit 1
     run "Installing ${missing[*]}" $SUDO apt-get install -y "${missing[@]}" || exit 1

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # DevBox and User machines with a desktop: the font with the prompt's icons
 # (FiraCode Nerd Font, one version and checksum in tools.json), installed for
-# your user, and set in GNOME Terminal and Xfce Terminal while they are still on
-# their default font. A font you chose stays; other terminals are set by hand.
+# your user, and set in GNOME Terminal, Ptyxis, Velocitty and Xfce Terminal while
+# they are still on their default font. A font you chose stays; other terminals are
+# set by hand.
 set -euo pipefail
 # shellcheck source=setup/linux/helpers/common.sh
 . "$(dirname "$0")/../helpers/common.sh"
@@ -46,6 +47,18 @@ if command -v gsettings > /dev/null 2>&1 &&
             say "GNOME Terminal now uses $name"
     fi
 fi
+
+# --- Ptyxis and Velocitty: while they use the system font ------------------------------------
+# <command> <its name> <settings schema> <font key>
+while read -r command terminal schema key; do
+    command -v gsettings > /dev/null 2>&1 && command -v "$command" > /dev/null 2>&1 || continue
+    [ "$(gsettings get "$schema" use-system-font 2> /dev/null || true)" = true ] || continue
+    gsettings set "$schema" "$key" "$name $size" && gsettings set "$schema" use-system-font false &&
+        say "$terminal now uses $name"
+done << 'TERMINALS'
+ptyxis Ptyxis org.gnome.Ptyxis font-name
+velocitty Velocitty org.x.velocitty font
+TERMINALS
 
 # --- Xfce Terminal: while no font is set ----------------------------------------------------
 if command -v xfconf-query > /dev/null 2>&1 && command -v xfce4-terminal > /dev/null 2>&1 &&

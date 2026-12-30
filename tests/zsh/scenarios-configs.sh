@@ -230,19 +230,28 @@ scenario_font_terminals() {
     local schema="org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:abc/"
     printf 'org.gnome.Terminal.ProfilesList default\t'"'"'abc'"'"'\n%s use-system-font\ttrue\n' "$schema" > "$BS_BIN/gsettings.txt"
     printf '#!/bin/sh\nexit 0\n' > "$BS_BIN/xfce4-terminal"; chmod +x "$BS_BIN/xfce4-terminal"
+    printf 'org.gnome.Ptyxis use-system-font\ttrue\norg.x.velocitty use-system-font\ttrue\n' >> "$BS_BIN/gsettings.txt"
+    cp "$BS_BIN/xfce4-terminal" "$BS_BIN/ptyxis"; cp "$BS_BIN/xfce4-terminal" "$BS_BIN/velocitty"
     font_run; assert_eq "$BS_CODE" 0 "font.sh failed: $BS_OUT"
     local g; g=$(bs_log gsettings.log)
     assert_line "$g" "gsettings set $schema font FiraCode Nerd Font 12"
     assert_line "$g" "gsettings set $schema use-system-font false"
+    assert_line "$g" 'gsettings set org.gnome.Ptyxis font-name FiraCode Nerd Font 12'
+    assert_line "$g" 'gsettings set org.gnome.Ptyxis use-system-font false'
+    assert_line "$g" 'gsettings set org.x.velocitty font FiraCode Nerd Font 12'
+    assert_line "$g" 'gsettings set org.x.velocitty use-system-font false'
     assert_line "$(bs_log xfconf.log)" 'xfconf-query -c xfce4-terminal -p /font-name -n -t string -s FiraCode Nerd Font 12'
     assert_no_file "$BS_HOME/.config/Code/User/settings.json" 'font.sh wrote VS Code settings (configs.sh does)'
 
-    # Chosen by hand: GNOME on its own font, Xfce with a font set.
+    # Chosen by hand: GNOME and Velocitty on their own font, Xfce with a font set.
     new_setup_sandbox
     printf 'org.gnome.Terminal.ProfilesList default\t'"'"'abc'"'"'\n%s use-system-font\tfalse\n' "$schema" > "$BS_BIN/gsettings.txt"
     printf '#!/bin/sh\nexit 0\n' > "$BS_BIN/xfce4-terminal"; chmod +x "$BS_BIN/xfce4-terminal"
+    printf 'org.x.velocitty use-system-font\tfalse\n' >> "$BS_BIN/gsettings.txt"
+    cp "$BS_BIN/xfce4-terminal" "$BS_BIN/velocitty"
     printf '/font-name\tMonospace 10\n' > "$BS_BIN/xfconf.txt"
     font_run; assert_eq "$BS_CODE" 0 "font.sh failed: $BS_OUT"
     assert_no_line "$(bs_log gsettings.log)" "gsettings set $schema use-system-font false"
+    assert_no_line "$(bs_log gsettings.log)" 'gsettings set org.x.velocitty use-system-font false'
     ! grep -q -- ' -s ' <<< "$(bs_log xfconf.log)" || fail 'xfconf font changed'
 }
