@@ -48,6 +48,7 @@ Setup installs these, and `update-system` keeps them current. A tool that Nowher
 | GParted | Disk partition editor (only with a desktop) |  | ✓ |
 | DiskGenius | Disk partition editor (proprietary, with a free edition) | ✓ |  |
 | WizTree | Shows what fills a drive, as a list and a map (proprietary; free for personal use only) | ✓ |  |
+| HxD | Hex editor for files, disks and memory (proprietary, free) | ✓ |  |
 | VeraCrypt | Opens and makes encrypted drives and files (on Linux, only with a desktop) | ✓ | ✓ |
 | cryptsetup | Opens encrypted drives, VeraCrypt's too, from the command line ([how](#open-a-veracrypt-drive)) |  | ✓ |
 | tree | Prints a folder and what's in it as a tree |  | ✓ |

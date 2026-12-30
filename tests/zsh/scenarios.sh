@@ -443,8 +443,8 @@ scenario_boot_linux_routes() {
     # every release pins a version and a sha256 for both arches
     miss=$(jq -r '.tools[] | select(.release) | select((.release.version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$") | not) or (.release.sha256.x64 | test("^[0-9a-f]{64}$") | not) or (.release.sha256.arm64 | test("^[0-9a-f]{64}$") | not)) | .name' "$m")
     assert_empty "$miss" 'release pins incomplete'
-    # every dev tool has a Linux route too, but DiskGenius and WizTree, which are Windows only (Linux gets GParted, and gdu everywhere)
-    miss=$(jq -r '.tools[] | select(.layer == "dev") | select(.name != "diskgenius" and .name != "wiztree") | select((.packages.apt // .release // .deb // .installer) | not) | .name' "$m")
+    # every dev tool has a Linux route too, but DiskGenius, WizTree and HxD, which are Windows only (Linux gets GParted, and gdu and hexyl everywhere)
+    miss=$(jq -r '.tools[] | select(.layer == "dev") | select(.name != "diskgenius" and .name != "wiztree" and .name != "hxd") | select((.packages.apt // .release // .deb // .installer) | not) | .name' "$m")
     assert_empty "$miss" 'dev tools with no Linux route'
     # every package file pins a version, and a sha256 for each release it is for
     miss=$(jq -r '.tools[] | select(.deb) | select((.deb.package and (.deb.version | test("^[0-9.]+$")) and ([.deb.releases[] | .name and (.sha256.x64 | test("^[0-9a-f]{64}$"))] | length > 0 and all)) | not) | .name' "$m")
