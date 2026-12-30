@@ -11,6 +11,13 @@
 #  --cmd cd takes over the cd verb so muscle memory works unchanged; `cdi` is
 #  the interactive picker.
 nowhere_cached_init zoxide-init zoxide init zsh --cmd cd
+#  Claude Code runs commands in a copy of this shell that has its functions but
+#  not zoxide's hook, so zoxide would warn on every cd that it was set up wrong.
+#  The test goes inside the function, since the copy is made without variables.
+if (( $+functions[__zoxide_doctor] )); then
+    functions[__zoxide_doctor]='[[ -z $CLAUDECODE ]] || return 0
+'$functions[__zoxide_doctor]
+fi
 
 # --- Starship ------------------------------------------------------------------------
 #  Config: the one config/starship.toml in the clone. Warnings

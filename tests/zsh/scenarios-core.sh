@@ -164,6 +164,14 @@ scenario_core_init_regen() {
     assert_line "$OUT" 'old-bin: echo warm'
     assert_line "$OUT" 'new-bin: starship init zsh'
 }
+doctor_shim() { printf '#!/bin/sh\necho "__zoxide_doctor() { print warned; }"\n' > "$1"; }
+scenario_core_init_claude() {
+    reset_session; SESSION_TOOLS="zoxide"; SESSION_REAL="mkdir"; SESSION_SHIM=doctor_shim
+    session server 'unset CLAUDECODE; echo "shell: $(__zoxide_doctor)"; CLAUDECODE=1; echo "claude: $(__zoxide_doctor)"'
+    assert_empty "$ERR"
+    assert_line "$OUT" 'shell: warned'
+    assert_line "$OUT" 'claude: '
+}
 # A generator shim for core-init-rules: quiet prints nothing; broken prints a
 # script but exits 1. Both log each run to gen.log.
 init_rules_shim() {

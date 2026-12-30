@@ -62,5 +62,6 @@ core-env|zsh|n/a (parity list: EDITOR defaults)|PAGER LESS EDITOR defaults and l
 core-init-cache|zsh|Contract.Tests: cached init / caches|zoxide and starship init cached under the XDG cache, shared starship.toml used
 core-init-regen|zsh|Contract.Tests: cached init / regenerates|cache reused until the binary is newer
 core-init-absent|zsh|Contract.Tests: cached init / an absent tool|no zoxide or starship: no init, no errors
+core-init-claude|zsh|n/a (zoxide's zsh hook)|zoxide's setup warning is silent in Claude Code's copy of the shell, and still shows anywhere else
 core-init-rules|zsh|Contract.Tests: cached init / a failing generator|empty output is cached once; a failing generator caches and sources nothing
 parity|both|Parity.Tests: parity list|tests/parity.txt read by both suites: identical core command names, tool guards, role gating, EDITOR defaults, the local override, missing-tool silence
