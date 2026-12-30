@@ -50,7 +50,7 @@ pwsh -File setup/windows/setup.ps1 devbox     # or: user, server
 
 - **Your distro's apt packages**, for most tools. On a DevBox or Server that includes Python's own packages (`python3`, `pip`, `setuptools`, `wheel`, and `python3-dev` on a DevBox), for system scripts and Ansible. `python3` in your shell is still uv's.
 - **The vendor's own apt repository**, for gh, VS Code and PowerShell, and for kubectl and the Docker CLI with the infrastructure tools. On an Ubuntu 24.04 or Linux Mint 22 DevBox git too, since the distro's is too old for gh. Each is added as `/etc/apt/sources.list.d/nowhere-<tool>.sources`, with a signing key that must match a fingerprint in `tools.json`. `update-system` renews the keys.
-- **The maker's release page**, for Starship, eza and others, into `~/.local/bin`. Each is one version, and its download must match a checksum in `tools.json`.
+- **The maker's release page**, for Starship, eza and others, into `~/.local/bin`. Each is one version, and its download must match a checksum in `tools.json`. VeraCrypt comes from there too, as a package file that apt installs.
 - **uv**, through its maker's installer, and through uv the default Python and the tools that come as Python packages.
 
 **Windows:** winget, for every user of the machine, and uv as on Linux. Run setup from an elevated PowerShell, so the elevated `Update-System` can upgrade what it installs. When a machine-wide install isn't possible, the tool is installed for you alone, with a warning.
@@ -71,7 +71,7 @@ A VS Code extension that can't be installed, or a login shell that can't be chan
 
 One more failure doesn't stop it: a vendor's signing key that can't be downloaded, or that has another fingerprint. Only that tool is skipped, and setup gives the reason at the end. If the vendor has announced a new key, add its fingerprint to `tools.json`.
 
-Windows Server 2022 and older have no winget. Setup names the tools it could not install and does the rest. Install App Installer (or run `Repair-WinGetPackageManager`) and run setup again, or install the tools by hand.
+Windows Server 2022 and older have no winget. The one-line install needs PowerShell 7 and git there already, so install those two by hand first. Setup names the tools it could not install and does the rest. Install App Installer (or run `Repair-WinGetPackageManager`) and run setup again, or install the tools by hand.
 
 If a tool goes missing later, the shell still starts, and prints one line saying to run setup.
 
