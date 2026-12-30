@@ -25,11 +25,14 @@ Setup installs these, and `update-system` keeps them current. A tool that Nowher
 | gdu | Disk usage browser | ✓ | ✓ |
 | dos2unix | Line ending converter | ✓ | ✓ |
 | zsh | The shell |  | ✓ |
+| zsh-autosuggestions, zsh-history-substring-search, zsh-syntax-highlighting | Suggestions as you type, history search with the arrow keys, and colored commands |  | ✓ |
+| PowerShell 7 | The shell (on Linux, see Dev) | ✓ |  |
 | screen, tmux | Terminal multiplexers, set up with the same keys |  | ✓ |
 | s-tui | CPU clocks, temperatures, power and a stress test |  | ✓ |
 | bandwhich | Bandwidth per process and connection |  | ✓ |
 | nvtop | GPU load, memory and processes (only with a GPU) |  | ✓ |
 | Python 3 with pip, setuptools and wheel | The distro's Python, for apt scripts and Ansible (DevBox and Server) |  | ✓ |
+| curl, jq, unzip, CA certificates | What setup itself needs |  | ✓ |
 | FiraCode Nerd Font | The terminal and editor font (not on a server) | ✓ | ✓ |
 | PSReadLine, PSFzf | PowerShell line editing and fzf keys | ✓ |  |
 | PSWindowsUpdate | Windows Update from PowerShell | ✓ |  |
@@ -64,7 +67,7 @@ Setup asks once and keeps the answer in the startup file. To change it, run setu
 | kubectl, Helm, k9s | Kubernetes CLI, package manager and TUI | ✓ | ✓ |
 | Docker CLI | Containers | ✓ | ✓ |
 | OpenTofu | Infrastructure as code | ✓ | ✓ |
-| sops, age | Encrypted secrets files | ✓ | ✓ |
+| sops, age (with age-keygen) | Encrypted secrets files | ✓ | ✓ |
 | Ansible | `ansible-core`; Windows runs it through WSL |  | ✓ |
 
 VS Code extensions: Python, Ruff, PowerShell, ShellCheck, YAML, Even Better TOML, EditorConfig, Remote - SSH and Remote - WSL (Windows only). With the infrastructure tools: OpenTofu, HCL, Ansible, Container Tools and Kubernetes.
