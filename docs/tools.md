@@ -13,7 +13,7 @@ Setup installs these, and `update-system` keeps them current. A tool that Nowher
 | bat | `cat` with syntax highlighting | ✓ | ✓ |
 | carapace | Tab completions for hundreds of commands | ✓ | ✓ |
 | uv | Python and Python tools; Python 3.14 is the default `python` | ✓ | ✓ |
-| git | Version control | ✓ | ✓ |
+| git | Version control (on an Ubuntu 24.04 or Mint 22 DevBox, the Git project's newest) | ✓ | ✓ |
 | less | Pager | ✓ | ✓ |
 | ripgrep | `rg`, fast text search | ✓ | ✓ |
 | fd | Fast file search | ✓ | ✓ |

@@ -16,6 +16,11 @@
 #  nowhere_repo_listed <tool> <uris>
 #    Is the address already in a sources file other than Nowhere's own for the tool?
 #
+#  nowhere_vendor_done <tool> <package> <uris> <upgrades>
+#    Is there nothing left to do for the tool? Its package is installed and, when
+#    the vendor's takes over from the distro's (upgrades is yes), the repository
+#    is there too: from then on apt upgrades it.
+#
 #  nowhere_refresh_repos
 #    Brings every repository Nowhere added to what the manifest says and the
 #    vendor serves now: a renewed key, a moved pin, a new distro release. The
@@ -62,6 +67,11 @@ nowhere_repo_listed() {
         grep -qF -- "${2%/}" "$file" && return 0
     done
     return 1
+}
+
+nowhere_vendor_done() {
+    dpkg -s "$2" > /dev/null 2>&1 || return 1
+    [ "$4" != yes ] || [ -e "$APT_DIR/sources.list.d/nowhere-$1.sources" ] || nowhere_repo_listed "$1" "$3"
 }
 
 nowhere_install_gpg() {

@@ -49,7 +49,7 @@ pwsh -File setup/windows/setup.ps1 devbox     # or: user, server
 **Linux**
 
 - **Your distro's apt packages**, for most tools. On a DevBox or Server that includes Python's own packages (`python3`, `pip`, `setuptools`, `wheel`, and `python3-dev` on a DevBox), for system scripts and Ansible. `python3` in your shell is still uv's.
-- **The vendor's own apt repository**, for gh, VS Code and PowerShell, and for kubectl and the Docker CLI with the infrastructure tools. Each is added as `/etc/apt/sources.list.d/nowhere-<tool>.sources`, with a signing key that must match a fingerprint in `tools.json`. `update-system` renews the keys.
+- **The vendor's own apt repository**, for gh, VS Code and PowerShell, and for kubectl and the Docker CLI with the infrastructure tools. On an Ubuntu 24.04 or Linux Mint 22 DevBox git too, since the distro's is too old for gh. Each is added as `/etc/apt/sources.list.d/nowhere-<tool>.sources`, with a signing key that must match a fingerprint in `tools.json`. `update-system` renews the keys.
 - **The maker's release page**, for Starship, eza and others, into `~/.local/bin`. Each is one version, and its download must match a checksum in `tools.json`.
 - **uv**, through its maker's installer, and through uv the default Python and the tools that come as Python packages.
 

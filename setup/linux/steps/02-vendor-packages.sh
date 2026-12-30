@@ -4,6 +4,9 @@
 # has no package or an old one. For each: check the vendor's signing key against
 # the fingerprint in tools.json, add the vendor's repository, install the package.
 #
+# git is the distro's on most machines. Where that one is too old for gh, the Git
+# project's takes over from it (ADR 0033).
+#
 # First, the repositories an earlier run added are refreshed: an expired key in
 # one would make every apt-get update after this fail.
 #
@@ -32,9 +35,9 @@ distro_package_of() {
 }
 
 tools=$(tools_from vendor-package) || die "cannot read the tool list"
-while IFS=$'\t' read -r _ tool package key_url fingerprints uris suites components replaces answers; do
+while IFS=$'\t' read -r _ tool package key_url fingerprints uris suites components replaces answers upgrades; do
     [ -n "$tool" ] || continue
-    dpkg -s "$package" > /dev/null 2>&1 && continue
+    nowhere_vendor_done "$tool" "$package" "$uris" "$upgrades" && continue
 
     # Removing the distro's package could take more with it (docker-cli takes
     # docker.io, the engine), so it stays.
@@ -50,6 +53,12 @@ while IFS=$'\t' read -r _ tool package key_url fingerprints uris suites componen
     if ! nowhere_repo_listed "$tool" "$uris"; then
         command -v gpg > /dev/null 2>&1 || apt_install gpg
         if ! error=$(nowhere_fetch_signer "$key_url" "$fingerprints" "$TMP/$tool.key" 2>&1); then
+            if [ "$upgrades" = yes ]; then
+                skip "$tool" "$tool stays at the distro's version: $error$(nowhere_signer_hint "$tool" "$error")"
+                warn "$tool: no trusted signing key, so it stays at the distro's version"
+                apt_install "$package"
+                continue
+            fi
             skip "$tool" "$tool not installed: $error$(nowhere_signer_hint "$tool" "$error")"
             warn "$tool: no trusted signing key, so it is skipped"
             continue
@@ -68,5 +77,5 @@ while IFS=$'\t' read -r _ tool package key_url fingerprints uris suites componen
     if [ "$answers" != - ]; then
         tr ';' '\n' <<< "$answers" | $SUDO debconf-set-selections || die "$tool: debconf-set-selections failed"
     fi
-    apt_install "$package"
+    if [ "$upgrades" = yes ]; then apt_upgrade "$package"; else apt_install "$package"; fi
 done <<< "$tools"

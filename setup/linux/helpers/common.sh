@@ -47,11 +47,17 @@ tools_from() {
 apt_install() {
     local pkg
     for pkg in "$@"; do
-        dpkg -s "$pkg" > /dev/null 2>&1 && continue
-        if [ ! -e "$RUN_DIR/apt-updated" ]; then
-            run "Refreshing the package list" $SUDO apt-get update || exit 1
-            touch "$RUN_DIR/apt-updated"
-        fi
-        run "Installing $pkg" $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "$pkg" || exit 1
+        dpkg -s "$pkg" > /dev/null 2>&1 || apt_get_newest "Installing $pkg" "$pkg"
     done
+}
+# apt_upgrade <package>: install it, or bring it to the newest version apt knows
+apt_upgrade() {
+    if dpkg -s "$1" > /dev/null 2>&1; then apt_get_newest "Upgrading $1" "$1"; else apt_install "$1"; fi
+}
+apt_get_newest() {
+    if [ ! -e "$RUN_DIR/apt-updated" ]; then
+        run "Refreshing the package list" $SUDO apt-get update || exit 1
+        touch "$RUN_DIR/apt-updated"
+    fi
+    run "$1" $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "$2" || exit 1
 }
