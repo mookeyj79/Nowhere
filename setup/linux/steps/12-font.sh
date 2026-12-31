@@ -51,7 +51,8 @@ fi
 # --- Ptyxis and Velocitty: while they use the system font ------------------------------------
 # <command> <its name> <settings schema> <font key>
 while read -r command terminal schema key; do
-    command -v gsettings > /dev/null 2>&1 && command -v "$command" > /dev/null 2>&1 || continue
+    command -v gsettings > /dev/null 2>&1 || continue
+    command -v "$command" > /dev/null 2>&1 || continue
     [ "$(gsettings get "$schema" use-system-font 2> /dev/null || true)" = true ] || continue
     gsettings set "$schema" "$key" "$name $size" && gsettings set "$schema" use-system-font false &&
         say "$terminal now uses $name"
