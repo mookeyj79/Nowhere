@@ -65,3 +65,7 @@ nowhere_tool duf && alias duf='duf --theme ansi'
 #  apt installs bat as batcat and fd as fdfind; keep the upstream names working.
 nowhere_tool bat || { nowhere_tool batcat && alias bat='batcat'; }
 nowhere_tool fd || { nowhere_tool fdfind && alias fd='fdfind'; }
+
+# --- sudo ---------------------------------------------------------------------------
+#  The trailing space makes zsh expand an alias after sudo too, so `sudo bat` finds batcat.
+nowhere_tool sudo && alias sudo='sudo '

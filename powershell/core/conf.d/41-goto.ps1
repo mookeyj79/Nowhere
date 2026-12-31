@@ -21,6 +21,7 @@ function goto {
         $script:GotoBookmarks.GetEnumerator() |
             Sort-Object Name |
             Format-Table @{n='Bookmark';e={$_.Key}}, @{n='Path';e={$_.Value}}
+        'Add your own in ~/.config/nowhere/local.ps1'
         return
     }
     $target = $script:GotoBookmarks[$Name]

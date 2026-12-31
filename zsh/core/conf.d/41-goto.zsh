@@ -19,6 +19,7 @@ goto() {
     local name=$1 k
     if [[ -z $name ]]; then
         for k in ${(ko)_NowhereGoto}; do print -r -- "${(r:8:)k}$_NowhereGoto[$k]"; done
+        print -r -- 'Add your own in ~/.config/nowhere/local.zsh'
         return
     fi
     if [[ -n $_NowhereGoto[$name] && -d $_NowhereGoto[$name] ]]; then

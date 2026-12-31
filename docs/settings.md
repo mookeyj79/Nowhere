@@ -7,6 +7,30 @@ What Nowhere sets, where, and how to change it.
 - **Startup file**: a few lines at `$PROFILE` (PowerShell) or `~/.zshrc` (ZSH) that set `NOWHERE_ROLE` (`devbox`, `user` or `server`), on a DevBox `NOWHERE_INFRASTRUCTURE` (`1` or `0`), and source the profile from the clone. Setup writes it and backs up a different existing one.
 - **Local override**: `~/.config/nowhere/local.ps1` or `local.zsh`, outside the repo and never committed, sourced before any conf.d file. It holds machine-specific values: `NOWHERE_HOME`, the editor, `goto` bookmarks, the WSL distro, tokens. Every key is optional and read with a default. Setup seeds it from `local.ps1.example` / `local.zsh.example` with owner-only permissions and never overwrites it.
 
+### Goto bookmarks
+
+`goto` starts with a few bookmarks; type it alone to see them. To add your own, open your local override and add a line per folder. A bookmark with the same name as one of Nowhere's replaces it.
+
+ZSH, in `~/.config/nowhere/local.zsh`:
+
+```zsh
+typeset -A NowhereGotoBookmarks=(
+    src   "$HOME/src"
+    notes "$HOME/Documents/Notes"
+)
+```
+
+PowerShell, in `~/.config/nowhere/local.ps1`:
+
+```powershell
+$NowhereGotoBookmarks = @{
+    src   = "$HOME\src"
+    notes = "$HOME\Documents\Notes"
+}
+```
+
+Run `reload`, then `goto notes`. Use `$HOME`, not `~`: inside quotes, `~` isn't expanded.
+
 ## Roles
 
 Six roles: DevBox, User and Server, each on Windows or Linux. A **core** layer is shared by all six; the **dev layer** is added only on a DevBox. Servers also get the `server-motd` login banner. A User machine is an everyday desktop or laptop that is not a DevBox: core only, no MOTD.

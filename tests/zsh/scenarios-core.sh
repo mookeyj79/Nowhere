@@ -51,6 +51,15 @@ scenario_core_bat_fd_debian() {
     session server "$KIND_PROBE"'; k bat; k fd'
     assert_empty "$ERR"; assert_line "$OUT" bat=none; assert_line "$OUT" fd=none
 }
+scenario_core_sudo_alias() {
+    # zsh expands an alias after sudo, so sudo bat runs batcat
+    reset_session; SESSION_TOOLS="batcat sudo"
+    session server 'functions[t]="sudo bat file"; echo "body=${${functions[t]}##[[:space:]]#}"'
+    assert_empty "$ERR"; assert_match "$OUT" 'sudo *batcat file'
+    reset_session; SESSION_TOOLS=""
+    session server "$KIND_PROBE"'; k sudo'
+    assert_empty "$ERR"; assert_line "$OUT" sudo=none
+}
 scenario_core_helpers() {
     reset_session; SESSION_TOOLS="git"; SESSION_REAL="mkdir"
     session server "$KIND_PROBE"'; cd $HOME; for n in gcl mkcd touch wget which; do k $n; done
@@ -107,6 +116,7 @@ scenario_core_goto() {
     session server 'mkdir -p $HOME/Downloads $HOME/lab; goto; goto dl; echo "at=${PWD#$HOME}"; goto lab; echo "at=${PWD#$HOME}"
         goto nope; echo "code=$?"; echo "at=${PWD#$HOME}"'
     assert_match "$OUT" '^dl  '; assert_match "$OUT" '^lab  '
+    assert_line "$OUT" 'Add your own in ~/.config/nowhere/local.zsh'
     assert_line "$OUT" at=/Downloads; assert_line "$OUT" at=/lab; assert_line "$OUT" code=1
     assert_match "$ERR" "Bookmark 'nope' not found"
 }
